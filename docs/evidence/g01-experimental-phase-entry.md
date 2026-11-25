@@ -97,6 +97,21 @@ replacement test proves the fake provider rejects a changed ETag; it does not
 establish GitHub's versioning/conditional-delete semantics or atomic coupling to
 runner inventory. Live cleanup remains unresolved.
 
+The official ARC controller source at immutable commit
+[`50f9609`](https://github.com/actions/actions-runner-controller/blob/50f96097c06ff45d00c47a7309bdfcf73235a2ab/controllers/actions.github.com/autoscalingrunnerset_controller.go#L875-L906)
+waits for listener and ephemeral-runner-set cleanup before deleting the Scale
+Set. Its deletion path reads the stored numeric ID and calls
+[`DeleteRunnerScaleSet`](https://github.com/actions/actions-runner-controller/blob/50f96097c06ff45d00c47a7309bdfcf73235a2ab/controllers/actions.github.com/autoscalingrunnerset_controller.go#L1199-L1257).
+The selected SDK v0.5.0 at commit
+[`af394d8`](https://github.com/actions/scaleset/blob/af394d86c0d5024225238b0209043c70193bcfe6/client.go#L641-L659)
+accepts only that numeric ID and sends the delete request without a revision
+or ETag argument. ARC's cleanup ordering is useful upstream behavior, but it
+does not provide G01's server-side ownership/version fence. This source review
+confirms that the pinned client path has no conditional-delete contract; it
+does not establish how the live service handles arbitrary conditional headers.
+Production cleanup therefore remains fail-closed pending a supported atomic
+fence or an explicitly revised, reviewed safety contract.
+
 The separately bounded [session replacement experiment](g01-session-replacement.md)
 uses its exact signed phase, original create prefix and v2 audience. Its two
 same-invocation session closes confer no legacy cleanup or recovery authority.
