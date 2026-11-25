@@ -383,6 +383,11 @@ the remaining checklist gates remain open. The omitted zero-GroupPolicy legacy
 route remains excluded from the selected v2 canary and a no-go for broader G01
 live authorization unless explicitly excluded or separately disabled.
 
+The checked repository, runner-group, workflow and App entries below are the
+historical `1XP-AI` target preflight. They do not establish settings for the
+separate `1XP-Inc` target prepared later; runner-group IDs are organization-
+scoped. The current `1XP-Inc` state is recorded in the 2026-11-25 recheck below.
+
 - [x] Maintainer identified one disposable **private** repository in the
   organization. The reviewed workflow identity and full SHA are recorded in
   the private repository and group configuration; no public fork/PR execution
@@ -1195,8 +1200,10 @@ changing the `1XP-AI` plan or existing App installation:
   code.
 - Created `1XP-Inc` runner group `gh-runnerd-canary` (ID `3`) with selected
   repository visibility bound only to this target, public repositories
-  disabled, and workflow restriction enabled. The selected-workflow list is
-  empty and the runner inventory is zero, so the group cannot run a job.
+  disabled, and workflow restriction enabled. At this setup snapshot, the
+  selected-workflow list was recorded as empty and the runner inventory was
+  zero; this dated observation does not establish current allowlist membership.
+  See the current recheck below.
 - Read-only ruleset inspection found inherited active organization ruleset
   `main - disable commit` (ID `166403`), targeted at `~DEFAULT_BRANCH`. It
   requires pull requests and one approval, enables CODEOWNERS and Copilot
@@ -1239,7 +1246,6 @@ This confirms an available ARM64 Linux VM but does not qualify it as a dedicated
 service were left untouched. No new runner, Scale Set, workflow, App private
 key, host service, or canary execution was created.
 
-
 ### Shared toolchain patch refresh — 2026-11-24
 
 The shared Go pin and exact controller/worker/broker build admission now use
@@ -1251,3 +1257,29 @@ This is local offline evidence only. No canary workflow was dispatched; no
 runner, credential, Scale Set or host service was used or changed, and no
 GitHub write operation occurred. Issue #1 remains OPEN and Project #2 remains
 In progress; all live gates remain unresolved.
+
+### 1XP-Inc target runner-group recheck — 2026-11-25
+
+Read-only `gh` rechecks found:
+
+- Runner group `1XP-Inc/gh-runnerd-canary` (ID `3`) still has selected-repository
+  visibility, selects only `1XP-Inc/gh-runnerd-canary`, disables public
+  repositories, and has `restricted_to_workflows: true`. The selected-workflows
+  URL is `null`, and `GET /orgs/1XP-Inc/actions/runner-groups/3/workflows`
+  returns 404. Therefore the exact workflow allowlist is unverified; neither
+  an empty list nor the expected pinned callee is established. The v2 policy
+  continues to fail closed unless it observes restriction enabled and exactly
+  one workflow equal to the approved path
+  ([G01 preflight](../../experiments/g01-scaleset/livecanary/sdk.go#L194-L207),
+  [v2 predicate](../../experiments/g02-auth/handoff/group_policy.go#L44-L50)).
+- The selected group has zero runners. The active workflows are
+  `.github/workflows/canary-runner.yml` and the dynamic Copilot reviewer; the
+  two recorded runs are dynamic Copilot reviews, with no canary run.
+- No runner-group setting, workflow, runner, credential, host service, or
+  Scale Set was changed, and no workflow was dispatched.
+
+The earlier checked group-#3 workflow evidence belongs to the 1XP-AI
+organization and must not be reused as proof for 1XP-Inc. The current workflow
+allowlist, protected caller identity, trusted runtime, provenance/trust roots,
+App key custody, conditional cleanup and explicit canary authorization remain
+open. Issue #1 remains OPEN and Project #2 remains In progress.
