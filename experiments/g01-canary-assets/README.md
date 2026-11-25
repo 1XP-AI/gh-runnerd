@@ -5,13 +5,20 @@ It does not install or dispatch a workflow, create a runner group, launch a
 worker, or authorize any live operation. G01 remains open until actual approved
 server/runtime evidence is collected.
 
-Before use, replace the three template markers with the exact dedicated group,
-scale-set name and experiment nonce from the approved controller manifest.
-They must be fixed non-secret identifiers consisting only of letters, digits
-and hyphens. Place the rendered file at `.github/workflows/canary.yml` in the
-approved **private** repository, review its immutable commit, and bind that
-commit and the actual run ID in the controller manifest. The group must allow
-only that private repository. Do not change labels through dispatch inputs.
+Before use, replace only `__G01_OWNER_NONCE__` with the fixed non-secret nonce
+from the approved controller manifest. This caller has no dispatch inputs; the
+runner group and label are fixed in the reusable callee and cannot be overridden
+here. Place the rendered file at `.github/workflows/canary.yml` beside the
+candidate `.github/workflows/canary-runner.yml` in the approved **private**
+repository. Independently review both workflows at their immutable commit
+before use, then bind that commit and the actual run ID in the controller
+manifest. The group must allow only that private repository and exact reusable
+workflow.
+
+The current callee also checks the mutable repository variable
+`G01_CANARY_CALLER_SHA` against `github.workflow_sha`. This caller template does
+not make that mutable value an immutable review binding; the caller trust
+contract remains on HOLD and this template is not authorization to run.
 
 The workflow is phase-agnostic: it keeps `workflow_dispatch` but defines no
 dispatch inputs at all, and its run name contains no phase. Do not infer a
@@ -24,21 +31,22 @@ provisioning/rotation authority. The provider-side conditional-delete gate also
 remains unresolved. This change closes neither gate and authorizes no live
 execution.
 
-The workflow has only manual dispatch, one job, no repository checkout or
-third-party action, no secrets, no service containers, and no token grants.
-Each dispatch emits 60 harmless heartbeat lines and a completion marker. There
-is no workflow cancellation or rerun policy. The ten-minute job timeout is an
-upper bound on one disposable job, not permission to terminate existing work.
-Run phases serially with at most the approved two queued jobs and one worker.
+The caller has only manual dispatch and invokes the local reusable callee; it
+grants no token permissions and passes no secrets. The callee has one job, no
+repository checkout, third-party action or service container, and emits 60
+harmless heartbeat lines plus a completion marker. There is no workflow
+cancellation or rerun policy. The ten-minute job timeout is an upper bound on
+one disposable job, not permission to terminate existing work. Run phases
+serially with at most the approved two queued jobs and one worker.
 
-The bootstrap check requires a non-root Linux ARM64 worker with the official
-runner's `/home/runner` layout. It reports only presence-check success: no JIT
-input variable in the job, no named controller credential variables, and an
-existing runner credential file. These checks do **not** prove that every
-possible secret channel is absent, erase the original JIT environment, or
-establish hostile-workload isolation. Controller credentials must never be
-passed to the worker. Its private filesystem and container metadata still
-require protected access and owned cleanup.
+The callee bootstrap check requires a non-root Linux ARM64 worker. It checks only
+that `ACTIONS_RUNNER_INPUT_JITCONFIG`, `GH_TOKEN`, `GH_HOST`,
+`GH_ENTERPRISE_TOKEN` and `GH_APP_PRIVATE_KEY` are absent, then prints a fixed
+success marker; it does not inspect runner credential files. These checks do
+**not** prove that every possible secret channel is absent, erase the original
+JIT environment, or establish hostile-workload isolation. Controller
+credentials must never be passed to the worker. Its private filesystem and
+container metadata still require protected access and owned cleanup.
 
 An executor and its cleanup/secret-transport path require independent review
 before this workload is run. In particular, the official runner image contains
@@ -76,7 +84,7 @@ Dockerfile and registry metadata are not a claim that runtime contents or the
 runner binary digest have been measured; verify the pinned runtime before live
 admission and record that evidence separately.
 
-The template's two embedded Bash scripts passed syntax checks. Static inspection
-confirmed it has only manual dispatch, no external action/checkout, fixed runner
-identifiers and no workflow-input interpolation into shell commands. It has not
-been installed or executed on GitHub.
+Static inspection confirms the inactive caller has only manual dispatch and a
+local reusable-workflow reference; it has no inputs, shell steps, external
+actions, checkout or token grants. It has not been installed or executed on
+GitHub.

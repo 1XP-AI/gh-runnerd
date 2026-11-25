@@ -1302,9 +1302,10 @@ reject the job before it runs ([GitHub context documentation](https://docs.githu
 No run has evaluated the condition.
 
 The local inactive [canary template](../../experiments/g01-canary-assets/canary.yml.template)
-defines a direct `workflow_dispatch` job; it does not call this reusable callee
-and does not establish a configured caller. No active manual caller was listed,
-and a GET for the expected caller path returned 404.
+defines a `workflow_dispatch` caller that invokes the local reusable callee. It
+is not installed in the private target and therefore does not establish an
+active caller. No active manual caller was listed, and a GET for the expected
+caller path returned 404.
 
 The job routes to a restricted runner group with its configured nonce label and
 a 10-minute timeout. Its steps check Linux/ARM64/non-root and absence of named
