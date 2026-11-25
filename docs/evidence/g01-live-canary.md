@@ -1301,6 +1301,11 @@ empty string; if invoked with the observed configuration, this condition would
 reject the job before it runs ([GitHub context documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#vars-context)).
 No run has evaluated the condition.
 
+The local inactive [canary template](../../experiments/g01-canary-assets/canary.yml.template)
+defines a direct `workflow_dispatch` job; it does not call this reusable callee
+and does not establish a configured caller. No active manual caller was listed,
+and a GET for the expected caller path returned 404.
+
 The job routes to a restricted runner group with its configured nonce label and
 a 10-minute timeout. Its steps check Linux/ARM64/non-root and absence of named
 environment variables, then print fixed baseline and heartbeat lines for 60
@@ -1323,6 +1328,5 @@ GitHub/runtime/OIDC/cloud/file/host credentials or worker isolation.
 This source is a static proposal, not a complete live harness. Private target,
 workflow, group, full SHA, and nonce identifiers are omitted from this public
 record. No target workflow or setting, runner, credential, Scale Set, or host
-service was changed. This local evidence update has not been committed; no
-workflow was dispatched. The latest read-only status check found Issue #1 OPEN
-and Project #2 In progress.
+service was changed. No workflow was dispatched. Issue #1 is OPEN and Project
+#2 In progress at the time of the latest read-only status check.
