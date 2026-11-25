@@ -1283,3 +1283,46 @@ organization and must not be reused as proof for 1XP-Inc. The current workflow
 allowlist, protected caller identity, trusted runtime, provenance/trust roots,
 App key custody, conditional cleanup and explicit canary authorization remain
 open. Issue #1 remains OPEN and Project #2 remains In progress.
+
+### Private target callee workflow source audit — 2026-11-25
+
+Read-only `gh` inspection found the private target's `main` branch is protected.
+The active workflow list contains its reusable callee and the dynamic Copilot
+reviewer; no active manual caller is listed. The callee is `workflow_call` only
+with `permissions: {}`. In the caller-associated GitHub context, its job
+condition requires the exact target repository, a `workflow_dispatch` event, a
+protected ref, the configured caller workflow on `refs/heads/main`, and a
+nonempty caller-SHA configuration variable equal to `github.workflow_sha`. The
+repository-scoped variable lookup returned 404, and name-only organization and
+repository variable listings found no matching caller-SHA variable. The
+expected caller workflow content lookup also returned 404. The callee declares
+no environment. GitHub documents that an unset Actions `vars` value is an
+empty string; if invoked with the observed configuration, this condition would
+reject the job before it runs ([GitHub context documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#vars-context)).
+No run has evaluated the condition.
+
+The job routes to a restricted runner group with its configured nonce label and
+a 10-minute timeout. Its steps check Linux/ARM64/non-root and absence of named
+environment variables, then print fixed baseline and heartbeat lines for 60
+seconds. This does not exercise the controller or SDK, create a Scale Set,
+issue JIT, test fault outcomes, or perform owned cleanup. It produces fixed
+stdout, not a sanitized record of controller/runtime observations. Comparing
+the caller SHA with a mutable configuration variable does not create an
+immutable caller binding; the named environment checks do not prove full
+credential noninheritance, isolation, or resource enforcement.
+
+An independent read-only `gpt-5.6-luna/max` review of the exact source returned
+**STATIC CONTRACT HOLD / LIVE NO-GO**. It found a P1 caller-trust gap: the
+caller ref is limited to protected `main`, but its SHA is compared with a
+mutable configuration variable rather than an immutable reviewed binding.
+Runner group and nonce-label selection are routing only; the exact workflow
+allowlist is unverified and the group has zero runners. Empty workflow
+permissions and named environment checks do not establish the absence of other
+GitHub/runtime/OIDC/cloud/file/host credentials or worker isolation.
+
+This source is a static proposal, not a complete live harness. Private target,
+workflow, group, full SHA, and nonce identifiers are omitted from this public
+record. No target workflow or setting, runner, credential, Scale Set, or host
+service was changed. This local evidence update has not been committed; no
+workflow was dispatched. The latest read-only status check found Issue #1 OPEN
+and Project #2 In progress.
