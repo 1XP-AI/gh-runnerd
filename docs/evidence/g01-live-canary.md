@@ -1595,3 +1595,27 @@ identity authority, immutable caller provenance, protected environment, broker
 trust-root custody, server-side conditional cleanup, trusted-runtime and exact
 live-canary gates remain unresolved. Issue #1 remains OPEN and Project #2 stays
 In progress.
+
+### Review follow-up: workflow branch binding and process fixture — 2026-12-01
+
+An independent exact-head review of local candidate `5f973fdaadff9e5ea05a4626900d9d0c317e2f0b` returned **REJECT** with two actionable findings:
+
+- **P1 process-fixture regression:** the separate-process G01 fixture returned the bare workflow path, while the REST observer now requires the documented `@<definition-ref>` suffix. The actual broker handoff stopped before signing or token minting.
+- **P2 branch-binding bypass:** G02's nil-provenance verification passed an empty ref to the matcher, whose compatibility branch skipped `head_branch` binding. A supplied receipt could also replace the controller-approved ref.
+
+TDD evidence: at the rejected head, `TestControllerProcessHandoffActualBrokerSeparateProcess` failed in both subcases with one workflow GET and zero signs/mints. The new G02 branch-binding regression failed for a mismatched branch, empty ref, tag ref, pull ref, and receipt/controller ref mismatch. The fixture now reports `.github/workflows/canary.yml@main`. G02 verification now requires a supported controller-approved `refs/heads/...` ref, requires any receipt to match that ref, and always binds the observed `head_branch`; missing, tag and pull refs fail closed. The shared verification test builder now carries the branch ref used by its synthetic workflow run.
+
+Go 1.27.4, with build and module caches on the external work volume and
+`GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off`:
+
+```sh
+go test -count=1 -tags=g01_pair_fixture -run '^TestControllerProcessHandoffActualBrokerSeparateProcess$' ./livecanary # before fix: FAIL; after fix: PASS, 1.502s
+go test -count=1 -run '^TestBrokerWorkflowVerificationBindsControllerBranchWithOrWithoutReceipt$' . # before fix: FAIL in five negative cases; after fix: PASS
+go test -count=1 -timeout=300s ./livecanary # PASS, 37.305s
+go test -count=1 -timeout=300s . # G02 full module PASS, 62.059s
+go test -race -count=1 -run '^TestBrokerWorkflowVerificationBindsControllerBranchWithOrWithoutReceipt$' . # PASS, 1.402s
+go vet -p=1 ./... # PASS
+git diff --check # PASS
+```
+
+The full G01 package with `-tags=g01_pair_fixture` did **not** pass: three other experimental tests reported missing owned controller/broker test-helper prerequisites, and the package reached its 300-second timeout in `TestJITBoundaryPostBodyReadCloseAndCancellation/close`. Do not count that tagged package run as passing evidence; the directly affected tagged process test and the untagged full G01 package did pass. The corrected local diff has not received a fresh independent exact-head review, and these offline checks do not establish live behavior. No GitHub workflow, credential, runner, Scale Set, Docker or host service was used or changed. All live acceptance gates remain open; issue #1 remains OPEN and Project #2 stays In progress.

@@ -524,9 +524,9 @@ func brokerWorkflowRunHeadBranchMatchesRef(headBranch, workflowRef string) bool 
 
 func (a *brokerAPI) verifyWorkflowWithReceipt(ctx context.Context, approval BrokerApproval, controller controllerApproval, token string, provenance *BrokerProvenanceReceipt) error {
 	var run workflowRunObservation
-	ref := ""
-	if provenance != nil {
-		ref = provenance.WorkflowRef
+	ref := controller.WorkflowRef
+	if !brokerWorkflowRunHeadBranchMatchesRef(strings.TrimPrefix(ref, "refs/heads/"), ref) || (provenance != nil && provenance.WorkflowRef != ref) {
+		return errBroker
 	}
 	if controller.WorkflowActorID <= 0 || a.call(ctx, "GET", workflowRunPath(approval.Organization+"/"+approval.Repository, controller.WorkflowRunID), "Bearer "+token, nil, 200, &run) != nil || !run.matches(approval, controller.WorkflowRunID, controller.WorkflowSHA, controller.WorkflowPath, ref, controller.WorkflowActorID) {
 		return errBroker

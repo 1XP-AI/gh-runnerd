@@ -77,10 +77,10 @@ type processWorkflowRunSnapshot struct {
 
 func (f *processBrokerHTTP) workflow() processWorkflowRunSnapshot {
 	if f == nil {
-		return processWorkflowRunSnapshot{RunID: 7, SHA: strings.Repeat("b", 40), Branch: "main", Event: "workflow_dispatch", Status: "in_progress", Path: ".github/workflows/canary.yml", Attempt: 1}
+		return processWorkflowRunSnapshot{RunID: 7, SHA: strings.Repeat("b", 40), Branch: "main", Event: "workflow_dispatch", Status: "in_progress", Path: ".github/workflows/canary.yml@main", Attempt: 1}
 	}
 	f.workflowSnapshotOnce.Do(func() {
-		snapshot := processWorkflowRunSnapshot{RunID: 7, SHA: strings.Repeat("b", 40), Branch: "main", Event: "workflow_dispatch", Status: "in_progress", Path: ".github/workflows/canary.yml", Attempt: 1}
+		snapshot := processWorkflowRunSnapshot{RunID: 7, SHA: strings.Repeat("b", 40), Branch: "main", Event: "workflow_dispatch", Status: "in_progress", Path: ".github/workflows/canary.yml@main", Attempt: 1}
 		if f.approval != nil {
 			snapshot.RunID = f.approval.WorkflowRunID
 			snapshot.SHA = f.approval.WorkflowSHA

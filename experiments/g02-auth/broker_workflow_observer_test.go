@@ -250,6 +250,49 @@ func TestBrokerWorkflowRunReconciliationRequiresApprovedActor(t *testing.T) {
 	}
 }
 
+func TestBrokerWorkflowVerificationBindsControllerBranchWithOrWithoutReceipt(t *testing.T) {
+	grant := workflowGrantFixture()
+	for _, tc := range []struct {
+		name, headBranch, controllerRef, receiptRef string
+		withReceipt, wantAccepted                   bool
+	}{
+		{name: "nil receipt uses approved branch", headBranch: "main", controllerRef: "refs/heads/main", wantAccepted: true},
+		{name: "nil receipt rejects another branch", headBranch: "attacker", controllerRef: "refs/heads/main"},
+		{name: "nil receipt rejects missing approved ref", headBranch: "main"},
+		{name: "nil receipt rejects tag ref", headBranch: "main", controllerRef: "refs/tags/main"},
+		{name: "nil receipt rejects pull ref", headBranch: "17", controllerRef: "refs/pull/17/merge"},
+		{name: "receipt cannot replace controller branch", headBranch: "release", controllerRef: "refs/heads/main", receiptRef: "refs/heads/release", withReceipt: true},
+		{name: "matching receipt uses approved branch", headBranch: "main", controllerRef: "refs/heads/main", receiptRef: "refs/heads/main", withReceipt: true, wantAccepted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var run map[string]any
+			if err := json.Unmarshal([]byte(workflowRunJSON(t, grant)), &run); err != nil {
+				t.Fatal(err)
+			}
+			run["head_branch"] = tc.headBranch
+			body, err := json.Marshal(run)
+			if err != nil {
+				t.Fatal(err)
+			}
+			api := newBrokerAPI(time.Now, transportFunc(func(*http.Request) (*http.Response, error) {
+				return response(http.StatusOK, string(body)), nil
+			}))
+			approval := brokerApprovalFixture()
+			approval.Mode, approval.Phase = "controller", "create"
+			controller := controllerApproval{WorkflowRunID: grant.Request.WorkflowRunID, WorkflowActorID: grant.WorkflowActorID, WorkflowSHA: grant.Request.WorkflowSHA, WorkflowRef: tc.controllerRef, WorkflowPath: grant.Request.WorkflowPath}
+			var verifyErr error
+			if tc.withReceipt {
+				verifyErr = api.verifyWorkflowWithReceipt(context.Background(), approval, controller, "synthetic-observation-token", &BrokerProvenanceReceipt{WorkflowRef: tc.receiptRef})
+			} else {
+				verifyErr = api.verifyWorkflow(context.Background(), approval, controller, "synthetic-observation-token")
+			}
+			if accepted := verifyErr == nil; accepted != tc.wantAccepted {
+				t.Fatalf("accepted=%t want=%t err=%v", accepted, tc.wantAccepted, verifyErr)
+			}
+		})
+	}
+}
+
 func TestWorkflowObserverRejectsAlreadyDecompressedResponse(t *testing.T) {
 	grant := workflowGrantFixture()
 	observer := newWorkflowRunObserver(transportFunc(func(*http.Request) (*http.Response, error) {

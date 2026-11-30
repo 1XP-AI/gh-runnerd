@@ -64,10 +64,10 @@ func validBrokerWorkflowRunPathRef(ref string) bool {
 	return true
 }
 
-// An empty ref retains the pre-existing unattested verification behavior.
-// Observation and attested corroboration always supply an exact branch ref.
+// Both observed grants and controller verification require an exact approved
+// branch; an empty or unsupported ref must not disable branch binding.
 func (r workflowRunObservation) matches(a BrokerApproval, runID int64, sha, path, ref string, actorID int64) bool {
-	return actorID > 0 && r.Actor.ID == actorID && r.ID == runID && r.HeadSHA == sha && brokerWorkflowRunPathMatches(r.Path, path) && r.Event == "workflow_dispatch" && r.Status == "in_progress" && r.RunAttempt == 1 && r.Repository.matches(a) && r.HeadRepository.matches(a) && (ref == "" || brokerWorkflowRunHeadBranchMatchesRef(r.HeadBranch, ref))
+	return actorID > 0 && r.Actor.ID == actorID && r.ID == runID && r.HeadSHA == sha && brokerWorkflowRunPathMatches(r.Path, path) && r.Event == "workflow_dispatch" && r.Status == "in_progress" && r.RunAttempt == 1 && r.Repository.matches(a) && r.HeadRepository.matches(a) && brokerWorkflowRunHeadBranchMatchesRef(r.HeadBranch, ref)
 }
 
 func (o *workflowRunObserver) observe(ctx context.Context, grant reviewedWorkflowGrant, token string) (workflowRunObservation, error) {
