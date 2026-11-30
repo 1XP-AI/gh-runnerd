@@ -1371,3 +1371,34 @@ preparation only. App key custody, authenticated production provenance and
 trust roots, a qualified dedicated runtime, isolation/resource limits,
 conditional cleanup, and the exact live run plan remain open. Issue #1 stays
 OPEN and Project #2 stays In progress.
+
+### Private reusable callee merge reconciliation — 2026-12-01
+
+This entry supersedes only the 2026-11-30 statements that the callee-only
+candidate was not yet merged or still needed its first post-merge source audit.
+The caller, runner-group, provenance, runtime, cleanup, and live-execution gates
+remain unresolved.
+
+Fresh read-only `gh` checks on the private target report PR #3 merged from exact
+head `363fd9403019ea68d4bf066e3438005423f54d20` as
+`3b6cbbdf774d095ba5bb1e95842b2c2722869cdc`; `main` is protected and the merged
+callee blob is `4ff0d31527184081c928af22756de119f7ce4d5e`. The one-file diff adds
+fixed dispatch-actor, first-run, first-attempt, protected-ref and `main` checks
+to the existing reusable job. This is static workflow gating only; no execution
+has established that the observed dispatch actor is the intended App identity.
+
+The current workflow tree contains only `.github/workflows/canary-runner.yml`;
+there is still no installed manual caller. The dedicated runner group remains
+restricted to selected workflows with an empty selection, disallows public
+repositories, and has zero runners. The Actions run inventory contains only
+four earlier dynamic Copilot-review runs and no canary run. Codex reviewed the
+exact PR head and reported no findings. Copilot review failed because the
+requesting account had insufficient quota; the user explicitly authorized the
+merge, which used the repository's permitted administrator bypass. No required
+status checks were reported.
+
+No caller, repository or runner-group setting, credential, runner, Scale Set,
+host service, or workflow dispatch was added or changed. The merge does not
+prove App-actor provenance, caller approval, runtime isolation, resource limits,
+or recovery/drain behavior. Issue #1 remains OPEN and Project #2 remains In
+progress.
