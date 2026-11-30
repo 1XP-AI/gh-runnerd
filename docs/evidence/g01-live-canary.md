@@ -1402,3 +1402,58 @@ host service, or workflow dispatch was added or changed. The merge does not
 prove App-actor provenance, caller approval, runtime isolation, resource limits,
 or recovery/drain behavior. Issue #1 remains OPEN and Project #2 remains In
 progress.
+
+### Independent post-merge callee review — 2026-12-01
+
+An independent `gpt-5.6-luna/max` review of the exact merged callee returned
+**HOLD for the static contract / NO-GO for live execution**. It confirmed the
+job checks the target repository, `workflow_dispatch`, protected `main`, and a
+caller workflow path/ref, but found these remaining proof gaps:
+
+- The fixed `github.actor_id` is not independently bound to the intended App
+  installation or a broker-issued run authorization. The workflow has no
+  App/install identity or signed receipt to validate.
+- `github.workflow_ref` binds a path and branch, not an immutable caller SHA.
+  The private target tree still has no caller; therefore no active caller pins
+  the callee to its reviewed full SHA.
+- Requiring `run_number == 1` and `run_attempt == 1` is a one-shot filter, not
+  durable authorization. An early first dispatch can consume the only allowed
+  run, while a rerun is rejected.
+
+The reviewer also re-read target policy: `main` is protected, the group
+allowlist is empty with zero runners, and the only listed environment has no
+protection rules. No manual caller or canary run exists. This supersedes the
+Codex-only static approval above; it does not alter the merge record.
+
+The offline next step is a reviewed caller candidate that pins the merged
+callee SHA and waits on an explicitly protected approval environment, plus a
+broker-verifiable binding for the actual dispatch identity and run. A YAML
+reference to an environment is not evidence that the environment is protected.
+Any environment/group configuration, workflow dispatch, and controller/Scale
+Set/JIT/recovery/cleanup execution remain separate live gates requiring
+concrete authorization. No target setting or workflow was changed.
+
+### Inactive caller approval-gate template update — 2026-12-01
+
+The public inactive caller template now places a minimal `approval` job on a
+named environment before the reusable callee job; the callee job has
+`needs: approval` and still uses a full-SHA placeholder. The approval job has no
+repository permissions, checkout, secrets, or external action. This is only a
+local template change: the private target still has no caller, and its named
+approval environment is not configured.
+
+GitHub documents that referencing a nonexistent environment creates it without
+protection rules, so the template is unsafe to install until a required-reviewer
+environment is preconfigured and independently checked. This is also subject to
+private-repository plan support. The existing `copilot` environment has no
+protection rules and is not used as the approval gate.
+
+TDD evidence: `TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee`
+failed before the template change because no approval job existed. After the
+change, the focused `scripts` tests passed with Go 1.27.4 and module proxy and
+checksum lookup disabled (package 0.433s); `actionlint
+experiments/g01-canary-assets/canary.yml.template` also passed. Build and module
+caches were on the external worktree volume. These checks validate the local
+template contract only; they do not configure the private environment or clear
+the callee's actor/App binding and one-shot run-filter findings. No workflow was
+installed or dispatched.

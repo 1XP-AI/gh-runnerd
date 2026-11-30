@@ -1398,6 +1398,41 @@ func TestG01CanaryWorkflowIsPhaseAgnostic(t *testing.T) {
 	}
 }
 
+func TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee(t *testing.T) {
+	workflowData, err := os.ReadFile("../experiments/g01-canary-assets/canary.yml.template")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowData)
+	approvalStart := strings.Index(workflow, "  approval:\n")
+	canaryStart := strings.Index(workflow, "  canary:\n")
+	if approvalStart < 0 || canaryStart <= approvalStart {
+		t.Fatal("G01 caller must put the protected approval job before the canary job")
+	}
+	approval := workflow[approvalStart:canaryStart]
+	canary := workflow[canaryStart:]
+	for _, required := range []string{
+		"    if: >-",
+		"github.event_name == 'workflow_dispatch'",
+		"github.ref_protected == true",
+		"github.ref == 'refs/heads/main'",
+		"github.workflow_ref ==",
+		"    runs-on: ubuntu-latest",
+		"    environment: g01-canary-approval",
+		"    permissions: {}",
+	} {
+		if !strings.Contains(approval, required) {
+			t.Errorf("G01 approval job missing %q", required)
+		}
+	}
+	if !strings.Contains(canary, "    needs: approval\n") {
+		t.Error("G01 canary job must wait for the protected approval job")
+	}
+	if !strings.Contains(canary, "    uses: OWNER/REPO/.github/workflows/REVIEWED_CALLEE.yml@FULL_SHA\n") {
+		t.Error("G01 caller must invoke the reviewed callee through a full-SHA placeholder")
+	}
+}
+
 func TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAndComments(t *testing.T) {
 	workflowDispatchJobWithoutTrigger := `on:
   push:

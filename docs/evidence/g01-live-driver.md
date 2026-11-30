@@ -286,6 +286,22 @@ the required server-side version semantics or bind a runner inventory update to
 that version. Do not substitute a raw REST delete or observe-then-delete path
 without an authoritative provider contract. No live delete or API call was made.
 
+On 2026-12-01 the focused guard tests passed under Go 1.27.4 with module
+proxy and checksum lookup disabled and pre-existing external-volume caches
+(package 0.195s):
+
+```sh
+go test -run '^(TestPinnedSDKDoesNotAdvertiseConditionalCleanupWithoutFence|TestSDKAPIDoesNotExposeUnconditionalScaleSetDelete|TestProductionApprovalRejectsUnboundScaleSetRetention|TestRetentionRequiresExactReusableHandoff)$' -count=1 ./livecanary
+```
+
+The tests confirm the local SDK adapter does not expose an unfenced delete and
+that retention stays bound to the approved reusable handoff. They do not test
+the GitHub service's conditional-header semantics. Build and module caches were
+on the external worktree volume. The checks used the pinned local toolchain with
+`GOTOOLCHAIN=local`, `GOPROXY=off`, `GOSUMDB=off`, `GOWORK=off`, and `GOAUTH=off`;
+the downloaded toolchain and dependencies were already checksum-verified and
+cached before this offline rerun.
+
 ## Offline execution-boundary checkpoint — 2026-11-03
 
 At implementation commit `f854496`, with only the two evidence documents

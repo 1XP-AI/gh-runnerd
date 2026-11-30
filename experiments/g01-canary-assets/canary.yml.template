@@ -1,5 +1,7 @@
 # Inactive caller template. Render as .github/workflows/canary.yml beside the
 # candidate reusable callee in the private target. Never install in the public repo.
+# Pre-create g01-canary-approval with required reviewers and prevent self-review.
+# A workflow reference auto-creates a missing environment without protections.
 name: G01 private protocol canary
 run-name: G01 __G01_OWNER_NONCE__
 
@@ -13,7 +15,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  approval:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref_protected == true &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref ==
+      format('{0}/.github/workflows/canary.yml@refs/heads/main', github.repository)
+    runs-on: ubuntu-latest
+    environment: g01-canary-approval
+    permissions: {}
+    steps:
+      - name: Wait for the protected environment approval
+        shell: bash
+        run: printf '%s\n' 'g01_environment_approved=true'
+
   canary:
+    needs: approval
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.ref_protected == true &&
