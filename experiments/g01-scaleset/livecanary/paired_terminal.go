@@ -296,7 +296,7 @@ func runPairedTerminalOwned(ctx context.Context, files PairedTerminalFiles, cred
 			return ErrJournal
 		}
 		defer controllerJournal.Close()
-	} else if proof == nil || proof.Phase != pairedPreparationPhase || !proof.validAt(ctx, controller, controllerJournal, time.Now()) {
+	} else if proof == nil || proof.Phase != pairedPreparationPhase || proof.RawApprovalSHA256 != credentials.PairedBinding.ControllerApprovalSHA256 || !proof.validAt(ctx, controller, controllerJournal, time.Now()) {
 		return ErrApproval
 	}
 	if proof != nil {
@@ -316,10 +316,8 @@ func runPairedTerminalOwned(ctx context.Context, files PairedTerminalFiles, cred
 	if err != nil {
 		return ErrApproval
 	}
-	if pairedTerminalFixtureAdapters == nil {
-		if _, ok := any(api).(ConditionalScaleSetDeleter); !ok {
-			return ErrQuarantine
-		}
+	if _, fenced := any(api).(ConditionalScaleSetDeleter); !fenced && !controller.RetainScaleSet {
+		return ErrQuarantine
 	}
 	docker, err := adapters.newDocker(worker)
 	if err != nil {

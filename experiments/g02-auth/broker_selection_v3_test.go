@@ -52,6 +52,29 @@ func TestBrokerExperimentV3SelectionRejectsMissingStateBeforePipeOwnership(t *te
 	if err != nil || selected.grant.Request != req {
 		t.Fatalf("independent selection failed: %v", err)
 	}
+	t.Run("retain requires a separate grant", func(t *testing.T) {
+		retained := c
+		retained.RetainScaleSet = true
+		controllerRaw, err := json.Marshal(retained)
+		if err != nil {
+			t.Fatal(err)
+		}
+		modified := a
+		modified.ControllerApprovalSHA256 = handoff.Digest(controllerRaw)
+		brokerRaw, err := json.Marshal(modified)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other := files
+		other.ControllerApproval = filepath.Join(dir, "retain-controller.json")
+		other.ApprovalPath = filepath.Join(dir, "retain-broker.json")
+		if os.WriteFile(other.ControllerApproval, controllerRaw, 0600) != nil || os.WriteFile(other.ApprovalPath, brokerRaw, 0600) != nil {
+			t.Fatal("write retention fixture")
+		}
+		if _, err := selectBrokerExperiment(other, time.Now()); err == nil {
+			t.Fatal("delete grant admitted retained set")
+		}
+	})
 	var inputs [4]*os.File
 	var copies [4]*os.File
 	for i := range inputs {

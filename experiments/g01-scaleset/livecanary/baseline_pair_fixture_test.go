@@ -56,7 +56,7 @@ func newPairedIntegrationFixtureConfigured(t *testing.T, config *pairedFixtureCo
 	f := &pairedIntegrationFixture{}
 	a := approval()
 	if config != nil && config.retainScaleSet {
-		a.RetainScaleSet = true
+		a = retentionApproval(a)
 	}
 	if config != nil && config.controllerGroupPolicy != nil {
 		a.GroupPolicy = *config.controllerGroupPolicy

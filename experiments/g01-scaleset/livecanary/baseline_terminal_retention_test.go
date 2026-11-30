@@ -5,11 +5,19 @@ package livecanary
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
 )
 
-func init() { retentionFixtureEnabled = true }
+func retentionApproval(a Approval) Approval {
+	a.RetainScaleSet = true
+	a.WorkflowRef = "refs/heads/main"
+	a.GroupPolicy = handoff.GroupPolicy{Version: 2, OrganizationID: 101, Workflow: "fixture-org/canary/.github/workflows/runner.yml@" + strings.Repeat("d", 40)}
+	return a
+}
 
 func TestPairedTerminalRetainsOwnedScaleSet(t *testing.T) {
 	f := newConfiguredTerminalFixture(t, pairedFixtureConfiguration{retainScaleSet: true, workerPhases: []string{"create", "start", "inspect", "cleanup"}})
@@ -59,8 +67,7 @@ func TestPairedTerminalRetentionRechecksOwnedSet(t *testing.T) {
 }
 
 func TestPairedTerminalRetentionSurvivesApprovalRenewal(t *testing.T) {
-	a := approval()
-	a.RetainScaleSet = true
+	a := retentionApproval(approval())
 	dir := privateDir(t)
 	j, err := openTestJournal(t, dir, a)
 	if err != nil {
