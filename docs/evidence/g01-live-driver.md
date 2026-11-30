@@ -144,12 +144,18 @@ nondefault, noninherited runner group with selected-only visibility, public
 repositories disallowed and exactly that repository selected.
 
 Before ACK, a **separate controller-only Actions-read authority** verifies the
-explicit workflow run ID, reviewed head SHA/path, first run attempt,
-`workflow_dispatch` event and same private repository/head-repository IDs. This
-does not broaden the G02 production App. Supply a separate temporary canary App
-token or another separately approved read-only verification authority. Dispatch
-remains outside the driver. The workload must be reviewed at that SHA; see the
-inactive [workload asset](../../experiments/g01-canary-assets/README.md).
+explicit workflow run ID and approved head SHA, the selected branch by matching
+`head_branch` to the signed `refs/heads/...` workflow ref, `in_progress` status,
+first run attempt, exact workflow file, `workflow_dispatch` event, approved
+`actor.id`, and same private repository/head-repository IDs. GitHub's REST
+`path` includes a workflow-definition ref suffix (`workflow.yml@ref`); the
+observer checks its file path separately because that ref can differ from the
+branch selected for dispatch. Tags and pull refs are rejected because
+`head_branch` cannot distinguish them from same-named branches. This does not
+broaden the G02 production App. Supply a separate temporary canary App token or
+another separately approved read-only verification authority. Dispatch remains
+outside the driver. The workload must be reviewed at that SHA; see the inactive
+[workload asset](../../experiments/g01-canary-assets/README.md).
 
 The trusted broker supplies issuance metadata: App/installation IDs, organization,
 expiry and permission facts. Mismatches, expired tokens and a shared token for

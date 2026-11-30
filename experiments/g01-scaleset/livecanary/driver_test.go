@@ -83,7 +83,7 @@ func (f *fakeAPI) CreateScaleSet(_ context.Context, s *scaleset.RunnerScaleSet) 
 }
 
 func approval() Approval {
-	return Approval{AppID: 11, InstallationID: 12, Organization: "fixture-org", Repository: "canary", RepositoryID: 42, RunnerGroupID: 3, OwnerNonce: "0123456789abcdef0123456789abcdef", HarnessSHA: "1111111111111111111111111111111111111111", WorkflowSHA: "2222222222222222222222222222222222222222", WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 5, WorkflowActorID: 73, Controller: "disposable-controller", ExpiresAt: time.Now().Add(time.Hour), ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", "inspect", "cleanup", "before-ack", "after-ack", "before-acquire", "acquire-loss", "jit-loss"}}
+	return Approval{AppID: 11, InstallationID: 12, Organization: "fixture-org", Repository: "canary", RepositoryID: 42, RunnerGroupID: 3, OwnerNonce: "0123456789abcdef0123456789abcdef", HarnessSHA: "1111111111111111111111111111111111111111", WorkflowSHA: "2222222222222222222222222222222222222222", WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 5, WorkflowActorID: 73, Controller: "disposable-controller", ExpiresAt: time.Now().Add(time.Hour), ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", "inspect", "cleanup", "before-ack", "after-ack", "before-acquire", "acquire-loss", "jit-loss"}}
 }
 
 func (d *Driver) runForTest(ctx context.Context, phase string) error {

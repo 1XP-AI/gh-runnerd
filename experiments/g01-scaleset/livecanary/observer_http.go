@@ -89,7 +89,9 @@ func (a *SDKAPI) observeApprovedRunFor(ctx context.Context, approval Approval, i
 	var wire struct {
 		ID             int64              `json:"id"`
 		HeadSHA        string             `json:"head_sha"`
+		HeadBranch     string             `json:"head_branch"`
 		Event          string             `json:"event"`
+		Status         string             `json:"status"`
 		Path           string             `json:"path"`
 		RunAttempt     int                `json:"run_attempt"`
 		Actor          workflowActor      `json:"actor"`
@@ -100,7 +102,7 @@ func (a *SDKAPI) observeApprovedRunFor(ctx context.Context, approval Approval, i
 	if err != nil || out.Outcome == observationNotFound {
 		return out, err
 	}
-	run := workflowRun{ID: wire.ID, HeadSHA: wire.HeadSHA, Event: wire.Event, Path: wire.Path, RunAttempt: wire.RunAttempt, Actor: wire.Actor, Repository: wire.Repository.policyValue(), HeadRepository: wire.HeadRepository.policyValue()}
+	run := workflowRun{ID: wire.ID, HeadSHA: wire.HeadSHA, HeadBranch: wire.HeadBranch, Event: wire.Event, Status: wire.Status, Path: wire.Path, RunAttempt: wire.RunAttempt, Actor: wire.Actor, Repository: wire.Repository.policyValue(), HeadRepository: wire.HeadRepository.policyValue()}
 	if wire.Repository.Private == nil || wire.Repository.Fork == nil || wire.HeadRepository.Private == nil || wire.HeadRepository.Fork == nil || !matchesApprovedRun(approval, id, run) {
 		return out, ErrRemote
 	}

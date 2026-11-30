@@ -108,8 +108,16 @@ func TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities(t *testing.
 	good := workflowRunJSON(t, grant)
 	mutations := map[string]func(map[string]any){
 		"run": func(r map[string]any) { r["id"] = 8 }, "commit": func(r map[string]any) { r["head_sha"] = strings.Repeat("d", 40) },
-		"branch": func(r map[string]any) { r["head_branch"] = "other" }, "path": func(r map[string]any) { r["path"] = ".github/workflows/other.yml" },
-		"event": func(r map[string]any) { r["event"] = "push" }, "attempt": func(r map[string]any) { r["run_attempt"] = 2 },
+		"branch": func(r map[string]any) { r["head_branch"] = "other" }, "path": func(r map[string]any) { r["path"] = ".github/workflows/other.yml@main" },
+		"missing path suffix":   func(r map[string]any) { r["path"] = grant.Request.WorkflowPath },
+		"empty path suffix":     func(r map[string]any) { r["path"] = grant.Request.WorkflowPath + "@" },
+		"malformed path suffix": func(r map[string]any) { r["path"] = grant.Request.WorkflowPath + "@main?other" },
+		"double dot path ref":   func(r map[string]any) { r["path"] = grant.Request.WorkflowPath + "@release/../main" },
+		"empty path component":  func(r map[string]any) { r["path"] = grant.Request.WorkflowPath + "@release//main" },
+		"hidden path component": func(r map[string]any) { r["path"] = grant.Request.WorkflowPath + "@.hidden" },
+		"lock path suffix":      func(r map[string]any) { r["path"] = grant.Request.WorkflowPath + "@main.lock" },
+		"control path ref":      func(r map[string]any) { r["path"] = grant.Request.WorkflowPath + "@main\x00other" },
+		"event":                 func(r map[string]any) { r["event"] = "push" }, "attempt": func(r map[string]any) { r["run_attempt"] = 2 },
 		"actor id":      func(r map[string]any) { r["actor"].(map[string]any)["id"] = int64(74) },
 		"missing actor": func(r map[string]any) { delete(r, "actor") },
 	}
@@ -151,6 +159,18 @@ func TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities(t *testing.
 				t.Fatal("accepted mismatched upstream identity")
 			}
 		})
+	}
+}
+
+func TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch(t *testing.T) {
+	grant := workflowGrantFixture()
+	grant.Request.WorkflowRef = "refs/heads/release/v1"
+	body := workflowRunJSON(t, grant)
+	observer := newWorkflowRunObserver(transportFunc(func(*http.Request) (*http.Response, error) {
+		return response(http.StatusOK, body), nil
+	}))
+	if _, err := observer.observe(context.Background(), grant, "synthetic-observation-token"); err != nil {
+		t.Fatalf("workflow definition ref was confused with dispatch branch: %v", err)
 	}
 }
 

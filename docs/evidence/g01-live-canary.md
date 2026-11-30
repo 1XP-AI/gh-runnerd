@@ -1507,3 +1507,91 @@ commit immutability, replace the callee's first-run filter with durable run
 authorization, or resolve the protected-environment, trust-root custody,
 broker-only execution, conditional cleanup and trusted-runtime gates. Issue #1
 remains OPEN and Project #2 remains In progress.
+
+### REST workflow-run identity normalization — 2026-12-01
+
+The exact-head independent review of `263180ed5582ac2e9d5bff2205c3601b36c56e23`
+returned **HOLD**. It confirmed a G01 P1: the REST observer compared the
+documented `path` value to the bare workflow filename and did not bind the
+selected branch or require an active run. GitHub's `Get a workflow run`
+response example includes `path: .github/workflows/build.yml@main`,
+`head_branch`, and `status`; the `workflow_dispatch` documentation says a
+dispatch targets a selected branch or tag while the workflow must exist on the
+default branch. The workflow-definition ref suffix and selected run branch are
+therefore checked as separate facts. [REST response](https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2022-11-28),
+[workflow_dispatch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch).
+
+The G01 approval now requires a branch ref for a named run; the REST observer
+checks the exact workflow file plus a valid `@<definition-ref>` suffix, matches
+`head_branch` to the approved `refs/heads/...`, requires `status=in_progress`,
+and retains the existing actor, SHA, event, first-attempt and private-repository
+checks. Tags and pull refs are rejected because `head_branch` cannot
+disambiguate them from a same-named branch. The G02 provenance observer had the
+same bare-path comparison and was corrected as a required G01 handoff
+dependency; G02's other acceptance gates remain open. The live-driver contract
+description now records these checks.
+
+TDD red evidence:
+
+- G01 focused `TestVerifyRun...` checks failed: the realistic `@main` response
+  was rejected, while wrong/missing branches, queued/completed/cancelled/missing
+  status, and tag/pull refs were accepted by the old matcher.
+- G02 observer/provenance checks failed: a response with no path suffix was
+  accepted, a valid definition-ref/dispatch-branch combination was rejected,
+  and exact-run/provenance success cases failed on the realistic `@main` path.
+
+The RED commands were run from `experiments/g01-scaleset` and
+`experiments/g02-auth`, respectively:
+
+```sh
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -run 'TestVerifyRun(AcceptsGitHubWorkflowRunResponseShape|RejectsUnboundRefAndInactiveRun|RejectsMalformedWorkflowPathSuffix|RequiresExactApprovedActor)$' -count=1 ./livecanary
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor' -count=1 .
+```
+
+Both returned exit 1 with the acceptance/rejection mismatches above. After the
+fixes, these Go 1.27.4 commands were run with module proxy and checksum lookup
+disabled from the respective module directories:
+
+```sh
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -count=1 ./livecanary
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -count=1 .
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -tags=g01_pair_fixture -run 'TestControllerHandoffObserved|TestVerifyRun|TestObserveRESTExactFacts|TestObserveRejectsIndependentBaseFork|TestApprovalRequiresBranchRefForWorkflowRun|TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy' -count=1 ./livecanary
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowObserverRequiresRunInProgress|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef' -count=1 .
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -race -tags=g01_pair_fixture -run 'TestControllerHandoffObserved|TestVerifyRun|TestObserveRESTExactFacts|TestObserveRejectsIndependentBaseFork|TestApprovalRequiresBranchRefForWorkflowRun' -count=1 ./livecanary
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -race -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowObserverRequiresRunInProgress|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef' -count=1 .
+```
+
+After the fixes, Go 1.27.4 results with module proxy and checksum lookup disabled.
+Each command used `GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off` and
+`/Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go`:
+
+```text
+Full G01 livecanary package: 36.742s PASS
+Full G02 auth module: 90.875s PASS
+G01 fixture-tagged observer/handoff selection: 0.809s PASS
+G02 observer/provenance selection: 0.398s PASS
+G01 race observer/handoff selection: 2.031s PASS
+G02 race observer/provenance selection: 1.619s PASS
+```
+
+After refining the workflow-definition suffix validator, the focused G01
+observer/handoff selection passed in 0.911s and the G02 observer/provenance
+selection passed in 0.528s. These cases also reject dot-dot and empty ref
+components, hidden components, `.lock` suffixes, forbidden characters and an
+embedded NUL. Exact commands, with all Go caches on `/Volumes/worktree`:
+
+```sh
+GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -count=1 -tags=g01_pair_fixture ./livecanary -run 'TestControllerHandoffObserved|TestVerifyRun|TestObserveRESTExactFacts|TestObserveRejectsIndependentBaseFork|TestApprovalRequiresBranchRefForWorkflowRun|TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy'
+GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -count=1 . -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowObserverRequiresRunInProgress|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef'
+```
+
+`git diff --check` also passed after formatting.
+
+All build and module caches were under `/Volumes/worktree`. The independent
+review result applies only to the old candidate SHA; this local correction has
+not yet received a fresh exact-head review. No live GitHub, Scale Set, runner,
+credential, workflow, Docker, or host-service operation was made. Actor/App
+identity authority, immutable caller provenance, protected environment, broker
+trust-root custody, server-side conditional cleanup, trusted-runtime and exact
+live-canary gates remain unresolved. Issue #1 remains OPEN and Project #2 stays
+In progress.

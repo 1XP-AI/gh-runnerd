@@ -114,7 +114,7 @@ func assertObservationSecretSafe(t *testing.T, got any, err error) {
 func observationRun(a Approval) map[string]any {
 	repo := map[string]any{"id": a.RepositoryID, "private": true, "fork": false}
 	head := map[string]any{"id": a.RepositoryID, "private": true, "fork": false}
-	return map[string]any{"id": a.WorkflowRunID, "head_sha": a.WorkflowSHA, "event": "workflow_dispatch", "path": a.WorkflowPath, "run_attempt": 1, "actor": map[string]any{"id": a.WorkflowActorID}, "repository": repo, "head_repository": head}
+	return map[string]any{"id": a.WorkflowRunID, "head_sha": a.WorkflowSHA, "head_branch": "main", "event": "workflow_dispatch", "status": "in_progress", "path": a.WorkflowPath + "@main", "run_attempt": 1, "actor": map[string]any{"id": a.WorkflowActorID}, "repository": repo, "head_repository": head}
 }
 func observationJob(a Approval) map[string]any {
 	return map[string]any{"id": int64(9007199254740995), "run_id": a.WorkflowRunID, "run_attempt": 1, "head_sha": a.WorkflowSHA, "status": "completed", "conclusion": "success", "runner_id": int64(9007199254740993), "runner_name": "fixture-runner", "runner_group_id": a.RunnerGroupID}
@@ -162,6 +162,7 @@ func TestObserveRESTExactFacts(t *testing.T) {
 
 func TestVerifyRunRequiresExactApprovedActor(t *testing.T) {
 	a := approval()
+	a.WorkflowRef = "refs/heads/main"
 	for _, tc := range []struct {
 		name   string
 		mutate func(map[string]any)
@@ -182,6 +183,97 @@ func TestVerifyRunRequiresExactApprovedActor(t *testing.T) {
 			})
 			if err := api.VerifyRun(context.Background(), a, a.WorkflowRunID); err == nil {
 				t.Fatal("accepted a workflow run without the exact approved actor")
+			}
+		})
+	}
+}
+
+func TestVerifyRunAcceptsGitHubWorkflowRunResponseShape(t *testing.T) {
+	a := approval()
+	a.WorkflowRef = "refs/heads/release/v1"
+	run := observationRun(a)
+	run["path"] = a.WorkflowPath + "@main"
+	run["head_branch"] = "release/v1"
+	run["status"] = "in_progress"
+	api := observationFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(run)
+	})
+	if err := api.VerifyRun(context.Background(), a, a.WorkflowRunID); err != nil {
+		t.Fatalf("valid GitHub workflow-run response was rejected: %v", err)
+	}
+}
+
+func TestVerifyRunRejectsUnboundRefAndInactiveRun(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		workflowRef string
+		mutate      func(map[string]any)
+	}{
+		{name: "wrong branch", workflowRef: "refs/heads/main", mutate: func(run map[string]any) { run["head_branch"] = "release" }},
+		{name: "missing branch", workflowRef: "refs/heads/main", mutate: func(run map[string]any) { delete(run, "head_branch") }},
+		{name: "queued", workflowRef: "refs/heads/main", mutate: func(run map[string]any) { run["status"] = "queued" }},
+		{name: "completed", workflowRef: "refs/heads/main", mutate: func(run map[string]any) { run["status"] = "completed" }},
+		{name: "cancelled", workflowRef: "refs/heads/main", mutate: func(run map[string]any) { run["status"] = "cancelled" }},
+		{name: "missing status", workflowRef: "refs/heads/main", mutate: func(run map[string]any) { delete(run, "status") }},
+		{name: "branch tag collision", workflowRef: "refs/tags/main", mutate: func(map[string]any) {}},
+		{name: "pull ref", workflowRef: "refs/pull/17/merge", mutate: func(map[string]any) {}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := approval()
+			a.WorkflowRef = tc.workflowRef
+			run := observationRun(a)
+			run["head_branch"] = "main"
+			run["status"] = "in_progress"
+			tc.mutate(run)
+			api := observationFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewEncoder(w).Encode(run)
+			})
+			if err := api.VerifyRun(context.Background(), a, a.WorkflowRunID); err == nil {
+				t.Fatal("accepted a workflow run with unbound ref or inactive status")
+			}
+		})
+	}
+}
+
+func TestVerifyRunRejectsMalformedWorkflowPathSuffix(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		path string
+	}{
+		{name: "missing suffix", path: ".github/workflows/canary.yml"},
+		{name: "empty suffix", path: ".github/workflows/canary.yml@"},
+		{name: "forbidden character", path: ".github/workflows/canary.yml@main?other"},
+		{name: "double dot", path: ".github/workflows/canary.yml@release/../main"},
+		{name: "empty component", path: ".github/workflows/canary.yml@release//main"},
+		{name: "hidden component", path: ".github/workflows/canary.yml@.hidden"},
+		{name: "lock suffix", path: ".github/workflows/canary.yml@main.lock"},
+		{name: "control character", path: ".github/workflows/canary.yml@main\x00other"},
+		{name: "wrong file", path: ".github/workflows/other.yml@main"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := approval()
+			a.WorkflowRef = "refs/heads/main"
+			run := observationRun(a)
+			run["path"] = tc.path
+			run["head_branch"] = "main"
+			run["status"] = "in_progress"
+			api := observationFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewEncoder(w).Encode(run)
+			})
+			if err := api.VerifyRun(context.Background(), a, a.WorkflowRunID); err == nil {
+				t.Fatalf("accepted malformed or mismatched workflow path %q", tc.path)
+			}
+		})
+	}
+}
+
+func TestApprovalRequiresBranchRefForWorkflowRun(t *testing.T) {
+	for _, ref := range []string{"", "refs/tags/main", "refs/pull/17/merge"} {
+		t.Run(ref, func(t *testing.T) {
+			a := approval()
+			a.WorkflowRef = ref
+			if err := a.Validate(time.Now()); err == nil {
+				t.Fatalf("accepted unsupported workflow run ref %q", ref)
 			}
 		})
 	}

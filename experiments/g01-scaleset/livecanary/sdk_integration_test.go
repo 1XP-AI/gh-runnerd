@@ -1529,8 +1529,9 @@ func (t sdkRequestMutationRoundTripper) RoundTrip(req *http.Request) (*http.Resp
 func pinnedDrainRun(a Approval) map[string]any {
 	repository := map[string]any{"id": a.RepositoryID, "private": true, "fork": false}
 	return map[string]any{
-		"id": a.WorkflowRunID, "head_sha": a.WorkflowSHA, "event": "workflow_dispatch",
-		"path": a.WorkflowPath, "run_attempt": 1, "repository": repository,
+		"id": a.WorkflowRunID, "head_sha": a.WorkflowSHA, "head_branch": "main", "event": "workflow_dispatch",
+		"status": "in_progress", "path": a.WorkflowPath + "@main", "run_attempt": 1,
+		"actor": map[string]any{"id": a.WorkflowActorID}, "repository": repository,
 		"head_repository": repository,
 	}
 }

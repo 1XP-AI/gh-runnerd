@@ -153,13 +153,13 @@ func requireHandoffReaderUntouched(t *testing.T, approvalSnapshot []byte, phase,
 
 func TestControllerHandoffRequestUsesOneRawApprovalSnapshot(t *testing.T) {
 	fixedNow := time.Date(2026, 9, 22, 12, 0, 0, 0, time.UTC)
-	approvalSnapshot := []byte(`{"app_id":11,"installation_id":12,"organization":"fixture-org","repository":"canary","repository_id":42,"runner_group_id":3,"owner_nonce":"cccccccccccccccccccccccccccccccc","harness_sha":"1111111111111111111111111111111111111111","workflow_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","workflow_ref":"refs/heads/main","workflow_path":".github/workflows/canary.yml","workflow_run_id":7,"controller":"fixture-controller","expires_at":"2026-09-22T13:00:00Z","actions_hosts":["fixture.actions.githubusercontent.com"],"phases":["before-ack","after-ack"]}`)
+	approvalSnapshot := []byte(`{"app_id":11,"installation_id":12,"organization":"fixture-org","repository":"canary","repository_id":42,"runner_group_id":3,"owner_nonce":"cccccccccccccccccccccccccccccccc","harness_sha":"1111111111111111111111111111111111111111","workflow_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","workflow_ref":"refs/heads/main","workflow_path":".github/workflows/canary.yml","workflow_run_id":7,"workflow_actor_id":73,"controller":"fixture-controller","expires_at":"2026-09-22T13:00:00Z","actions_hosts":["fixture.actions.githubusercontent.com"],"phases":["before-ack","after-ack"]}`)
 	approval, request, err := controllerHandoffRequest(approvalSnapshot, "before-ack", "signed-fixture-v1", fixedNow)
 	if err != nil {
 		t.Fatalf("valid approval snapshot rejected: %v", err)
 	}
 	approvalHash := sha256.Sum256(approvalSnapshot)
-	if request.ControllerApprovalSHA256 != hex.EncodeToString(approvalHash[:]) || request.ControllerApprovalSHA256 != "1343ffdc5440d65d48e2b1916e6aff470f1d11cdfa30aefe54b63293f15ecdf3" || request.Repository != "fixture-org/canary" || request.WorkflowRunID != 7 || request.WorkflowRef != "refs/heads/main" || request.WorkflowSHA != strings.Repeat("b", 40) || request.WorkflowPath != ".github/workflows/canary.yml" || request.Phase != "before-ack" || request.OwnerNonce != strings.Repeat("c", 32) || request.Source != "signed-fixture-v1" {
+	if request.ControllerApprovalSHA256 != hex.EncodeToString(approvalHash[:]) || request.ControllerApprovalSHA256 != "117532d2ffa86a49c9809e801413eda5a4275ffd399e1ffd53f84c6baf0a08da" || request.Repository != "fixture-org/canary" || request.WorkflowRunID != 7 || request.WorkflowRef != "refs/heads/main" || request.WorkflowSHA != strings.Repeat("b", 40) || request.WorkflowPath != ".github/workflows/canary.yml" || request.Phase != "before-ack" || request.OwnerNonce != strings.Repeat("c", 32) || request.Source != "signed-fixture-v1" {
 		t.Fatalf("request was not derived from exact approval bytes and explicit policy: %+v", request)
 	}
 	if approval.Controller != "fixture-controller" || approval.ExpiresAt != fixedNow.Add(time.Hour) {
@@ -1119,7 +1119,7 @@ func TestControllerHandoffNonceAppendResamplesAfterJournalLock(t *testing.T) {
 
 func TestControllerRejectsReservedReusableSourceAtLegacyBoundary(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
-	snapshot := []byte(strings.Replace(`{"app_id":11,"installation_id":12,"organization":"fixture-org","repository":"canary","repository_id":42,"runner_group_id":3,"owner_nonce":"cccccccccccccccccccccccccccccccc","harness_sha":"1111111111111111111111111111111111111111","workflow_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","workflow_ref":"refs/heads/main","workflow_path":".github/workflows/canary.yml","workflow_run_id":7,"controller":"fixture-controller","expires_at":"EXPIRY","actions_hosts":["fixture.actions.githubusercontent.com"],"phases":["before-ack"]}`, "EXPIRY", now.Add(time.Hour).Format(time.RFC3339), 1))
+	snapshot := []byte(strings.Replace(`{"app_id":11,"installation_id":12,"organization":"fixture-org","repository":"canary","repository_id":42,"runner_group_id":3,"owner_nonce":"cccccccccccccccccccccccccccccccc","harness_sha":"1111111111111111111111111111111111111111","workflow_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","workflow_ref":"refs/heads/main","workflow_path":".github/workflows/canary.yml","workflow_run_id":7,"workflow_actor_id":73,"controller":"fixture-controller","expires_at":"EXPIRY","actions_hosts":["fixture.actions.githubusercontent.com"],"phases":["before-ack"]}`, "EXPIRY", now.Add(time.Hour).Format(time.RFC3339), 1))
 	_, request, err := controllerHandoffRequest(snapshot, "before-ack", "signed-fixture-v1", now)
 	if err != nil {
 		t.Fatal("v1 control rejected", err)

@@ -15,11 +15,52 @@ var workflowRef = regexp.MustCompile(`^refs/(?:heads|tags)/[A-Za-z0-9._/-]+$|^re
 var workflowPath = regexp.MustCompile(`^\.github/workflows/[a-zA-Z0-9_-]+\.ya?ml$`)
 var phases = []string{"create", "before-ack", "after-ack", "before-acquire", "acquire-loss", "jit-loss", "drain", "inspect", "cleanup", "session-replacement", "before-jit"}
 
+// GitHub's workflow-run REST path appends the ref that supplied the workflow
+// definition. That can differ from the branch selected for workflow_dispatch,
+// so compare the file path here and bind the selected branch through head_branch.
+func workflowRunPathMatches(path, expectedPath string) bool {
+	prefix := expectedPath + "@"
+	if !strings.HasPrefix(path, prefix) {
+		return false
+	}
+	return validWorkflowRunPathRef(strings.TrimPrefix(path, prefix))
+}
+
+func validWorkflowRunPathRef(ref string) bool {
+	if ref == "" || ref == "@" || strings.Contains(ref, "..") || strings.Contains(ref, "@{") || strings.Contains(ref, "//") || strings.HasPrefix(ref, "/") || strings.HasSuffix(ref, "/") || strings.HasSuffix(ref, ".") {
+		return false
+	}
+	for _, char := range ref {
+		if char <= 0x20 || char == 0x7f || strings.ContainsRune("~^:?*[\\", char) {
+			return false
+		}
+	}
+	for _, component := range strings.Split(ref, "/") {
+		if component == "" || strings.HasPrefix(component, ".") || strings.HasSuffix(component, ".lock") {
+			return false
+		}
+	}
+	return true
+}
+
+// head_branch only identifies branch refs. Tags and pull refs are rejected
+// because the REST field cannot disambiguate them from a same-named branch.
+func workflowRunHeadBranchMatchesRef(headBranch, approvedRef string) bool {
+	const prefix = "refs/heads/"
+	if headBranch == "" || !strings.HasPrefix(approvedRef, prefix) || !workflowRef.MatchString(approvedRef) {
+		return false
+	}
+	return headBranch == strings.TrimPrefix(approvedRef, prefix)
+}
+
 func (a Approval) setName() string    { return "g01-" + a.OwnerNonce }
 func (a Approval) workerName() string { return a.setName() + "-worker-1" }
 
 func (a Approval) Validate(now time.Time) error {
 	if a.RetainScaleSet && (a.GroupPolicy.Version != 2 || a.WorkflowRunID <= 0 || a.WorkflowRef == "") {
+		return ErrApproval
+	}
+	if a.WorkflowRunID > 0 && !strings.HasPrefix(a.WorkflowRef, "refs/heads/") {
 		return ErrApproval
 	}
 	if a.WorkflowRunID < 0 || (a.WorkflowRunID == 0 && a.WorkflowActorID != 0) || (a.WorkflowRunID > 0 && a.WorkflowActorID <= 0) {

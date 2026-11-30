@@ -37,10 +37,37 @@ func workflowRunPath(repository string, runID int64) string {
 	return "/repos/" + repository + "/actions/runs/" + strconv.FormatInt(runID, 10)
 }
 
+// The REST path includes the workflow-definition ref after '@'. It can differ
+// from the dispatched branch, which is bound independently through head_branch.
+func brokerWorkflowRunPathMatches(observedPath, expectedPath string) bool {
+	prefix := expectedPath + "@"
+	if !strings.HasPrefix(observedPath, prefix) {
+		return false
+	}
+	return validBrokerWorkflowRunPathRef(strings.TrimPrefix(observedPath, prefix))
+}
+
+func validBrokerWorkflowRunPathRef(ref string) bool {
+	if ref == "" || ref == "@" || strings.Contains(ref, "..") || strings.Contains(ref, "@{") || strings.Contains(ref, "//") || strings.HasPrefix(ref, "/") || strings.HasSuffix(ref, "/") || strings.HasSuffix(ref, ".") {
+		return false
+	}
+	for _, char := range ref {
+		if char <= 0x20 || char == 0x7f || strings.ContainsRune("~^:?*[\\", char) {
+			return false
+		}
+	}
+	for _, component := range strings.Split(ref, "/") {
+		if component == "" || strings.HasPrefix(component, ".") || strings.HasSuffix(component, ".lock") {
+			return false
+		}
+	}
+	return true
+}
+
 // An empty ref retains the pre-existing unattested verification behavior.
 // Observation and attested corroboration always supply an exact branch ref.
 func (r workflowRunObservation) matches(a BrokerApproval, runID int64, sha, path, ref string, actorID int64) bool {
-	return actorID > 0 && r.Actor.ID == actorID && r.ID == runID && r.HeadSHA == sha && r.Path == path && r.Event == "workflow_dispatch" && r.Status == "in_progress" && r.RunAttempt == 1 && r.Repository.matches(a) && r.HeadRepository.matches(a) && (ref == "" || brokerWorkflowRunHeadBranchMatchesRef(r.HeadBranch, ref))
+	return actorID > 0 && r.Actor.ID == actorID && r.ID == runID && r.HeadSHA == sha && brokerWorkflowRunPathMatches(r.Path, path) && r.Event == "workflow_dispatch" && r.Status == "in_progress" && r.RunAttempt == 1 && r.Repository.matches(a) && r.HeadRepository.matches(a) && (ref == "" || brokerWorkflowRunHeadBranchMatchesRef(r.HeadBranch, ref))
 }
 
 func (o *workflowRunObserver) observe(ctx context.Context, grant reviewedWorkflowGrant, token string) (workflowRunObservation, error) {

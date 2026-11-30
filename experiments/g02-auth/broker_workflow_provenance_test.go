@@ -24,7 +24,7 @@ func workflowGrantFixture() reviewedWorkflowGrant {
 func workflowRunJSON(t *testing.T, grant reviewedWorkflowGrant) string {
 	t.Helper()
 	repo := map[string]any{"id": grant.RepositoryID, "full_name": grant.Request.Repository, "private": true, "fork": false, "owner": map[string]any{"id": grant.OrganizationID, "login": strings.Split(grant.Request.Repository, "/")[0]}}
-	run := map[string]any{"id": grant.Request.WorkflowRunID, "head_sha": grant.Request.WorkflowSHA, "head_branch": strings.TrimPrefix(grant.Request.WorkflowRef, "refs/heads/"), "path": grant.Request.WorkflowPath, "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "actor": map[string]any{"id": grant.WorkflowActorID}, "repository": repo, "head_repository": repo}
+	run := map[string]any{"id": grant.Request.WorkflowRunID, "head_sha": grant.Request.WorkflowSHA, "head_branch": strings.TrimPrefix(grant.Request.WorkflowRef, "refs/heads/"), "path": grant.Request.WorkflowPath + "@main", "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "actor": map[string]any{"id": grant.WorkflowActorID}, "repository": repo, "head_repository": repo}
 	b, err := json.Marshal(run)
 	if err != nil {
 		t.Fatal(err)
