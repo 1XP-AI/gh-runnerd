@@ -1619,3 +1619,18 @@ git diff --check # PASS
 ```
 
 The full G01 package with `-tags=g01_pair_fixture` did **not** pass: three other experimental tests reported missing owned controller/broker test-helper prerequisites, and the package reached its 300-second timeout in `TestJITBoundaryPostBodyReadCloseAndCancellation/close`. Do not count that tagged package run as passing evidence; the directly affected tagged process test and the untagged full G01 package did pass. The corrected local diff has not received a fresh independent exact-head review, and these offline checks do not establish live behavior. No GitHub workflow, credential, runner, Scale Set, Docker or host service was used or changed. All live acceptance gates remain open; issue #1 remains OPEN and Project #2 stays In progress.
+
+### Partitioned G01 offline gate green — 2026-12-01
+
+The official partitioned G01 gate first exposed a process-fixture setup failure in `TestExperimentalAcquireLossCommand`: both original-context cases timed out before the controller helper connected. The fixture passed `/var/folders/...` paths while `originalContextDirectory` requires canonical paths; on this host those paths resolve under `/private/var/folders/...`. After closing the seed journal, the test fixture now resolves its controller-state and admission roots before writing process configuration. The failure trace also reports whether the helper accepted the rendezvous connection. No production behavior changed.
+
+Two JIT preparation command fixtures now set the synthetic `WorkflowActorID` required by the tightened workflow identity contract. The focused `TestExperimentalAcquireLossCommand` race partition passed after the path correction (12.896s), including both original-context modes. Source commit `ffad385cbf65f32cb18542147272301cbd7b0e95` is local on `issue-1-private-callee-reconcile-20261201`.
+
+The supported complete G01 offline gate passed with Go 1.27.4, external Go caches, and Go module proxy/checksum access disabled:
+
+```sh
+GO=/Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset bash scripts/check-offline-experiments.sh
+# offline experiment checks passed: 1 module(s)
+```
+
+This partitioned gate supersedes the earlier failing all-at-once tagged-package attempt as the current G01 aggregate result; that earlier command remains a recorded failure. `git diff --check` passed before this documentation update. No push, PR, review, merge or live operation was performed. Issue #1 remains OPEN and Project #2 remains In progress; all live acceptance gates remain open.
