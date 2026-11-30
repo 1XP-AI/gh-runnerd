@@ -1457,3 +1457,44 @@ caches were on the external worktree volume. These checks validate the local
 template contract only; they do not configure the private environment or clear
 the callee's actor/App binding and one-shot run-filter findings. No workflow was
 installed or dispatched.
+
+### Offline workflow actor binding — 2026-12-01
+
+The G01 approval now requires a positive `workflow_actor_id` whenever it names
+a workflow run. The REST run observer requires an `actor.id` and compares it to
+that value. The controller approval carries the same field; G02 rejects a
+missing expected actor before provenance issuance, derives the observer grant
+from the controller approval whose exact digest is bound into the signed
+receipt, and matches the observed `actor.id` before signing. The GitHub REST
+workflow-run response documents both `actor` and `triggering_actor`; G01
+matches the documented `actor.id` field and still rejects any run attempt
+other than 1.
+
+TDD red evidence: G01 `TestVerifyRunRequiresExactApprovedActor` failed because
+mismatched, missing and zero actor IDs were accepted. G02
+`TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities` failed for a
+mismatched and missing actor, and `TestControllerApprovalBindsActorToWorkflowRun`
+failed because the controller approval accepted a run without an actor and an
+actor without a run. Both approval tests also exposed that a negative run ID
+could pass as if no run were named. After the fix, Go 1.27.4 fixture-tagged
+focused checks passed:
+
+```sh
+go test -tags=g01_pair_fixture -run '^(TestVerifyRunRequiresExactApprovedActor|TestApprovalRequiresActorForWorkflowRun|TestControllerHandoffObservedAdapterCreatesOnce|TestControllerHandoffObservedProducerRejectsIndependentMismatches|TestControllerProcessHandoffV3ActualBrokerChild)$' -count=1 ./livecanary
+go test -tags=g01_pair_fixture -run '^(TestControllerApprovalBindsActorToWorkflowRun|TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestFinalReusableWorkflowVerification|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerOfflineReusableCalleeReceiptReachesHandoff|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef|TestBrokerControllerApprovalShapeMatchesAuthorityAndSource|TestBrokerControllerApprovalStableMultiPhaseAuthorityAcrossSuccessivePhases|TestBrokerGroupApprovalRequiresReusableCalleeBinding|TestBrokerExperimentRejectsLegacyZeroGroupPolicy|TestJITBoundaryBrokerFinitePhaseAndVerification|TestSessionReplacementBrokerRequiresOriginalPhaseAndVerification|TestBrokerAdmissionRejectsDuplicateProvenanceNonceBeforeAppend|TestBrokerPairedAdmissionAcceptsHistoricalControllerClaim|TestBrokerAllFiniteSlotsUseSameControllerAuthority|TestBrokerHandoffPostMintGuardAndPermanentAttempt)$' -count=1 .
+go test -tags=g01_pair_fixture -run '^(TestPairedBrokerRealEntrypointUsesPairedPreparationClosure|TestPairedBrokerChainsRealControllerCreatePreparationAndTerminal)$' -count=1 .
+```
+
+The first passed in 4.270s and the second in 5.535s with module proxy and
+checksum lookup disabled; the third process-fixture selection passed in
+2.703s. Go build and module caches remained under the external worktree volume.
+A wider fixture-tagged package run was interrupted before producing a result
+and is not counted. No live GitHub request, workflow, credential, runner or
+Scale Set operation was made.
+
+This closes only the offline expected-actor comparison. It does not prove that
+the approved actor is the intended GitHub App/installation, establish caller
+commit immutability, replace the callee's first-run filter with durable run
+authorization, or resolve the protected-environment, trust-root custody,
+broker-only execution, conditional cleanup and trusted-runtime gates. Issue #1
+remains OPEN and Project #2 remains In progress.

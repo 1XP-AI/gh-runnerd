@@ -114,7 +114,7 @@ func assertObservationSecretSafe(t *testing.T, got any, err error) {
 func observationRun(a Approval) map[string]any {
 	repo := map[string]any{"id": a.RepositoryID, "private": true, "fork": false}
 	head := map[string]any{"id": a.RepositoryID, "private": true, "fork": false}
-	return map[string]any{"id": a.WorkflowRunID, "head_sha": a.WorkflowSHA, "event": "workflow_dispatch", "path": a.WorkflowPath, "run_attempt": 1, "repository": repo, "head_repository": head}
+	return map[string]any{"id": a.WorkflowRunID, "head_sha": a.WorkflowSHA, "event": "workflow_dispatch", "path": a.WorkflowPath, "run_attempt": 1, "actor": map[string]any{"id": a.WorkflowActorID}, "repository": repo, "head_repository": head}
 }
 func observationJob(a Approval) map[string]any {
 	return map[string]any{"id": int64(9007199254740995), "run_id": a.WorkflowRunID, "run_attempt": 1, "head_sha": a.WorkflowSHA, "status": "completed", "conclusion": "success", "runner_id": int64(9007199254740993), "runner_name": "fixture-runner", "runner_group_id": a.RunnerGroupID}
@@ -157,5 +157,32 @@ func TestObserveRESTExactFacts(t *testing.T) {
 	job, err := api.observeRESTJob(context.Background(), 1, 0)
 	if err != nil || job.ID != 9007199254740995 || job.RunnerID == nil || *job.RunnerID != 9007199254740993 || job.Attempt != 1 || job.Conclusion == nil || *job.Conclusion != "success" {
 		t.Error("exact attempt/job facts unavailable or conflated")
+	}
+}
+
+func TestVerifyRunRequiresExactApprovedActor(t *testing.T) {
+	a := approval()
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{name: "mismatched actor", mutate: func(run map[string]any) { run["actor"].(map[string]any)["id"] = int64(74) }},
+		{name: "missing actor", mutate: func(run map[string]any) { delete(run, "actor") }},
+		{name: "zero actor", mutate: func(run map[string]any) { run["actor"].(map[string]any)["id"] = int64(0) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := observationRun(a)
+			tc.mutate(body)
+			api := observationFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/repos/fixture-org/canary/actions/runs/5" {
+					t.Errorf("unexpected verification request: %s %s", r.Method, r.URL.Path)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(body)
+			})
+			if err := api.VerifyRun(context.Background(), a, a.WorkflowRunID); err == nil {
+				t.Fatal("accepted a workflow run without the exact approved actor")
+			}
+		})
 	}
 }

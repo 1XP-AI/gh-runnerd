@@ -28,22 +28,24 @@ type Approval struct {
 	GroupPolicy     handoff.GroupPolicy `json:"group_policy,omitzero"`
 	ManagementScope string              `json:"management_scope,omitempty"`
 
-	AppID          int64     `json:"app_id"`
-	InstallationID int64     `json:"installation_id"`
-	Organization   string    `json:"organization"`
-	Repository     string    `json:"repository"`
-	RepositoryID   int64     `json:"repository_id"`
-	RunnerGroupID  int       `json:"runner_group_id"`
-	OwnerNonce     string    `json:"owner_nonce"`
-	HarnessSHA     string    `json:"harness_sha"`
-	WorkflowSHA    string    `json:"workflow_sha"`
-	WorkflowRef    string    `json:"workflow_ref,omitempty"`
-	WorkflowPath   string    `json:"workflow_path"`
-	WorkflowRunID  int64     `json:"workflow_run_id"`
-	Controller     string    `json:"controller"`
-	ExpiresAt      time.Time `json:"expires_at"`
-	ActionsHosts   []string  `json:"actions_hosts"`
-	Phases         []string  `json:"phases"`
+	AppID          int64  `json:"app_id"`
+	InstallationID int64  `json:"installation_id"`
+	Organization   string `json:"organization"`
+	Repository     string `json:"repository"`
+	RepositoryID   int64  `json:"repository_id"`
+	RunnerGroupID  int    `json:"runner_group_id"`
+	OwnerNonce     string `json:"owner_nonce"`
+	HarnessSHA     string `json:"harness_sha"`
+	WorkflowSHA    string `json:"workflow_sha"`
+	WorkflowRef    string `json:"workflow_ref,omitempty"`
+	WorkflowPath   string `json:"workflow_path"`
+	WorkflowRunID  int64  `json:"workflow_run_id"`
+	// WorkflowActorID is the expected Actions run actor and is bound by the approval digest.
+	WorkflowActorID int64     `json:"workflow_actor_id,omitempty"`
+	Controller      string    `json:"controller"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	ActionsHosts    []string  `json:"actions_hosts"`
+	Phases          []string  `json:"phases"`
 }
 
 type Event struct {

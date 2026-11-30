@@ -110,6 +110,8 @@ func TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities(t *testing.
 		"run": func(r map[string]any) { r["id"] = 8 }, "commit": func(r map[string]any) { r["head_sha"] = strings.Repeat("d", 40) },
 		"branch": func(r map[string]any) { r["head_branch"] = "other" }, "path": func(r map[string]any) { r["path"] = ".github/workflows/other.yml" },
 		"event": func(r map[string]any) { r["event"] = "push" }, "attempt": func(r map[string]any) { r["run_attempt"] = 2 },
+		"actor id":      func(r map[string]any) { r["actor"].(map[string]any)["id"] = int64(74) },
+		"missing actor": func(r map[string]any) { delete(r, "actor") },
 	}
 	for _, repoField := range []string{"repository", "head_repository"} {
 		for _, field := range []string{"id", "full_name", "private", "fork", "owner.id", "owner.login", "missing fork", "missing private"} {
@@ -179,6 +181,50 @@ func TestWorkflowObserverRequiresRunInProgress(t *testing.T) {
 			}))
 			if _, err := observer.observe(context.Background(), grant, "synthetic-observation-token"); err == nil {
 				t.Fatalf("accepted workflow run status %q", status)
+			}
+		})
+	}
+}
+
+func TestBrokerWorkflowRunReconciliationRequiresApprovedActor(t *testing.T) {
+	grant := workflowGrantFixture()
+	good := workflowRunJSON(t, grant)
+	for _, tc := range []struct {
+		name         string
+		mutate       func(string) string
+		actorID      int64
+		wantAccepted bool
+		wantCalls    int
+	}{
+		{name: "exact actor", actorID: grant.WorkflowActorID, wantAccepted: true, wantCalls: 1},
+		{name: "mismatched actor", actorID: grant.WorkflowActorID, wantCalls: 1, mutate: func(body string) string { return strings.Replace(body, `"id":73`, `"id":74`, 1) }},
+		{name: "missing actor", actorID: grant.WorkflowActorID, wantCalls: 1, mutate: func(body string) string {
+			var run map[string]any
+			if json.Unmarshal([]byte(body), &run) != nil {
+				return "{}"
+			}
+			delete(run, "actor")
+			data, _ := json.Marshal(run)
+			return string(data)
+		}},
+		{name: "missing approved actor", wantCalls: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := good
+			if tc.mutate != nil {
+				body = tc.mutate(body)
+			}
+			calls := 0
+			api := newBrokerAPI(time.Now, transportFunc(func(*http.Request) (*http.Response, error) {
+				calls++
+				return response(http.StatusOK, body), nil
+			}))
+			approval := brokerApprovalFixture()
+			approval.Mode, approval.Phase = "controller", "create"
+			controller := controllerApproval{WorkflowRunID: grant.Request.WorkflowRunID, WorkflowActorID: tc.actorID, WorkflowSHA: grant.Request.WorkflowSHA, WorkflowRef: grant.Request.WorkflowRef, WorkflowPath: grant.Request.WorkflowPath}
+			err := api.verifyWorkflowWithReceipt(context.Background(), approval, controller, "synthetic-observation-token", nil)
+			if (err == nil) != tc.wantAccepted || calls != tc.wantCalls {
+				t.Fatalf("accepted=%t calls=%d err=%v", err == nil, calls, err)
 			}
 		})
 	}

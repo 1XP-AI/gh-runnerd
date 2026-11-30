@@ -19,7 +19,12 @@ import (
 type WorkflowGrantForFixture struct {
 	Request                      handoff.Request
 	OrganizationID, RepositoryID int64
+	WorkflowActorID              int64
 	ExpiresAt                    time.Time
+}
+
+type WorkflowActorForFixture struct {
+	ID int64 `json:"id"`
 }
 
 type WorkflowRepositoryForFixture struct {
@@ -43,6 +48,7 @@ type WorkflowRunForFixture struct {
 	Status         string                       `json:"status"`
 	Path           string                       `json:"path"`
 	RunAttempt     int                          `json:"run_attempt"`
+	Actor          WorkflowActorForFixture      `json:"actor"`
 	Repository     WorkflowRepositoryForFixture `json:"repository"`
 	HeadRepository WorkflowRepositoryForFixture `json:"head_repository"`
 }
@@ -90,7 +96,7 @@ func ObservedWorkflowReceiptForFixture(ctx context.Context, grant WorkflowGrantF
 	if err != nil || len(body) > maxResponseBytes {
 		return nil, effects, errBroker
 	}
-	reviewed := reviewedWorkflowGrant{grant.Request, grant.OrganizationID, grant.RepositoryID, grant.ExpiresAt}
+	reviewed := reviewedWorkflowGrant{Request: grant.Request, OrganizationID: grant.OrganizationID, RepositoryID: grant.RepositoryID, WorkflowActorID: grant.WorkflowActorID, ExpiresAt: grant.ExpiresAt}
 	observer := newWorkflowRunObserver(workflowMemoryTransport{reviewed, body, &effects})
 	adapter, err := newWorkflowProvenanceAdapter(reviewed, observer, func(context.Context) (string, error) {
 		return "synthetic-observation-token", nil

@@ -187,7 +187,7 @@ func (f *brokerHTTPFixture) RoundTrip(r *http.Request) (*http.Response, error) {
 	case "/orgs/org-a/actions/runner-groups/3/repositories":
 		payload = map[string]any{"total_count": 1, "repositories": []any{repo}}
 	case "/repos/org-a/canary/actions/runs/7":
-		payload = map[string]any{"id": 7, "head_branch": "main", "head_sha": strings.Repeat("b", 40), "path": ".github/workflows/canary.yml", "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "repository": repo, "head_repository": repo}
+		payload = map[string]any{"id": 7, "head_branch": "main", "head_sha": strings.Repeat("b", 40), "path": ".github/workflows/canary.yml", "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "actor": map[string]any{"id": 73}, "repository": repo, "head_repository": repo}
 	case "/orgs/org-a/actions/runners/registration-token":
 		status = 201
 		payload = map[string]any{"token": "synthetic-private-registration-token", "expires_at": time.Now().Add(time.Hour)}
@@ -210,7 +210,7 @@ func TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef(t *testing
 	f := &brokerHTTPFixture{t: t}
 	api := newBrokerAPI(time.Now, f)
 	a := brokerApprovalFixture()
-	controller := controllerApproval{WorkflowRunID: 7, WorkflowSHA: strings.Repeat("b", 40), WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml"}
+	controller := controllerApproval{WorkflowRunID: 7, WorkflowActorID: 73, WorkflowSHA: strings.Repeat("b", 40), WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml"}
 	provenance := &BrokerProvenanceReceipt{WorkflowRef: controller.WorkflowRef}
 	if err := api.verifyWorkflowWithReceipt(context.Background(), a, controller, "synthetic-private-workflow-token", provenance); err != nil {
 		t.Fatalf("workflow run with the API's head_branch field was refused: %v", err)

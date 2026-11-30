@@ -228,12 +228,17 @@ an open gate.
   "workflow_ref": "refs/heads/APPROVED_BRANCH",
   "workflow_path": ".github/workflows/canary.yml",
   "workflow_run_id": 0,
+  "workflow_actor_id": 0,
   "controller": "APPROVED_TRUSTED_CONTROLLER_ALIAS",
   "expires_at": "2000-01-01T00:00:00Z",
   "actions_hosts": ["EXACT_APPROVED_ACTIONS_HOST"],
   "phases": ["create", "before-ack", "inspect", "cleanup"]
 }
 ```
+
+Whenever `workflow_run_id` is positive, `workflow_actor_id` must also be
+positive and match that run's REST `actor.id`. If the approval does not name a
+workflow run, leave both values at zero.
 
 The controller alias is maintainer attestation, not machine identity/isolation
 enforcement. The controller account must be trusted. A same-UID attacker can

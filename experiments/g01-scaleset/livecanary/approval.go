@@ -22,6 +22,9 @@ func (a Approval) Validate(now time.Time) error {
 	if a.RetainScaleSet && (a.GroupPolicy.Version != 2 || a.WorkflowRunID <= 0 || a.WorkflowRef == "") {
 		return ErrApproval
 	}
+	if a.WorkflowRunID < 0 || (a.WorkflowRunID == 0 && a.WorkflowActorID != 0) || (a.WorkflowRunID > 0 && a.WorkflowActorID <= 0) {
+		return ErrApproval
+	}
 	if !a.GroupPolicy.Valid(a.Organization+"/"+a.Repository, a.WorkflowPath) {
 		return ErrApproval
 	}

@@ -182,6 +182,7 @@ func TestBrokerHandoffPostMintGuardAndPermanentAttempt(t *testing.T) {
 			legacy := 0
 			plan := brokerTestPlan(t, &a, filepath.Dir(path), func(context.Context, []byte, string) error { legacy++; return nil })
 			plan.controller.WorkflowRunID = 7
+			plan.controller.WorkflowActorID = 73
 			plan.controller.WorkflowRef = "refs/heads/main"
 			plan.raw, _ = json.Marshal(plan.controller)
 			a.ControllerApprovalSHA256 = handoff.Digest(plan.raw)

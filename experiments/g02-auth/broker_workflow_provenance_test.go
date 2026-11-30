@@ -19,12 +19,12 @@ type workflowSignerFunc func(context.Context, []byte) ([]byte, error)
 
 func (f workflowSignerFunc) Sign(ctx context.Context, b []byte) ([]byte, error) { return f(ctx, b) }
 func workflowGrantFixture() reviewedWorkflowGrant {
-	return reviewedWorkflowGrant{Request: BrokerProvenanceRequest{ControllerApprovalSHA256: strings.Repeat("a", 64), Repository: "org-a/canary", WorkflowRunID: 7, WorkflowRef: "refs/heads/main", WorkflowSHA: strings.Repeat("b", 40), WorkflowPath: ".github/workflows/canary.yml", Phase: "create", OwnerNonce: strings.Repeat("c", 32), Source: workflowProvenanceSource}, OrganizationID: 101, RepositoryID: 501, ExpiresAt: time.Now().UTC().Add(time.Hour)}
+	return reviewedWorkflowGrant{Request: BrokerProvenanceRequest{ControllerApprovalSHA256: strings.Repeat("a", 64), Repository: "org-a/canary", WorkflowRunID: 7, WorkflowRef: "refs/heads/main", WorkflowSHA: strings.Repeat("b", 40), WorkflowPath: ".github/workflows/canary.yml", Phase: "create", OwnerNonce: strings.Repeat("c", 32), Source: workflowProvenanceSource}, OrganizationID: 101, RepositoryID: 501, WorkflowActorID: 73, ExpiresAt: time.Now().UTC().Add(time.Hour)}
 }
 func workflowRunJSON(t *testing.T, grant reviewedWorkflowGrant) string {
 	t.Helper()
 	repo := map[string]any{"id": grant.RepositoryID, "full_name": grant.Request.Repository, "private": true, "fork": false, "owner": map[string]any{"id": grant.OrganizationID, "login": strings.Split(grant.Request.Repository, "/")[0]}}
-	run := map[string]any{"id": grant.Request.WorkflowRunID, "head_sha": grant.Request.WorkflowSHA, "head_branch": strings.TrimPrefix(grant.Request.WorkflowRef, "refs/heads/"), "path": grant.Request.WorkflowPath, "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "repository": repo, "head_repository": repo}
+	run := map[string]any{"id": grant.Request.WorkflowRunID, "head_sha": grant.Request.WorkflowSHA, "head_branch": strings.TrimPrefix(grant.Request.WorkflowRef, "refs/heads/"), "path": grant.Request.WorkflowPath, "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "actor": map[string]any{"id": grant.WorkflowActorID}, "repository": repo, "head_repository": repo}
 	b, err := json.Marshal(run)
 	if err != nil {
 		t.Fatal(err)
@@ -316,7 +316,7 @@ func TestWorkflowProvenanceBrokerFactoryEnforcesCredentialBoundary(t *testing.T)
 			if err != nil {
 				t.Fatal(err)
 			}
-			grant := reviewedWorkflowGrant{Request: request, OrganizationID: 101, RepositoryID: 501, ExpiresAt: approval.ExpiresAt}
+			grant := reviewedWorkflowGrant{Request: request, OrganizationID: 101, RepositoryID: 501, WorkflowActorID: 73, ExpiresAt: approval.ExpiresAt}
 			if fault == "ungranted phase" {
 				grant.Request.Phase = "cleanup"
 			}

@@ -179,6 +179,7 @@ func TestBrokerAdmissionRejectsDuplicateProvenanceNonceBeforeAppend(t *testing.T
 	p := brokerTestPlan(t, &a, parent, func(context.Context, []byte, string) error { return nil })
 	p.controller.WorkflowRef = "refs/heads/main"
 	p.controller.WorkflowRunID = 7
+	p.controller.WorkflowActorID = 73
 	p.raw, _ = json.Marshal(p.controller)
 	a.ControllerApprovalSHA256 = brokerBytesDigest(p.raw)
 	p.approval = a
@@ -205,6 +206,7 @@ func TestBrokerAdmissionRejectsDuplicateProvenanceNonceBeforeAppend(t *testing.T
 	p2 := brokerTestPlan(t, &a, parent, func(context.Context, []byte, string) error { return nil })
 	p2.controller.WorkflowRef = p.controller.WorkflowRef
 	p2.controller.WorkflowRunID = p.controller.WorkflowRunID
+	p2.controller.WorkflowActorID = p.controller.WorkflowActorID
 	p2.raw, _ = json.Marshal(p2.controller)
 	a.ControllerApprovalSHA256 = brokerBytesDigest(p2.raw)
 	p2.approval = a
@@ -245,6 +247,7 @@ func TestBrokerPairedAdmissionAcceptsHistoricalControllerClaim(t *testing.T) {
 	controllerPlan := brokerTestPlan(t, &a, parent, func(context.Context, []byte, string) error { return nil })
 	controllerPlan.controller.Phases = []string{"create", "before-ack", "after-ack", "before-acquire", "acquire-loss", "inspect", "cleanup"}
 	controllerPlan.controller.WorkflowRunID = 7
+	controllerPlan.controller.WorkflowActorID = 73
 	controllerPlan.raw, _ = json.Marshal(controllerPlan.controller)
 	a.ControllerApprovalSHA256 = brokerBytesDigest(controllerPlan.raw)
 	controllerPlan.approval = a
@@ -259,6 +262,7 @@ func TestBrokerPairedAdmissionAcceptsHistoricalControllerClaim(t *testing.T) {
 	pairedPlan := brokerTestPlan(t, &a, parent, func(context.Context, []byte, string) error { return nil })
 	pairedPlan.controller.Phases = append([]string(nil), controllerPlan.controller.Phases...)
 	pairedPlan.controller.WorkflowRunID = controllerPlan.controller.WorkflowRunID
+	pairedPlan.controller.WorkflowActorID = controllerPlan.controller.WorkflowActorID
 	pairedPlan.raw, _ = json.Marshal(pairedPlan.controller)
 	a.ControllerApprovalSHA256 = brokerBytesDigest(pairedPlan.raw)
 	pairedPlan.approval = a
@@ -666,6 +670,7 @@ func TestBrokerAllFiniteSlotsUseSameControllerAuthority(t *testing.T) {
 		p := brokerTestPlan(t, &a, parent, func(context.Context, []byte, string) error { return nil })
 		p.controller.Phases = phases
 		p.controller.WorkflowRunID = 7
+		p.controller.WorkflowActorID = 73
 		p.raw, _ = json.Marshal(p.controller)
 		a.ControllerApprovalSHA256 = brokerBytesDigest(p.raw)
 		p.approval = a

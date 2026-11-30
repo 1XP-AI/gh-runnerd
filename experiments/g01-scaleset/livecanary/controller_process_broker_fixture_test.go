@@ -614,7 +614,11 @@ func (f *processBrokerHTTP) RoundTrip(r *http.Request) (*http.Response, error) {
 			f.t.Error("observation preceded durable attempt")
 		}
 		snapshot := f.workflow()
-		run := map[string]any{"id": snapshot.RunID, "head_sha": snapshot.SHA, "head_branch": snapshot.Branch, "event": snapshot.Event, "status": snapshot.Status, "path": snapshot.Path, "run_attempt": snapshot.Attempt, "repository": repo, "head_repository": repo}
+		actorID := int64(0)
+		if f.approval != nil {
+			actorID = f.approval.WorkflowActorID
+		}
+		run := map[string]any{"id": snapshot.RunID, "head_sha": snapshot.SHA, "head_branch": snapshot.Branch, "event": snapshot.Event, "status": snapshot.Status, "path": snapshot.Path, "run_attempt": snapshot.Attempt, "actor": map[string]any{"id": actorID}, "repository": repo, "head_repository": repo}
 		if snapshot.ReferencedWorkflow != "" {
 			workflow := snapshot.ReferencedWorkflow
 			at := strings.LastIndexByte(workflow, '@')
@@ -903,7 +907,7 @@ func TestControllerProcessHandoffActualBrokerSeparateProcess(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			grant := enrollment.WorkflowGrantForFixture{Request: request, OrganizationID: 101, RepositoryID: a.RepositoryID, ExpiresAt: a.ExpiresAt}
+			grant := enrollment.WorkflowGrantForFixture{Request: request, OrganizationID: 101, RepositoryID: a.RepositoryID, WorkflowActorID: a.WorkflowActorID, ExpiresAt: a.ExpiresAt}
 			transport := &processBrokerHTTP{t: t, attempt: files.StateDirectory, admissionDirectory: filepath.Join(parent, "admission"), approval: &a, expectedWorkflowAuthorizations: []string{"Bearer synthetic-observation-token"}, failPreflight: preflightFail}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()

@@ -24,8 +24,13 @@ type workflowRunObservation struct {
 	Status         string           `json:"status"`
 	Path           string           `json:"path"`
 	RunAttempt     int              `json:"run_attempt"`
+	Actor          workflowRunActor `json:"actor"`
 	Repository     brokerRepository `json:"repository"`
 	HeadRepository brokerRepository `json:"head_repository"`
+}
+
+type workflowRunActor struct {
+	ID int64 `json:"id"`
 }
 
 func workflowRunPath(repository string, runID int64) string {
@@ -34,8 +39,8 @@ func workflowRunPath(repository string, runID int64) string {
 
 // An empty ref retains the pre-existing unattested verification behavior.
 // Observation and attested corroboration always supply an exact branch ref.
-func (r workflowRunObservation) matches(a BrokerApproval, runID int64, sha, path, ref string) bool {
-	return r.ID == runID && r.HeadSHA == sha && r.Path == path && r.Event == "workflow_dispatch" && r.Status == "in_progress" && r.RunAttempt == 1 && r.Repository.matches(a) && r.HeadRepository.matches(a) && (ref == "" || brokerWorkflowRunHeadBranchMatchesRef(r.HeadBranch, ref))
+func (r workflowRunObservation) matches(a BrokerApproval, runID int64, sha, path, ref string, actorID int64) bool {
+	return actorID > 0 && r.Actor.ID == actorID && r.ID == runID && r.HeadSHA == sha && r.Path == path && r.Event == "workflow_dispatch" && r.Status == "in_progress" && r.RunAttempt == 1 && r.Repository.matches(a) && r.HeadRepository.matches(a) && (ref == "" || brokerWorkflowRunHeadBranchMatchesRef(r.HeadBranch, ref))
 }
 
 func (o *workflowRunObserver) observe(ctx context.Context, grant reviewedWorkflowGrant, token string) (workflowRunObservation, error) {
@@ -57,7 +62,7 @@ func (o *workflowRunObserver) observe(ctx context.Context, grant reviewedWorkflo
 	if grant.Request.Version == 2 && (decodeBrokerJSON(raw, &run, false) != nil || !exactWorkflowAuthorityKeys(raw) || !matchesReusableReference(raw, grant)) {
 		return workflowRunObservation{}, errBroker
 	}
-	if !run.matches(a, grant.Request.WorkflowRunID, grant.Request.WorkflowSHA, grant.Request.WorkflowPath, grant.Request.WorkflowRef) {
+	if !run.matches(a, grant.Request.WorkflowRunID, grant.Request.WorkflowSHA, grant.Request.WorkflowPath, grant.Request.WorkflowRef, grant.WorkflowActorID) {
 		return workflowRunObservation{}, errBroker
 	}
 	return run, nil
@@ -80,8 +85,11 @@ func exactWorkflowAuthorityKeys(raw json.RawMessage) bool {
 		}
 		return fields, true
 	}
-	run, ok := object(raw, "id", "head_sha", "head_branch", "event", "status", "path", "run_attempt", "repository", "head_repository")
+	run, ok := object(raw, "id", "head_sha", "head_branch", "event", "status", "path", "run_attempt", "actor", "repository", "head_repository")
 	if !ok {
+		return false
+	}
+	if _, ok := object(run["actor"], "id"); !ok {
 		return false
 	}
 	for _, key := range []string{"repository", "head_repository"} {

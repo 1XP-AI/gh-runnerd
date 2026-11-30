@@ -23,22 +23,24 @@ type controllerApproval struct {
 	GroupPolicy     handoff.GroupPolicy `json:"group_policy,omitzero"`
 	ManagementScope string              `json:"management_scope,omitempty"`
 
-	AppID          int64     `json:"app_id"`
-	InstallationID int64     `json:"installation_id"`
-	Organization   string    `json:"organization"`
-	Repository     string    `json:"repository"`
-	RepositoryID   int64     `json:"repository_id"`
-	RunnerGroupID  int64     `json:"runner_group_id"`
-	OwnerNonce     string    `json:"owner_nonce"`
-	HarnessSHA     string    `json:"harness_sha"`
-	WorkflowSHA    string    `json:"workflow_sha"`
-	WorkflowRef    string    `json:"workflow_ref"`
-	WorkflowPath   string    `json:"workflow_path"`
-	WorkflowRunID  int64     `json:"workflow_run_id"`
-	Controller     string    `json:"controller"`
-	ExpiresAt      time.Time `json:"expires_at"`
-	ActionsHosts   []string  `json:"actions_hosts"`
-	Phases         []string  `json:"phases"`
+	AppID          int64  `json:"app_id"`
+	InstallationID int64  `json:"installation_id"`
+	Organization   string `json:"organization"`
+	Repository     string `json:"repository"`
+	RepositoryID   int64  `json:"repository_id"`
+	RunnerGroupID  int64  `json:"runner_group_id"`
+	OwnerNonce     string `json:"owner_nonce"`
+	HarnessSHA     string `json:"harness_sha"`
+	WorkflowSHA    string `json:"workflow_sha"`
+	WorkflowRef    string `json:"workflow_ref"`
+	WorkflowPath   string `json:"workflow_path"`
+	WorkflowRunID  int64  `json:"workflow_run_id"`
+	// WorkflowActorID is checked against the observed Actions run before provenance admission.
+	WorkflowActorID int64     `json:"workflow_actor_id,omitempty"`
+	Controller      string    `json:"controller"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	ActionsHosts    []string  `json:"actions_hosts"`
+	Phases          []string  `json:"phases"`
 }
 
 var brokerNonce = regexp.MustCompile(`^[a-f0-9]{32}$`)
@@ -50,6 +52,9 @@ func (c controllerApproval) needsVerification() bool {
 	})
 }
 func (c controllerApproval) validate(a BrokerApproval, now time.Time) error {
+	if c.WorkflowRunID < 0 || (c.WorkflowRunID == 0 && c.WorkflowActorID != 0) || (c.WorkflowRunID > 0 && c.WorkflowActorID <= 0) {
+		return errBroker
+	}
 	if c.RetainScaleSet && (c.GroupPolicy.Version != 2 || c.WorkflowRunID <= 0 || c.WorkflowRef == "" || (a.Phase != "create" && a.Phase != "paired-terminal")) {
 		return errBroker
 	}
@@ -523,7 +528,7 @@ func (a *brokerAPI) verifyWorkflowWithReceipt(ctx context.Context, approval Brok
 	if provenance != nil {
 		ref = provenance.WorkflowRef
 	}
-	if a.call(ctx, "GET", workflowRunPath(approval.Organization+"/"+approval.Repository, controller.WorkflowRunID), "Bearer "+token, nil, 200, &run) != nil || !run.matches(approval, controller.WorkflowRunID, controller.WorkflowSHA, controller.WorkflowPath, ref) {
+	if controller.WorkflowActorID <= 0 || a.call(ctx, "GET", workflowRunPath(approval.Organization+"/"+approval.Repository, controller.WorkflowRunID), "Bearer "+token, nil, 200, &run) != nil || !run.matches(approval, controller.WorkflowRunID, controller.WorkflowSHA, controller.WorkflowPath, ref, controller.WorkflowActorID) {
 		return errBroker
 	}
 	return nil
@@ -533,7 +538,7 @@ func (a *brokerAPI) verifyWorkflowWithReceipt(ctx context.Context, approval Brok
 // caller supplies an independently selected grant; neither the receipt nor the
 // provider response can select or rewrite its expected callee identity.
 func (a *brokerAPI) verifyFinalReusableWorkflow(ctx context.Context, approval BrokerApproval, controller controllerApproval, token string, grant reviewedWorkflowGrant) error {
-	if a == nil || a.client == nil || a.now == nil || ctx == nil || ctx.Err() != nil || !grant.valid() || grant.Request.Version != 2 || !grant.ExpiresAt.After(a.now()) || grant.Request.Repository != approval.Organization+"/"+approval.Repository || grant.OrganizationID != approval.OrganizationID || grant.RepositoryID != approval.RepositoryID || grant.Request.WorkflowRunID != controller.WorkflowRunID || grant.Request.WorkflowSHA != controller.WorkflowSHA || grant.Request.WorkflowRef != controller.WorkflowRef || grant.Request.WorkflowPath != controller.WorkflowPath {
+	if a == nil || a.client == nil || a.now == nil || ctx == nil || ctx.Err() != nil || !grant.valid() || grant.Request.Version != 2 || grant.WorkflowActorID != controller.WorkflowActorID || !grant.ExpiresAt.After(a.now()) || grant.Request.Repository != approval.Organization+"/"+approval.Repository || grant.OrganizationID != approval.OrganizationID || grant.RepositoryID != approval.RepositoryID || grant.Request.WorkflowRunID != controller.WorkflowRunID || grant.Request.WorkflowSHA != controller.WorkflowSHA || grant.Request.WorkflowRef != controller.WorkflowRef || grant.Request.WorkflowPath != controller.WorkflowPath {
 		return errBroker
 	}
 	observer := workflowRunObserver{client: a.client}

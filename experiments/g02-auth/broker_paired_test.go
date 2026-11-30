@@ -447,6 +447,7 @@ func pairedWorkerExecutePlanAt(t *testing.T, a *BrokerApproval, parent, admissio
 	plan := brokerTestPlan(t, a, parent, launch)
 	plan.controller.Phases = []string{"create", "before-ack", "inspect", "cleanup"}
 	plan.controller.WorkflowRunID = 7
+	plan.controller.WorkflowActorID = 73
 	plan.raw, _ = json.Marshal(plan.controller)
 	a.ControllerApprovalSHA256 = brokerBytesDigest(plan.raw)
 	plan.approval = *a
@@ -705,6 +706,7 @@ func TestPairedBrokerBindsWorkerBeforeWorkflowVerifiedHandoff(t *testing.T) {
 	// as the original terminal fixture before the child is launched.
 	plan.controller.Phases = []string{"create", "before-ack", "inspect", "cleanup"}
 	plan.controller.WorkflowRunID = 7
+	plan.controller.WorkflowActorID = 73
 	plan.raw, _ = json.Marshal(plan.controller)
 	a.ControllerApprovalSHA256 = brokerBytesDigest(plan.raw)
 	plan.approval = a
@@ -762,6 +764,7 @@ func TestPairedFailureAllowsAuthorizedInspectWithoutPairedRetry(t *testing.T) {
 	})
 	pairedPlan.controller.Phases = []string{"create", "before-ack", "after-ack", "before-acquire", "inspect", "cleanup"}
 	pairedPlan.controller.WorkflowRunID = 7
+	pairedPlan.controller.WorkflowActorID = 73
 	pairedPlan.raw, _ = json.Marshal(pairedPlan.controller)
 	a.ControllerApprovalSHA256 = brokerBytesDigest(pairedPlan.raw)
 	pairedPlan.approval = a
@@ -798,6 +801,7 @@ func TestPairedFailureAllowsAuthorizedInspectWithoutPairedRetry(t *testing.T) {
 	})
 	inspectPlan.controller.Phases = append([]string(nil), pairedPlan.controller.Phases...)
 	inspectPlan.controller.WorkflowRunID = pairedPlan.controller.WorkflowRunID
+	inspectPlan.controller.WorkflowActorID = pairedPlan.controller.WorkflowActorID
 	inspectPlan.raw, _ = json.Marshal(inspectPlan.controller)
 	a.ControllerApprovalSHA256 = brokerBytesDigest(inspectPlan.raw)
 	inspectPlan.approval = a
@@ -823,6 +827,7 @@ func TestPairedFailureAllowsAuthorizedInspectWithoutPairedRetry(t *testing.T) {
 	})
 	retryPlan.controller.Phases = append([]string(nil), pairedPlan.controller.Phases...)
 	retryPlan.controller.WorkflowRunID = pairedPlan.controller.WorkflowRunID
+	retryPlan.controller.WorkflowActorID = pairedPlan.controller.WorkflowActorID
 	retryPlan.raw, _ = json.Marshal(retryPlan.controller)
 	a.ControllerApprovalSHA256 = brokerBytesDigest(retryPlan.raw)
 	retryPlan.approval = a
@@ -860,7 +865,7 @@ func TestPairedBrokerRealEntrypointUsesPairedPreparationClosure(t *testing.T) {
 	harness := strings.Repeat("c", 40)
 	workflow := strings.Repeat("b", 40)
 	a.Mode, a.Phase, a.AllowVerificationAuthority, a.ExpiresAt, a.ControllerHarnessSHA = "paired-terminal", "paired-terminal", true, now, harness
-	controller := controllerApproval{AppID: a.AppID, InstallationID: a.InstallationID, Organization: a.Organization, Repository: a.Repository, RepositoryID: a.RepositoryID, RunnerGroupID: a.RunnerGroupID, OwnerNonce: a.OwnerNonce, HarnessSHA: harness, WorkflowSHA: workflow, WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, Controller: "trusted-controller", ExpiresAt: now, ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", "before-ack", "after-ack", "before-acquire", "inspect", "cleanup"}}
+	controller := controllerApproval{AppID: a.AppID, InstallationID: a.InstallationID, Organization: a.Organization, Repository: a.Repository, RepositoryID: a.RepositoryID, RunnerGroupID: a.RunnerGroupID, OwnerNonce: a.OwnerNonce, HarnessSHA: harness, WorkflowSHA: workflow, WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, WorkflowActorID: 73, Controller: "trusted-controller", ExpiresAt: now, ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", "before-ack", "after-ack", "before-acquire", "inspect", "cleanup"}}
 	controllerData, err := json.Marshal(controller)
 	if err != nil {
 		t.Fatal("controller approval")
@@ -947,7 +952,7 @@ func TestPairedBrokerRejectsMalformedWorkerJournalBeforeMint(t *testing.T) {
 	harness := strings.Repeat("c", 40)
 	workflow := strings.Repeat("b", 40)
 	a.Mode, a.Phase, a.AllowVerificationAuthority, a.ExpiresAt, a.ControllerHarnessSHA = "paired-terminal", "paired-terminal", true, now, harness
-	controller := controllerApproval{AppID: a.AppID, InstallationID: a.InstallationID, Organization: a.Organization, Repository: a.Repository, RepositoryID: a.RepositoryID, RunnerGroupID: a.RunnerGroupID, OwnerNonce: a.OwnerNonce, HarnessSHA: harness, WorkflowSHA: workflow, WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, Controller: "trusted-controller", ExpiresAt: now, ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", "before-ack", "after-ack", "before-acquire", "inspect", "cleanup"}}
+	controller := controllerApproval{AppID: a.AppID, InstallationID: a.InstallationID, Organization: a.Organization, Repository: a.Repository, RepositoryID: a.RepositoryID, RunnerGroupID: a.RunnerGroupID, OwnerNonce: a.OwnerNonce, HarnessSHA: harness, WorkflowSHA: workflow, WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, WorkflowActorID: 73, Controller: "trusted-controller", ExpiresAt: now, ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", "before-ack", "after-ack", "before-acquire", "inspect", "cleanup"}}
 	controllerData, err := json.Marshal(controller)
 	if err != nil {
 		t.Fatal("controller approval")
@@ -1024,7 +1029,7 @@ func newPairedBrokerEntryFixture(t *testing.T) pairedBrokerEntryFixture {
 	harness := strings.Repeat("c", 40)
 	workflow := strings.Repeat("b", 40)
 	a.Mode, a.Phase, a.AllowVerificationAuthority, a.ExpiresAt, a.ControllerHarnessSHA = "paired-terminal", "paired-terminal", true, now, harness
-	controller := controllerApproval{AppID: a.AppID, InstallationID: a.InstallationID, Organization: a.Organization, Repository: a.Repository, RepositoryID: a.RepositoryID, RunnerGroupID: a.RunnerGroupID, OwnerNonce: a.OwnerNonce, HarnessSHA: harness, WorkflowSHA: workflow, WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, Controller: "trusted-controller", ExpiresAt: now, ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", "before-ack", "after-ack", "before-acquire", "inspect", "cleanup"}}
+	controller := controllerApproval{AppID: a.AppID, InstallationID: a.InstallationID, Organization: a.Organization, Repository: a.Repository, RepositoryID: a.RepositoryID, RunnerGroupID: a.RunnerGroupID, OwnerNonce: a.OwnerNonce, HarnessSHA: harness, WorkflowSHA: workflow, WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, WorkflowActorID: 73, Controller: "trusted-controller", ExpiresAt: now, ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", "before-ack", "after-ack", "before-acquire", "inspect", "cleanup"}}
 	controllerData, err := json.Marshal(controller)
 	if err != nil {
 		t.Fatal("controller approval")
