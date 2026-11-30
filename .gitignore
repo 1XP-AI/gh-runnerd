@@ -6,6 +6,8 @@
 *.key
 *.p12
 *.pfx
+gh-runnerd-*-codex
+gh-runnerd-*-codex.pub
 *.sqlite*
 *.db
 *.db-*
