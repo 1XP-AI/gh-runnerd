@@ -1492,6 +1492,15 @@ A wider fixture-tagged package run was interrupted before producing a result
 and is not counted. No live GitHub request, workflow, credential, runner or
 Scale Set operation was made.
 
+Independent exact-head review of `2085b550303e481b45cecc55251756de1129eb50`
+found a candidate-validation failure in the organization-only preflight test:
+its workflow-run fixture omitted the now-required actor. The test response was
+updated to include the approved actor ID; the focused
+`TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy` check then
+passed in 0.389s with Go 1.27.4 and network module/checksum lookup disabled.
+This changes only the fixture, not production behavior; the corrected candidate
+still requires exact-head review.
+
 This closes only the offline expected-actor comparison. It does not prove that
 the approved actor is the intended GitHub App/installation, establish caller
 commit immutability, replace the callee's first-run filter with durable run
