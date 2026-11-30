@@ -388,10 +388,9 @@ func TestSessionReplacementExpiryAtEveryEffectIntent(t *testing.T) {
 		t.Run(fmt.Sprintf("%s-%d", step.stage, step.generation), func(t *testing.T) {
 			f := newReplacementFixture(t, "old41")
 			deadlineBudget := time.Second
-			if step.stage == "close" && step.generation == 2 {
-				// The final close follows two generations of listener/network work.
-				// Give the race-instrumented fixture time to reach this intent, then
-				// expire the parent exactly at the durable append barrier below.
+			// These intents follow both listener generations. Leave time for the
+			// preceding journal syncs before waiting for expiry at the target.
+			if step.stage == "set-after" || step.stage == "worker-after" || (step.stage == "close" && step.generation == 2) {
 				deadlineBudget = 5 * time.Second
 			}
 			ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(deadlineBudget))
@@ -401,13 +400,17 @@ func TestSessionReplacementExpiryAtEveryEffectIntent(t *testing.T) {
 			f.base.j.syncFile = func(file *os.File) error {
 				err := file.Sync()
 				calls++
-				if calls == target {
+				if calls == target && err == nil && ctx.Err() == nil {
 					stoppedAt = f.base.requests.Load()
 					<-ctx.Done()
 				}
 				return err
 			}
-			if f.run(t, ctx) == nil || stoppedAt < 0 || f.base.requests.Load() != stoppedAt || f.callbacks.Load() != 0 {
+			err := f.run(t, ctx)
+			if stoppedAt < 0 {
+				t.Fatalf("target append %d did not sync under an active deadline (observed %d appends): %v", target, calls, err)
+			}
+			if err == nil || !errors.Is(ctx.Err(), context.DeadlineExceeded) || f.base.requests.Load() != stoppedAt || f.callbacks.Load() != 0 {
 				t.Fatal("expired parent crossed an effect boundary", calls, stoppedAt, f.base.requests.Load())
 			}
 		})
