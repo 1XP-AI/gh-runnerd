@@ -1667,3 +1667,10 @@ These tests used a synthetic HTTP transport only. No workflow was dispatched and
 The read-only `gh release list --repo actions/scaleset --limit 15 --json tagName,publishedAt,isLatest,name` check still identifies `v0.5.0` (published 2026-10-23) as the latest release; the next listed release is `v0.4.0`. The selected G01 and broker modules remain pinned to `github.com/actions/scaleset v0.5.0`.
 
 The pinned [`DeleteRunnerScaleSet` implementation](https://github.com/actions/scaleset/blob/v0.5.0/client.go#L641-L657) accepts only the Scale Set ID and constructs an ID-based DELETE. The v0.5.0 Go source contains no `If-Match`, `If-Unmodified-Since`, or ETag handling. This still cannot implement the local [`ConditionalScaleSetDeleter`](experiments/g01-scaleset/livecanary/cleanup_fence.go) contract, which requires a fresh provider revision in the same delete operation. Keep deletion unavailable/quarantined; an observe-then-delete fallback would leave the race open. This recheck used release metadata and cached source only; it did not call the Scale Set service or change the dependency pin. Issue #1 remains OPEN and Project #2 remains In progress.
+
+At the current branch head, the local no-fallback boundary passed this focused race selection (Go 1.27.4; caches on the external work volume; `GOPROXY=off GOSUMDB=off`):
+
+```sh
+go test -race -count=1 -timeout=60s -run '^(TestCleanup.*|TestPinnedSDKDoesNotAdvertiseConditionalCleanupWithoutFence|TestSDKAPIDoesNotExposeUnconditionalScaleSetDelete)$' ./livecanary
+# PASS (1.427s).
+```
