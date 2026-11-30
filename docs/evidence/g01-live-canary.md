@@ -1634,3 +1634,30 @@ GO=/Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0
 ```
 
 This partitioned gate supersedes the earlier failing all-at-once tagged-package attempt as the current G01 aggregate result; that earlier command remains a recorded failure. `git diff --check` passed before this documentation update. No push, PR, review, merge or live operation was performed. Issue #1 remains OPEN and Project #2 remains In progress; all live acceptance gates remain open.
+
+### Read-only token revocation after caller cancellation — 2026-12-01
+
+The read-only installation-token cleanup used the canceled broker work context directly. A new synthetic regression test reproduced that boundary: with the parent context canceled, the DELETE never reached the transport and revocation returned `context canceled`. The management-token path already detached cleanup from work cancellation and bounded it to five seconds.
+
+The read-only and management revocation paths now use `context.WithoutCancel` with one shared five-second timeout. Cleanup remains bounded; failed or ambiguous remote revocation still records uncertainty and does not claim the token was revoked. The regression verifies that a canceled work context still dispatches one DELETE, has a finite deadline no greater than five seconds, and records no credential value.
+
+The source and regression test are committed locally as `87caa040b3057e3c2849d847071dd350e8126028` on `issue-1-private-callee-reconcile-20261201`.
+
+Using Go 1.27.4, with build and module caches on `/Volumes/worktree` and module proxy/checksum access disabled, from `experiments/g02-auth`:
+
+```sh
+GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -count=1 -run '^TestBrokerReadOnlyRevocationUsesBoundedCleanupContext$' .
+# Before the fix: FAIL; transport observed context canceled and no revocation dispatch.
+# After the fix: PASS (0.444s).
+
+GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -race -count=1 -timeout=90s -run '^(TestBrokerReadOnlyRevocationRecordsUncertainWhenRevokedSyncFails|TestBrokerReadOnlyRevocationUsesBoundedCleanupContext|TestBrokerExperimentV3StopsWhenReadOnlyTokenRevocationIsUncertain|TestBrokerExperimentV3RevokesTokenFromRejectedReadIssuance)$' .
+# PASS (6.067s).
+
+GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -race -count=1 -timeout=300s ./...
+# PASS: g02-auth 160.462s; cmd/g01-broker 1.450s; cmd/g02-enroll 2.569s; handoff 2.528s.
+
+GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go vet ./...
+# PASS.
+```
+
+These tests used a synthetic HTTP transport only. No live GitHub request, credential, runner, Scale Set, Docker or host service was used. Caller cancellation no longer suppresses the bounded cleanup attempt; remote revocation and provider-side conditional deletion remain live limitations. Issue #1 remains OPEN and Project #2 remains In progress.
