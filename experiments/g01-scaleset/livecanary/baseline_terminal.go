@@ -14,6 +14,7 @@ type baselineTerminalOutcome string
 const (
 	terminalUnresolved baselineTerminalOutcome = "unresolved"
 	terminalComplete   baselineTerminalOutcome = "complete"
+	terminalRetained   baselineTerminalOutcome = "scale-set-retained"
 )
 
 type pairedBaselineTerminalResult struct {
@@ -48,7 +49,7 @@ func (s *pairedBaselineScope) terminalCapacity() error {
 	if state.pending != nil && state.pending.Stage == "terminal" {
 		if state.child != nil {
 			records = 3 // The actual child intent is already durable.
-		} else if state.terminalStep == len(terminalSteps) {
+		} else if state.terminalStep == len(s.approval.terminalSteps()) {
 			records = 2 // All children finished; only parent and summary remain.
 		}
 	}
@@ -96,7 +97,7 @@ func (s *pairedBaselineScope) finalizeTerminal() (err error) {
 			}
 		}
 	}()
-	for _, stage := range terminalSteps {
+	for _, stage := range s.approval.terminalSteps() {
 		if err = s.terminalStepCall(stage); err != nil {
 			return err
 		}

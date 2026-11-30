@@ -306,6 +306,7 @@ type baselineHistory struct {
 	terminalIntent, terminalResult, terminalLast, terminalDecision                                              controllerRecordRef
 	terminalEvidence                                                                                            *terminalEvidence
 	terminalStep                                                                                                int
+	retainedSetObservation                                                                                      controllerRecordRef
 	sessionCloseIntent, sessionCloseResult, workerDeleteRef, setDeleteIntent, setDeleteResult, setAbsenceResult controllerRecordRef
 	workerDeletion                                                                                              *liveworker.DeletionReceipt
 	startedRef                                                                                                  controllerRecordRef
