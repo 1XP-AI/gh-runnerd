@@ -1661,3 +1661,9 @@ GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/wor
 ```
 
 These tests used a synthetic HTTP transport only. No workflow was dispatched and no App token/JIT, runner, Scale Set, Docker or host service was used or changed. The only GitHub write was the authorized Project Goal metadata update recording this local work; issue #1 remains OPEN and Project #2 remains In progress. Caller cancellation no longer suppresses the bounded cleanup attempt; remote revocation and provider-side conditional deletion remain live limitations.
+
+### Scale Set SDK release and conditional-delete recheck — 2026-12-01
+
+The read-only `gh release list --repo actions/scaleset --limit 15 --json tagName,publishedAt,isLatest,name` check still identifies `v0.5.0` (published 2026-10-23) as the latest release; the next listed release is `v0.4.0`. The selected G01 and broker modules remain pinned to `github.com/actions/scaleset v0.5.0`.
+
+The pinned [`DeleteRunnerScaleSet` implementation](https://github.com/actions/scaleset/blob/v0.5.0/client.go#L641-L657) accepts only the Scale Set ID and constructs an ID-based DELETE. The v0.5.0 Go source contains no `If-Match`, `If-Unmodified-Since`, or ETag handling. This still cannot implement the local [`ConditionalScaleSetDeleter`](experiments/g01-scaleset/livecanary/cleanup_fence.go) contract, which requires a fresh provider revision in the same delete operation. Keep deletion unavailable/quarantined; an observe-then-delete fallback would leave the race open. This recheck used release metadata and cached source only; it did not call the Scale Set service or change the dependency pin. Issue #1 remains OPEN and Project #2 remains In progress.
