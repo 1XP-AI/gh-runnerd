@@ -18,11 +18,8 @@ var phases = []string{"create", "before-ack", "after-ack", "before-acquire", "ac
 func (a Approval) setName() string    { return "g01-" + a.OwnerNonce }
 func (a Approval) workerName() string { return a.setName() + "-worker-1" }
 
-// Only the offline paired test binary opts in during initialization.
-var retentionFixtureEnabled bool
-
 func (a Approval) Validate(now time.Time) error {
-	if a.RetainScaleSet && !retentionFixtureEnabled {
+	if a.RetainScaleSet && (a.GroupPolicy.Version != 2 || a.WorkflowRunID <= 0 || a.WorkflowRef == "") {
 		return ErrApproval
 	}
 	if !a.GroupPolicy.Valid(a.Organization+"/"+a.Repository, a.WorkflowPath) {

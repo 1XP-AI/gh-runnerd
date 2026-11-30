@@ -19,6 +19,7 @@ import (
 // BrokerFiles are private paths only. Credentials are accepted exclusively from
 // the supplied owned stdin descriptor, never flags, environment or these files.
 type controllerApproval struct {
+	RetainScaleSet  bool                `json:"retain_scale_set,omitempty"`
 	GroupPolicy     handoff.GroupPolicy `json:"group_policy,omitzero"`
 	ManagementScope string              `json:"management_scope,omitempty"`
 
@@ -49,6 +50,9 @@ func (c controllerApproval) needsVerification() bool {
 	})
 }
 func (c controllerApproval) validate(a BrokerApproval, now time.Time) error {
+	if c.RetainScaleSet && (c.GroupPolicy.Version != 2 || c.WorkflowRunID <= 0 || c.WorkflowRef == "" || (a.Phase != "create" && a.Phase != "paired-terminal")) {
+		return errBroker
+	}
 	if c.GroupPolicy != a.GroupPolicy || !c.GroupPolicy.Valid(c.Organization+"/"+c.Repository, c.WorkflowPath) {
 		return errBroker
 	}

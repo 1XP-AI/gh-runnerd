@@ -92,13 +92,17 @@ func TestExperimentalActualCommandBrokerReceiver(t *testing.T) {
 			}
 		}
 	}
-	cases := []string{"group-policy", "group-policy-org", "group-policy-broker-wrong", "group-policy-controller-wrong", "before-jit", "jit-loss", "before-jit-raw-drift", "jit-loss-raw-drift", "before-jit-extra", "jit-loss-extra", "before-ack", "inspect", "paired-terminal", "session-replacement", "session-replacement-zero", "session-replacement-new202", "session-replacement-missing", "session-replacement-null", "session-replacement-raw-drift"}
+	cases := []string{"group-policy", "group-policy-org", "group-policy-broker-wrong", "group-policy-controller-wrong", "before-jit", "jit-loss", "before-jit-raw-drift", "jit-loss-raw-drift", "before-jit-extra", "jit-loss-extra", "before-ack", "inspect", "paired-terminal", "paired-retain", "session-replacement", "session-replacement-zero", "session-replacement-new202", "session-replacement-missing", "session-replacement-null", "session-replacement-raw-drift"}
 	if os.Getenv("G01_PHASE_BROKER_TEST_BINARY") != "" {
 		cases = append(cases, "alias", "workflow-seed", "issuer-seed", "rootless", "unknown-policy")
 	}
 	for _, caseName := range cases {
 		t.Run(caseName, func(t *testing.T) {
 			mode := caseName
+			retain := caseName == "paired-retain"
+			if retain {
+				mode = pairedPreparationPhase
+			}
 			if strings.HasPrefix(caseName, "group-policy") {
 				mode = "before-ack"
 			}
@@ -126,7 +130,7 @@ func TestExperimentalActualCommandBrokerReceiver(t *testing.T) {
 			committedName := ""
 			if mode == "paired-terminal" {
 				groupPolicy := handoff.GroupPolicy{Version: 2, OrganizationID: 101, Workflow: "fixture-org/canary/.github/workflows/runner.yml@" + strings.Repeat("d", 40)}
-				terminal = newTerminalFixtureWithControllerGroupPolicy(t, []string{"create", "start", "inspect", "cleanup"}, nil, func(j *FileJournal, a Approval) { completedHandoffCreate(t, j, a) }, &groupPolicy)
+				terminal = newConfiguredTerminalFixture(t, pairedFixtureConfiguration{workerPhases: []string{"create", "start", "inspect", "cleanup"}, controllerCreate: func(j *FileJournal, a Approval) { completedHandoffCreate(t, j, a) }, controllerGroupPolicy: &groupPolicy, retainScaleSet: retain})
 				base = terminal.c
 				fixture := newExportedPairedFixture(t, terminal)
 				files = fixture.files
@@ -519,7 +523,14 @@ func TestExperimentalActualCommandBrokerReceiver(t *testing.T) {
 			if replacement != nil && !reflect.DeepEqual(replacement.snapshot(), replacementSuccessTrace) {
 				t.Fatal("actual physical two-generation trace differed", replacement.snapshot())
 			}
-			if mode == "paired-terminal" && (terminal.c.acks.Load() != 2 || terminal.c.acquires.Load() != 1 || terminal.jit.Load() != 1 || terminal.creates.Load() != 1 || terminal.starts.Load() != 1 || terminal.sessionDeletes.Load() != 1 || terminal.workerDeletes.Load() != 1 || terminal.setDeletes.Load() != 1 || terminal.setAbsences.Load() != 1 || terminal.workerAbsences.Load() != 1 || terminal.rosters.Load() != 4) {
+			wantDeletes, wantRosters := int32(1), int32(4)
+			if retain {
+				wantDeletes, wantRosters = 0, 3
+				if !bytes.Contains(data, []byte(`"outcome":"scale-set-retained"`)) {
+					t.Fatal("retention terminal evidence missing")
+				}
+			}
+			if mode == "paired-terminal" && (terminal.c.acks.Load() != 2 || terminal.c.acquires.Load() != 1 || terminal.jit.Load() != 1 || terminal.creates.Load() != 1 || terminal.starts.Load() != 1 || terminal.sessionDeletes.Load() != 1 || terminal.workerDeletes.Load() != 1 || terminal.setDeletes.Load() != wantDeletes || terminal.setAbsences.Load() != wantDeletes || terminal.workerAbsences.Load() != 1 || terminal.rosters.Load() != wantRosters) {
 				t.Fatal("full paired command incomplete")
 			}
 		})

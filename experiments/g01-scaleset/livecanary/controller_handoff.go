@@ -249,7 +249,7 @@ func controllerHandoffRequest(approvalSnapshot []byte, phase, source string, now
 
 func controllerHandoffRequestOwned(approvalSnapshot []byte, phase, source string, now time.Time) (Approval, handoff.Request, error) {
 	var approval Approval
-	if len(approvalSnapshot) == 0 || len(approvalSnapshot) > maxControllerApprovalBytes || DecodeStrict(approvalSnapshot, &approval) != nil || approval.Validate(now) != nil || approval.WorkflowRunID <= 0 || approval.WorkflowRef == "" || (!slices.Contains(approval.Phases, phase) && !(phase == pairedPreparationPhase && pairedPreparationReady(approval, now))) {
+	if len(approvalSnapshot) == 0 || len(approvalSnapshot) > maxControllerApprovalBytes || DecodeStrict(approvalSnapshot, &approval) != nil || approval.Validate(now) != nil || approval.WorkflowRunID <= 0 || approval.WorkflowRef == "" || (approval.RetainScaleSet && phase != "create" && phase != pairedPreparationPhase) || (!slices.Contains(approval.Phases, phase) && !(phase == pairedPreparationPhase && pairedPreparationReady(approval, now))) {
 		return Approval{}, handoff.Request{}, ErrApproval
 	}
 	approvalHash := sha256.Sum256(approvalSnapshot)
@@ -276,7 +276,11 @@ func controllerHandoffRequestOwned(approvalSnapshot []byte, phase, source string
 // or observed provider response.
 func controllerHandoffRequestForExpected(approvalSnapshot []byte, phase, source string, expected *handoff.Request, now time.Time) (Approval, handoff.Request, error) {
 	if expected == nil {
-		return controllerHandoffRequestOwned(approvalSnapshot, phase, source, now)
+		approval, request, err := controllerHandoffRequestOwned(approvalSnapshot, phase, source, now)
+		if approval.RetainScaleSet {
+			return Approval{}, handoff.Request{}, ErrApproval
+		}
+		return approval, request, err
 	}
 	if source != handoff.ReusableCalleeSource || expected.Version != 2 || expected.Source != handoff.ReusableCalleeSource || expected.Phase != phase || !expected.Valid() {
 		return Approval{}, handoff.Request{}, ErrApproval

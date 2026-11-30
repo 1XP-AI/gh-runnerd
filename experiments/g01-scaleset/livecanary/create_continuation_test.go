@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
 )
 
 // This helper exercises receipt verification, strict credential admission and
@@ -26,6 +28,13 @@ func completedHandoffCreate(t *testing.T, j *FileJournal, a Approval) (controlle
 	if err != nil {
 		t.Fatal(err)
 	}
+	var expected *handoff.Request
+	if a.RetainScaleSet {
+		f.request.Version, f.request.Source = 2, handoff.ReusableCalleeSource
+		f.request.Callee = handoff.CalleeIdentity{Repository: f.request.Repository, WorkflowPath: ".github/workflows/runner.yml", SHA: strings.Repeat("d", 40)}
+		f.receipt.Version, f.receipt.Source, f.receipt.Callee = 2, f.request.Source, f.request.Callee
+		expected = &f.request
+	}
 	f.receipt.ControllerApprovalSHA256 = f.request.ControllerApprovalSHA256
 	f.receiptBytes = f.encodeReceipt(t, f.receipt, true)
 	if f.request.ControllerApprovalSHA256 == approvalDigest(a) {
@@ -35,7 +44,7 @@ func completedHandoffCreate(t *testing.T, j *FileJournal, a Approval) (controlle
 	fake := &fakeAPI{}
 	reads, factories, syncs := 0, 0, 0
 	j.syncFile = func(file *os.File) error { syncs++; return file.Sync() }
-	err = runControllerHandoffCreate(context.Background(), j, f.snapshot, f.receiptBytes, f.request.Source, f.root, time.Now,
+	err = runControllerHandoffCreateExpected(context.Background(), j, f.snapshot, f.receiptBytes, f.request.Source, expected, f.root, time.Now,
 		func(context.Context) ([]byte, error) {
 			reads++
 			if syncs != 1 {

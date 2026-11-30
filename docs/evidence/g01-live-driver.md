@@ -118,12 +118,17 @@ updates, an unconfirmed response succeeded, and setting drift admitted work.
 The corrected tests pass, including the pinned SDK's JSON request at the
 loopback server and all existing phase barriers. No live setting was changed.
 
-The offline paired terminal fixture accepts `retain_scale_set: true` in the
-controller approval. After confirming the job finished, it closes its session,
+The paired canary experiment supports an explicitly retained Scale Set. Set
+`retain_scale_set` to `true` in the controller approval before generating
+the per-run grants. The broker and controller each select a v3 policy grant
+for the exact approval bytes, workflow run, pinned reusable workflow and
+runner group. Create and paired-terminal require separate signed handoffs.
+Editing the flag after preparing a grant invalidates that grant. After confirming the job finished, it closes its session,
 removes the owned worker and rechecks the owned set and runner inventory. Its
 journal reports `scale-set-retained` with the set still present. On uncertainty
 the result remains unresolved. Standalone cleanup refuses this approval even
-after renewal. The live driver rejects the retention opt-in.
+after renewal. This path has been exercised against offline fixtures. Live qualification and
+Mac installation require separate authorization.
 
 Known session closure is automatic only at a safe planned barrier. These probes
 measure close/new-session behavior, **not crash restart of the same session**.
