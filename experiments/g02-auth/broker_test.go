@@ -267,6 +267,52 @@ func TestBrokerReadOnlyRevocationRecordsUncertainWhenRevokedSyncFails(t *testing
 	}
 }
 
+func TestBrokerReadOnlyRevocationUsesBoundedCleanupContext(t *testing.T) {
+	a, _, fixtureAPI, fixture, root := newBrokerFixture(t)
+	journal, err := openBrokerJournal(root, a)
+	if err != nil {
+		t.Fatalf("open attempt journal: %v", err)
+	}
+	t.Cleanup(journal.close)
+	claim, err := openBrokerAdmission(fixture.admissionRoot, a, journal, nil, fixtureAPI.syncDirectory)
+	if err != nil {
+		t.Fatalf("open admission claim: %v", err)
+	}
+	t.Cleanup(claim.close)
+	if err := claim.beginReadTokenLifecycle(); err != nil {
+		t.Fatalf("record read-token lifecycle intent: %v", err)
+	}
+	var deleteCalls int
+	var cleanupDeadline time.Time
+	api := newBrokerAPI(time.Now, transportFunc(func(r *http.Request) (*http.Response, error) {
+		deleteCalls++
+		if r.Context().Err() != nil {
+			t.Errorf("read-token cleanup inherited canceled work context: %v", r.Context().Err())
+		}
+		var ok bool
+		cleanupDeadline, ok = r.Context().Deadline()
+		if !ok {
+			t.Error("read-token cleanup has no finite deadline")
+		}
+		if r.Method != http.MethodDelete || r.Header.Get("Authorization") != "Bearer synthetic-private-read-installation-token" {
+			t.Errorf("revocation used the wrong method or authority: %s %s", r.Method, r.URL.Path)
+		}
+		return response(http.StatusNoContent, ""), nil
+	}))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := revokeBrokerReadOnlyToken(ctx, api, journal, claim, "synthetic-private-read-installation-token", "synthetic-private-workflow-token"); err != nil {
+		t.Fatalf("read-token revocation did not survive work cancellation: %v", err)
+	}
+	if deleteCalls != 1 {
+		t.Fatalf("revocation requests=%d, want exactly one", deleteCalls)
+	}
+	remaining := time.Until(cleanupDeadline)
+	if remaining <= 0 || remaining > brokerTokenRevocationTimeout {
+		t.Fatalf("read-token cleanup deadline is not bounded to %s: remaining=%s", brokerTokenRevocationTimeout, remaining)
+	}
+}
+
 func TestBrokerReadOnlyMintDoesNotSendWhenLifecycleIntentCannotSync(t *testing.T) {
 	a, credential, api, fixture, root := newBrokerFixture(t)
 	journal, err := openBrokerJournal(root, a)
