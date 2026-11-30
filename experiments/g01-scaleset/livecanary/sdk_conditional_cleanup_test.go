@@ -5,6 +5,7 @@ package livecanary
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 func TestPinnedSDKDoesNotAdvertiseConditionalCleanupWithoutFence(t *testing.T) {
@@ -21,5 +22,17 @@ func TestSDKAPIDoesNotExposeUnconditionalScaleSetDelete(t *testing.T) {
 	var api API = &SDKAPI{}
 	if _, ok := api.(idOnlyDeleter); ok {
 		t.Fatal("SDKAPI exposes the unfenced ID-only Scale Set delete")
+	}
+}
+
+func TestProductionApprovalRejectsScaleSetRetention(t *testing.T) {
+	a := approval()
+	now := time.Now()
+	if err := a.Validate(now); err != nil {
+		t.Fatal(err)
+	}
+	a.RetainScaleSet = true
+	if err := a.Validate(now); err != ErrApproval {
+		t.Fatalf("production retention approval: %v", err)
 	}
 }

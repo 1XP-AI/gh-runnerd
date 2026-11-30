@@ -2,6 +2,7 @@ package livecanary
 
 import (
 	"reflect"
+	"slices"
 
 	"github.com/1XP-AI/gh-runnerd/experiments/g01-scaleset/liveworker"
 )
@@ -45,7 +46,16 @@ type terminalCollectionFacts struct {
 	WorkerDeletion     *liveworker.DeletionReceipt `json:"worker_deletion,omitempty"`
 }
 
-var terminalSteps = [...]string{"terminal-roster", "terminal-set", "terminal-decision", "terminal-session-close", "terminal-worker-delete", "terminal-set-recheck", "terminal-roster-recheck", "terminal-set-delete", "terminal-set-absence", "terminal-roster-final"}
+// Both dispositions verify ownership and the original roster after the worker is removed.
+var retentionSteps = []string{"terminal-roster", "terminal-set", "terminal-decision", "terminal-session-close", "terminal-worker-delete", "terminal-set-recheck", "terminal-roster-recheck"}
+var terminalSteps = append(slices.Clone(retentionSteps), "terminal-set-delete", "terminal-set-absence", "terminal-roster-final")
+
+func (a Approval) terminalSteps() []string {
+	if a.RetainScaleSet {
+		return retentionSteps
+	}
+	return terminalSteps
+}
 
 func terminalStage(stage string) bool {
 	if stage == "terminal" {
@@ -120,6 +130,9 @@ func (s *baselineHistory) terminalSummary() *terminalCollectionFacts {
 	o := terminalUnresolved
 	if refPresent(s.terminalResult) && !s.uncertain {
 		o = terminalComplete
+		if refPresent(s.retainedSetObservation) {
+			o = terminalRetained
+		}
 	}
 	return &terminalCollectionFacts{Measurement: m, Evidence: s.measurementEvidence, Outcome: o, Intent: s.terminalIntent, Result: s.terminalResult, Decision: s.terminalDecision, SessionCloseIntent: s.sessionCloseIntent, SessionCloseResult: s.sessionCloseResult, WorkerDeleteResult: s.workerDeleteRef, WorkerDeletion: s.workerDeletion, SetDeleteIntent: s.setDeleteIntent, SetDeleteResult: s.setDeleteResult, SetAbsenceResult: s.setAbsenceResult}
 }
@@ -241,7 +254,7 @@ func (s *baselineHistory) terminalRecord(r baselineRecord, ref controllerRecordR
 		p := r
 		p.Outcome = "intent"
 		p.Intent = controllerRecordRef{}
-		if !reflect.DeepEqual(p, *s.pending) || r.Outcome == "result" && (s.uncertain || s.terminalStep != len(terminalSteps)) {
+		if !reflect.DeepEqual(p, *s.pending) || r.Outcome == "result" && (s.uncertain || s.terminalStep != len(a.terminalSteps())) {
 			return ErrJournal
 		}
 		s.pending = nil
@@ -252,7 +265,7 @@ func (s *baselineHistory) terminalRecord(r baselineRecord, ref controllerRecordR
 		}
 		return nil
 	}
-	if s.uncertain || s.pending == nil || s.pending.Stage != "terminal" || s.terminalStep >= len(terminalSteps) || r.Stage != terminalSteps[s.terminalStep] || f.Parent != s.terminalIntent || f.Previous != s.terminalLast {
+	if s.uncertain || s.pending == nil || s.pending.Stage != "terminal" || s.terminalStep >= len(a.terminalSteps()) || r.Stage != a.terminalSteps()[s.terminalStep] || f.Parent != s.terminalIntent || f.Previous != s.terminalLast {
 		return ErrJournal
 	}
 	if r.Stage == "terminal-decision" {
@@ -314,6 +327,9 @@ func (s *baselineHistory) terminalRecord(r baselineRecord, ref controllerRecordR
 	case "terminal-set", "terminal-set-recheck":
 		if r.HTTPStatus != 200 || !terminalZeroSet(f.Set, a, s.setID) {
 			return ErrJournal
+		}
+		if r.Stage == "terminal-set-recheck" && a.RetainScaleSet {
+			s.retainedSetObservation = ref
 		}
 	case "terminal-session-close":
 		if r.HTTPStatus != 204 {

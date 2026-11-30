@@ -40,6 +40,7 @@ type pairedIntegrationFixture struct {
 }
 
 type pairedFixtureConfiguration struct {
+	retainScaleSet        bool
 	controllerCreate      func(*FileJournal, Approval)
 	controllerGroupPolicy *handoff.GroupPolicy
 	workerPhases          []string
@@ -54,6 +55,9 @@ func newPairedIntegrationFixtureConfigured(t *testing.T, config *pairedFixtureCo
 	t.Helper()
 	f := &pairedIntegrationFixture{}
 	a := approval()
+	if config != nil && config.retainScaleSet {
+		a.RetainScaleSet = true
+	}
 	if config != nil && config.controllerGroupPolicy != nil {
 		a.GroupPolicy = *config.controllerGroupPolicy
 	}

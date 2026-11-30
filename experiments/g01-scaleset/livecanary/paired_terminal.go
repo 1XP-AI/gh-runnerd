@@ -340,7 +340,11 @@ func runPairedTerminalOwned(ctx context.Context, files PairedTerminalFiles, cred
 		cadence = pairedTerminalFixtureCadence()
 	}
 	result, err := runPairedTerminalWithBinding(ctx, &Driver{Approval: controller, Journal: controllerJournal, API: api}, &liveworker.Driver{Approval: worker, Journal: workerJournal, Runtime: docker}, cadence, bindingCheck)
-	if err != nil || result.Terminal != terminalComplete {
+	want := terminalComplete
+	if controller.RetainScaleSet {
+		want = terminalRetained
+	}
+	if err != nil || result.Terminal != want {
 		return ErrQuarantine
 	}
 	if bindingCheck() != nil {

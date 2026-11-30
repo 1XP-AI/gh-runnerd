@@ -51,9 +51,12 @@ func newTerminalFixtureWithCreate(t *testing.T, phases, controllerPhases []strin
 }
 
 func newTerminalFixtureWithControllerGroupPolicy(t *testing.T, phases, controllerPhases []string, create func(*FileJournal, Approval), groupPolicy *handoff.GroupPolicy) *terminalFixture {
+	return newConfiguredTerminalFixture(t, pairedFixtureConfiguration{workerPhases: phases, controllerPhases: controllerPhases, controllerCreate: create, controllerGroupPolicy: groupPolicy})
+}
+func newConfiguredTerminalFixture(t *testing.T, config pairedFixtureConfiguration) *terminalFixture {
 	t.Helper()
 	f := &terminalFixture{setETag: `"fixture-v1"`}
-	config := &pairedFixtureConfiguration{controllerResponse: func(stage string, value any) any {
+	config.controllerResponse = func(stage string, value any) any {
 		if f.controllerResponse != nil {
 			value = f.controllerResponse(stage, value)
 		}
@@ -65,12 +68,8 @@ func newTerminalFixtureWithControllerGroupPolicy(t *testing.T, phases, controlle
 			return baselineReply{status: 404}
 		}
 		return value
-	}}
-	config.controllerGroupPolicy = groupPolicy
-	config.controllerCreate = create
-	config.workerPhases = phases
-	config.controllerPhases = controllerPhases
-	f.pairedIntegrationFixture = newPairedIntegrationFixtureConfigured(t, config)
+	}
+	f.pairedIntegrationFixture = newPairedIntegrationFixtureConfigured(t, &config)
 	f.githubBefore = func(w http.ResponseWriter, r *http.Request) bool {
 		switch {
 		case r.Method == "DELETE" && strings.HasSuffix(r.URL.Path, "/runnerscalesets/7/sessions/00000000-0000-4000-8000-000000000001"):

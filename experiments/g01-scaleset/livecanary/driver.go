@@ -24,6 +24,7 @@ var (
 )
 
 type Approval struct {
+	RetainScaleSet  bool                `json:"retain_scale_set,omitempty"`
 	GroupPolicy     handoff.GroupPolicy `json:"group_policy,omitzero"`
 	ManagementScope string              `json:"management_scope,omitempty"`
 
@@ -548,7 +549,7 @@ func (d *Driver) run(ctx context.Context, phase string, proof *controllerHandoff
 	// adapter advertises the conditional-delete contract. The pinned SDK's
 	// unfenced ID-only delete is intentionally absent from the driver's API.
 	if phase == "cleanup" {
-		if d == nil || d.API == nil {
+		if d == nil || d.API == nil || d.Approval.RetainScaleSet {
 			return ErrQuarantine
 		}
 		if _, ok := d.API.(ConditionalScaleSetDeleter); !ok {
