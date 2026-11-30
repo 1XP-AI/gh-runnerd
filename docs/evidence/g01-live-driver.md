@@ -269,8 +269,13 @@ controller execution path is the signed handoff entry, whose compiled policy is
 empty by default and whose production authority, trust roots and live operation
 remain unresolved. There is no supported direct-execution invocation to run.
 
-The pinned `actions/scaleset` v0.5.0 client exposes only ID-based
-`DeleteRunnerScaleSet`; `SDKAPI` no longer exposes that unfenced operation.
+The latest published `actions/scaleset` release remains v0.5.0 as of
+2026-12-01. At pinned source commit
+[`af394d8`](https://github.com/actions/scaleset/blob/af394d86c0d5024225238b0209043c70193bcfe6/client.go#L641-L663),
+`DeleteRunnerScaleSet` accepts only a Scale Set ID, builds an unconditional
+DELETE request, and accepts HTTP 204. The SDK method has no revision or ETag
+input; this source audit does not establish whether the service honors an
+undocumented conditional header. `SDKAPI` no longer exposes the ID-only delete.
 Generic cleanup and the paired deletion path require `ConditionalScaleSetDeleter`.
 With the pinned adapter, paired deletion stops before Docker. The signed
 retention path can proceed to worker cleanup and verifies the surviving set.
@@ -278,7 +283,8 @@ The `g01_pair_fixture && !g01_worker` adapter is loopback-only and exercises an
 `If-Match` contract against a synthetic HTTPS provider. Its passing replacement
 test proves the fixture rejects a changed ETag; it does not prove GitHub provides
 the required server-side version semantics or bind a runner inventory update to
-that version. No live delete or API call was made.
+that version. Do not substitute a raw REST delete or observe-then-delete path
+without an authoritative provider contract. No live delete or API call was made.
 
 ## Offline execution-boundary checkpoint — 2026-11-03
 
