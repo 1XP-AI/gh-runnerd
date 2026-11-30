@@ -8,17 +8,23 @@ server/runtime evidence is collected.
 Before use, replace only `__G01_OWNER_NONCE__` with the fixed non-secret nonce
 from the approved controller manifest. This caller has no dispatch inputs; the
 runner group and label are fixed in the reusable callee and cannot be overridden
-here. Place the rendered file at `.github/workflows/canary.yml` beside the
-candidate `.github/workflows/canary-runner.yml` in the approved **private**
-repository. Independently review both workflows at their immutable commit
+here. Place the rendered caller beside the separately reviewed reusable callee
+in the approved **private** repository. Independently review both workflows at
+their immutable commit
 before use, then bind that commit and the actual run ID in the controller
 manifest. The group must allow only that private repository and exact reusable
 workflow.
 
-The current callee also checks the mutable repository variable
-`G01_CANARY_CALLER_SHA` against `github.workflow_sha`. This caller template does
-not make that mutable value an immutable review binding; the caller trust
-contract remains on HOLD and this template is not authorization to run.
+The currently merged private-target callee compares `github.workflow_sha` with
+a mutable repository Actions variable; this is not an
+immutable caller binding. A private-target PR now proposes removing that check
+and placing the full-SHA pin in the organization runner-group allowlist, which
+the independent G01 v2 `GroupPolicy` also verifies. The group remains restricted
+with an empty workflow list until a reviewed final commit can be pinned. The PR
+also binds its fixed run-name suffix to the callee runner-label suffix and the
+approved owner nonce; the exact non-secret value is omitted here. It is not
+merged, the caller is not active, and this template is not authorization to
+run.
 
 The workflow is phase-agnostic: it keeps `workflow_dispatch` but defines no
 dispatch inputs at all, and its run name contains no phase. Do not infer a

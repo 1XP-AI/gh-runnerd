@@ -140,10 +140,10 @@ runner-group, App, or file mutation. The preceding 2026-11-01 checkpoint is
 preserved as historical; this subsection is its subsequent documentation-only
 record.
 
-The current GitHub review reports that private target runner group `#3` selects
+The current GitHub review reports that the private target runner group selects
 the target repository but has `restricted_to_workflows: false`, an empty
 `selected_workflows` list, and zero runners. The current Linux ARM64/JIT
-workflow has no run. Historical run `35095628204` was a macOS ARM64
+workflow has no run. A historical run was a macOS ARM64
 runner-baseline, not current Scale Set/JIT evidence. The App installation
 membership recheck returned `403`, so the last user-confirmed exclusion is not
 current verification. Private repository/workflow identity, workflow
@@ -187,7 +187,7 @@ runtime, or GitHub state.
 
 ### Authorized runner-group workflow policy — 2026-11-03
 
-After explicit maintainer authorization, runner group `#3` was updated through
+After explicit maintainer authorization, the dedicated runner group was updated through
 the GitHub CLI to require workflow restrictions and allow exactly one
 same-repository reusable workflow pinned to a full commit SHA. The private
 repository path and workflow SHA are omitted from this public evidence. The
@@ -200,8 +200,8 @@ and zero runners. The original private repository selection was restored using
 the group repository-access endpoint. Final read-back confirmed one selected
 private repository, public repositories disabled, workflow restriction enabled,
 one full-SHA workflow entry, and zero runners. A read-only workflow-run listing
-at 2026-11-03 02:22 UTC showed only historical run `35095628204` from the
-2026-09-16 macOS runner baseline; no post-policy canary run was present.
+at 2026-11-03 02:22 UTC showed only a historical macOS runner-baseline run;
+no post-policy canary run was present.
 
 This is a permission-policy result only. At the time of this policy update, the
 pinned reusable workflow was still a static proposal without the caller guard
@@ -245,11 +245,11 @@ findings, and the change was merged. This review covers the caller guard and
 static workflow contract; it is not a fresh review of every live harness phase,
 authority handoff, cleanup barrier or fault-injection step.
 
-Read-after-merge confirms runner group `#3` is selected-only, public repository
+Read-after-merge confirms the runner group is selected-only, public repository
 access is disabled, workflow restriction is enabled, exactly one full-SHA
 workflow is selected, exactly one private repository is selected, and zero
-runners are registered. A read-only workflow-run query found only historical
-run `35095628204` from the 2026-09-16 macOS ARM64 baseline; no post-policy
+runners are registered. A read-only workflow-run query found only a historical
+macOS ARM64 baseline; no post-policy
 canary run exists. This closes the static caller-binding and workflow-selection
 checks only. It does not qualify the host/runtime, authenticated production
 provenance or trust roots, worker isolation/resource enforcement, provider-side
@@ -383,16 +383,16 @@ the remaining checklist gates remain open. The omitted zero-GroupPolicy legacy
 route remains excluded from the selected v2 canary and a no-go for broader G01
 live authorization unless explicitly excluded or separately disabled.
 
-The checked repository, runner-group, workflow and App entries below are the
-historical `1XP-AI` target preflight. They do not establish settings for the
-separate `1XP-Inc` target prepared later; runner-group IDs are organization-
-scoped. The current `1XP-Inc` state is recorded in the 2026-11-25 recheck below.
+The checked repository, runner-group, workflow and App entries below describe
+the historical private-target preflight. They do not establish settings for
+the separate private target prepared later; runner-group IDs are
+organization-scoped. Its state is recorded in the later rechecks below.
 
 - [x] Maintainer identified one disposable **private** repository in the
   organization. The reviewed workflow identity and full SHA are recorded in
   the private repository and group configuration; no public fork/PR execution
   is allowed.
-- [x] Runner group `#3` selects only that private repository, disables public
+- [x] The runner group selects only that private repository, disables public
   repository access, and restricts execution to exactly one full-SHA reusable
   workflow. The private identifiers are omitted from this public record.
 - [x] A fresh read-only `gh` recheck confirmed the runner-group repository ID
@@ -592,7 +592,7 @@ No workflow was dispatched during this recheck.
 
 A read-only Actions history query independently found one completed
 `workflow_dispatch` on 2026-09-16 with a successful result. Its only job ran on
-a self-hosted macOS ARM64 runner in group #3. This corroborates the older
+a self-hosted macOS ARM64 runner in the selected group. This corroborates the older
 baseline run noted above; it does not qualify the current Linux ARM64 workflow,
 current runner configuration, or current runtime isolation. No run logs were
 read, and no new dispatch occurred during this recheck.
@@ -1136,29 +1136,24 @@ trusted runtime/isolation/resource qualification, and the separately authorized
 live canary remain unresolved. Issue #1 remains OPEN and Project #2 remains In
 progress.
 
-### Private-target entitlement and post-reboot runner check — 2026-11-13
+### Historical private-target entitlement and runner check — 2026-11-13
 
-Fresh read-only `gh` checks confirmed that organization `1XP-AI` is on the
-Free plan and the prepared target `1XP-AI/gh-runnerd-canary` remains private.
-Its `main` branch is still unprotected at
-`3b555b3398fbb2b989df51b031681f95b13a6e33`. Reading that branch's protection
-returns HTTP 403 with “Upgrade to GitHub Pro or make this repository public.”
-Reading organization rulesets separately returns HTTP 403 with “Upgrade to
-GitHub Team to enable this feature.” The target was not made public and no plan
-or policy was changed. The generic branch-protection response and the explicit
-organization-rulesets Team requirement are recorded separately; an eligible
-private caller-protection path still needs to be established.
+Fresh read-only `gh` checks confirmed the historical organization was on the
+Free plan and the prepared target remained private. Its `main` branch was
+unprotected at the then-current private commit; repository identifiers and
+commit SHA are omitted here. Reading branch protection returned HTTP 403 with
+“Upgrade to GitHub Pro or make this repository public.” Reading organization
+rulesets separately returned HTTP 403 with “Upgrade to GitHub Team to enable
+this feature.” The target was not made public and no plan or policy was
+changed. An eligible private caller-protection path still needed to be
+established.
 
-Runner group `gh-runnerd-canary` (ID 3) still allows only selected repositories,
-disables public repositories, and restricts use to the exact reusable callee
-pin `e9bc03f29f5c69dec5526bb79f87e62f8851cb58`. Its runner inventory is empty,
-and the canary workflow run inventory remains empty. After the `office-mini`
-restart, Orca's registered `office-mini` runtime reported Lima `ci-linux`
-`Running`; the service
-`actions.runner.1XP-AI.linux-arm64-1xp-ai.service` reported
-`active/running/enabled`; and read-only `gh` reported runner ID 94 online and
-idle. That general runner is not in group 3, so it does not satisfy the canary
-runner requirement. The service needed no start command.
+The historical runner group allowed only selected repositories, disabled
+public repositories, and restricted use to an exact reusable-callee full-SHA
+pin; the group and pin identifiers are omitted. Its runner inventory and
+canary-workflow run inventory were empty. After a paired ARM64 Linux VM reboot,
+the existing manually installed general runner was online and idle, but was
+not in the canary group. No service start was needed.
 
 No workflow was dispatched and no runner, Scale Set, App, credential, host
 service, repository policy, or organization plan was changed. A supported
@@ -1168,55 +1163,52 @@ runtime/isolation/resource qualification, and separate concrete authorization
 for the Linux ARM64/JIT canary remain open. Issue #1 stays OPEN and Project #2
 stays In progress.
 
-### User declined 1XP-AI plan upgrade; alternate-org preflight — 2026-11-15
+### User declined plan upgrade; alternate-organization preflight — 2026-11-15
 
-The user declined upgrading organization `1XP-AI` to Team. No billing page was
-opened, no plan change was submitted, and no charge was made.
+The user declined upgrading the historical organization to Team. No billing
+page was opened, no plan change was submitted, and no charge was made.
 
-A read-only `gh` survey found that `1XP-Inc` already has a Team plan. Its
-private repository `1XP-Inc/demo-repository` has a protected `main` branch,
-but this does not make it a ready canary target: the organization exposes only
-the `Default` runner group, which has visibility `all`, no workflow restriction,
-and two existing runners. No installation matching App slug
-`1xp-gh-runnerd-test` was found in `1XP-Inc`. Reusing that repository or group
-would require new authorization and an isolated setup.
+A read-only `gh` survey found that a separate organization already had a Team
+plan. One private demonstration repository had a protected `main` branch, but
+was not a ready canary target: the organization exposed only the `Default`
+runner group, with visibility `all`, no workflow restriction, and two existing
+runners. No installation matching the prior App was found there. Reusing that
+repository or group would require new authorization and isolated setup.
 
 No repository was switched or created; no runner group, App installation,
 runner, credential, host service, workflow or policy was changed, and no
-canary was dispatched. An `1XP-Inc` route would require an explicitly approved
+canary was dispatched. A separate-organization route would require an explicitly approved
 dedicated private canary target, selected-repository/workflow runner group,
 dedicated runner and App access. Live execution still requires its own
 concrete authorization. Issue #1 remains OPEN and Project #2 remains In
 progress.
 
-### 1XP-Inc canary target prepared — 2026-11-15
+### Private canary target prepared — 2026-11-15
 
-After explicit user approval, the `1XP-Inc` alternative was prepared without
-changing the `1XP-AI` plan or existing App installation:
+After explicit user approval, a separate private organization target was
+prepared without changing the existing plan or App installation:
 
-- Created private repository `1XP-Inc/gh-runnerd-canary` (ID
-  `1458455679`). Its only commit is a fail-closed README at `main` SHA
-  `dc680e2143b8af916d60aa4a9dce750698c666da`; it has no workflow or source
-  code.
-- Created `1XP-Inc` runner group `gh-runnerd-canary` (ID `3`) with selected
-  repository visibility bound only to this target, public repositories
-  disabled, and workflow restriction enabled. At this setup snapshot, the
-  selected-workflow list was recorded as empty and the runner inventory was
-  zero; this dated observation does not establish current allowlist membership.
-  See the current recheck below.
-- Read-only ruleset inspection found inherited active organization ruleset
-  `main - disable commit` (ID `166403`), targeted at `~DEFAULT_BRANCH`. It
-  requires pull requests and one approval, enables CODEOWNERS and Copilot
-  review requirements, and prevents branch deletion and force-push. No
-  repository-specific ruleset was created. Read-after-create for `main` reports
-  `protected: true` under the inherited ruleset. No workflow has run, so the
-  runtime `github.ref_protected` value has not been observed.
-- The existing `1XP-AI/1xp-gh-runnerd-test` App install flow offered only its
-  owning organization. It was left unchanged. Created and installed a separate
-  private `1XP-Inc` App, `gh-runnerd-g01-canary` (App ID `5766540`, installation
-  ID `182120614`), with only `organization_self_hosted_runners: write`. It has
-  no repository permissions, webhook, or subscribed events; no private key was
-  generated.
+- Created a private repository; its name, ID and initial commit SHA are omitted
+  from this public record. Its only commit is a fail-closed README; it has no
+  workflow or source code.
+- Created a dedicated organization runner group with selected-repository
+  visibility bound only to this target, public repositories disabled, and
+  workflow restriction enabled. At this setup snapshot, the selected-workflow
+  list was recorded as empty and runner inventory was zero; this dated
+  observation does not establish current allowlist membership. See the current
+  recheck below.
+- Read-only ruleset inspection found an inherited active organization ruleset
+  for the default branch. Its private name and ID are omitted. It requires pull
+  requests and one approval, enables CODEOWNERS and Copilot review requirements,
+  and prevents branch deletion and force-push. No repository-specific ruleset
+  was created. Read-after-create for `main` reported `protected: true` under the
+  inherited ruleset. No workflow has run, so the runtime
+  `github.ref_protected` value has not been observed.
+- The existing App installation was offered only its owning organization and
+  was left unchanged. A separate private organization App was created with only
+  `organization_self_hosted_runners: write`; its name and installation IDs are
+  omitted. It has no repository permissions, webhook, or subscribed events; no
+  private key was generated.
 - No repository-specific branch ruleset, runner, credential, host service,
   workflow or Scale Set was created or changed. No canary was dispatched. Issue
   #1 remains OPEN and Project #2 remains In progress.
@@ -1234,16 +1226,15 @@ Read-only preflight of the paired `office-mini` runtime found:
 
 - The Lima `ci-linux` VM is running with 12 GiB memory and 80 GiB disk. Its
   guest reports Linux `7.0.0-42-generic` on `aarch64`.
-- The existing manually installed 1XP-AI runner service is active; GitHub
-  runner ID 94 (`linux-arm64-1xp-ai`) is online and idle. It is not a runner in
-  the new 1XP-Inc group #3; that group's runner inventory remains empty.
+- The existing manually installed general runner service is active, and its
+  runner is online and idle. It is not in the new private canary group; that
+  group's runner inventory remains empty.
 - The private target repository still has no Actions workflow or workflow run.
-  The 1XP-Inc group remains restricted to the selected repository and
-  workflows.
+  The group remains restricted to the selected repository and workflows.
 
 This confirms an available ARM64 Linux VM but does not qualify it as a dedicated
-1XP-Inc controller or trusted canary worker. The existing 1XP-AI runner and VM
-service were left untouched. No new runner, Scale Set, workflow, App private
+controller or trusted canary worker. The existing runner and VM service were
+left untouched. No new runner, Scale Set, workflow, App private
 key, host service, or canary execution was created.
 
 ### Shared toolchain patch refresh — 2026-11-24
@@ -1258,28 +1249,29 @@ runner, credential, Scale Set or host service was used or changed, and no
 GitHub write operation occurred. Issue #1 remains OPEN and Project #2 remains
 In progress; all live gates remain unresolved.
 
-### 1XP-Inc target runner-group recheck — 2026-11-25
+### Private target runner-group recheck — 2026-11-25
 
 Read-only `gh` rechecks found:
 
-- Runner group `1XP-Inc/gh-runnerd-canary` (ID `3`) still has selected-repository
-  visibility, selects only `1XP-Inc/gh-runnerd-canary`, disables public
-  repositories, and has `restricted_to_workflows: true`. The selected-workflows
-  URL is `null`, and `GET /orgs/1XP-Inc/actions/runner-groups/3/workflows`
-  returns 404. Therefore the exact workflow allowlist is unverified; neither
+- The dedicated runner group still has selected-repository visibility,
+  selects only the private target, disables public repositories, and has
+  `restricted_to_workflows: true`. The selected-workflows
+  URL is `null`, and the previously queried guessed workflow-list subresource
+  returns 404. Therefore the exact workflow allowlist was unverified at that
+  time; neither
   an empty list nor the expected pinned callee is established. The v2 policy
   continues to fail closed unless it observes restriction enabled and exactly
   one workflow equal to the approved path
   ([G01 preflight](../../experiments/g01-scaleset/livecanary/sdk.go#L194-L207),
   [v2 predicate](../../experiments/g02-auth/handoff/group_policy.go#L44-L50)).
-- The selected group has zero runners. The active workflows are
-  `.github/workflows/canary-runner.yml` and the dynamic Copilot reviewer; the
-  two recorded runs are dynamic Copilot reviews, with no canary run.
+- The selected group has zero runners. The active workflows are a reusable
+  callee and the dynamic Copilot reviewer; the two recorded runs are dynamic
+  Copilot reviews, with no canary run.
 - No runner-group setting, workflow, runner, credential, host service, or
   Scale Set was changed, and no workflow was dispatched.
 
-The earlier checked group-#3 workflow evidence belongs to the 1XP-AI
-organization and must not be reused as proof for 1XP-Inc. The current workflow
+The earlier checked group workflow evidence belongs to a different
+organization and must not be reused as proof for this target. The current workflow
 allowlist, protected caller identity, trusted runtime, provenance/trust roots,
 App key custody, conditional cleanup and explicit canary authorization remain
 open. Issue #1 remains OPEN and Project #2 remains In progress.
@@ -1331,3 +1323,44 @@ workflow, group, full SHA, and nonce identifiers are omitted from this public
 record. No target workflow or setting, runner, credential, Scale Set, or host
 service was changed. No workflow was dispatched. Issue #1 is OPEN and Project
 #2 In progress at the time of the latest read-only status check.
+
+### Private target workflow trust and runner-group recheck — 2026-11-30
+
+Read-only `gh` checks on the correct private target supersede the 2026-11-25
+statement that the current selected-workflow list was unverified:
+
+- `GET /orgs/{org}/actions/runner-groups/{group_id}` reports
+  `restricted_to_workflows: true` and `selected_workflows: []`. The group is
+  selected-repository-only, selects just the private target, disallows public
+  repositories, and has zero runners. The previously queried `/workflows`
+  subresource returns 404; it is not the workflow-list endpoint. The group
+  object directly establishes that the current allowlist is empty, so G01 v2
+  `GroupPolicy` rejects it because it requires exactly one full-SHA reusable
+  callee entry.
+- The repository has no Actions variables and no manual caller on `main`. Its
+  only repository workflow is the reusable callee; recorded Actions runs are
+  dynamic Copilot reviews, not canary runs. The active organization ruleset for
+  the default branch requires a PR, one approval, CODEOWNERS review and Copilot
+  code review. No repo setting, runner-group setting, installation, key,
+  runner, credential, host service, Scale Set or workflow dispatch was changed.
+- A candidate private-target PR adds a no-input `workflow_dispatch` caller and
+  removes the mutable caller-SHA variable check. Its fixed
+  run-name suffix matches the runner-label suffix and approved owner nonce; the
+  exact non-secret value is omitted here. Its intended immutable binding is the
+  exact reusable-callee path at the final full commit SHA in the runner-group
+  allowlist, matched by the independently reviewed G01 v2 `GroupPolicy` and
+  compiled policy. The caller and local callee are sourced from the same
+  commit. The candidate is not merged; the group allowlist stays empty and the
+  caller is not active.
+- GitHub's requested `@codex review` did not complete because the configured
+  reviewer reported its quota exhausted. The candidate has no completed
+  required checks and remains `REVIEW_REQUIRED`. No canary workflow was
+  dispatched.
+
+The proposed workflow only checks a Linux ARM64 non-root worker and emits a
+60-second heartbeat; it does not execute the G01 controller/SDK, create a Scale
+Set, issue JIT, or exercise recovery or cleanup. A later reviewed group pin is
+preparation only. App key custody, authenticated production provenance and
+trust roots, a qualified dedicated runtime, isolation/resource limits,
+conditional cleanup, and the exact live run plan remain open. Issue #1 stays
+OPEN and Project #2 stays In progress.
