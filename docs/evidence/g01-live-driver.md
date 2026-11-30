@@ -271,8 +271,9 @@ remain unresolved. There is no supported direct-execution invocation to run.
 
 The pinned `actions/scaleset` v0.5.0 client exposes only ID-based
 `DeleteRunnerScaleSet`; `SDKAPI` no longer exposes that unfenced operation.
-Generic cleanup requires `ConditionalScaleSetDeleter`, and the paired production
-path refuses before Docker because the pinned adapter does not implement it.
+Generic cleanup and the paired deletion path require `ConditionalScaleSetDeleter`.
+With the pinned adapter, paired deletion stops before Docker. The signed
+retention path can proceed to worker cleanup and verifies the surviving set.
 The `g01_pair_fixture && !g01_worker` adapter is loopback-only and exercises an
 `If-Match` contract against a synthetic HTTPS provider. Its passing replacement
 test proves the fixture rejects a changed ETag; it does not prove GitHub provides
