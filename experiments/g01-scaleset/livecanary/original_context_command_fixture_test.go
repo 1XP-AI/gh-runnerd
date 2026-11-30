@@ -54,6 +54,7 @@ func (c *originalContextCommandCase) expected(h18 []Event) []Event {
 
 type originalContextCommandTrace struct {
 	err                                      error
+	connected                                bool
 	target, acknowledged, released, returned bool
 	outcome                                  string
 	elapsed                                  time.Duration
@@ -166,6 +167,7 @@ func (p *originalContextParent) coordinate() {
 	if e != nil {
 		return
 	}
+	trace.connected = true
 	defer conn.Close()
 	if conn.SetDeadline(p.config.Deadline) != nil || !originalContextSocket(p.config.Socket, p.config.SocketIdentity) {
 		return
@@ -351,7 +353,7 @@ func runOriginalContextCommandCase(t *testing.T, controller, broker, phase, mode
 		f.joinOriginalContextHandlers()
 		f.scanCommandJournals()
 		if trace.err != nil || !trace.target || !trace.acknowledged || !trace.released || !trace.returned {
-			t.Error("original context SETUP: target/ack/release/finish/join missing")
+			t.Errorf("original context SETUP: accepted=%t target=%t ack=%t release=%t returned=%t err=%t elapsed=%s", trace.connected, trace.target, trace.acknowledged, trace.released, trace.returned, trace.err != nil, trace.elapsed)
 			return
 		}
 		events = f.assertSettled()

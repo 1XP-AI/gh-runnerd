@@ -448,6 +448,13 @@ func newCommandQualificationFixture(t *testing.T, controller, broker, variant, p
 	if f.base.j.Close() != nil {
 		t.Fatal("release completed-create writer")
 	}
+	stateReal, se := filepath.EvalSymlinks(f.base.j.directory)
+	admissionReal, ae := filepath.EvalSymlinks(f.admission)
+	if se != nil || ae != nil || !filepath.IsAbs(stateReal) || !filepath.IsAbs(admissionReal) {
+		t.Fatal("command fixture canonical state roots unavailable")
+	}
+	f.base.j.directory = stateReal
+	f.admission = admissionReal
 	writePhaseFixtureConfig(t, f.base.j.directory, f.admission, experimentalPolicy(t, a, f.raw, "controller", phase, "controller"), a.HarnessSHA, f.base.api, f.base.caPEM)
 	// Broker binary admission requires an owned single-link executable in the
 	// original parent. Copy exactly the manifest-checked controller bytes.
