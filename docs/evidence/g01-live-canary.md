@@ -1358,6 +1358,11 @@ statement that the current selected-workflow list was unverified:
   issues but required human confirmation of the external runner-group and
   broker policy. The current callee-only head needs a fresh exact-head review;
   no canary workflow was dispatched.
+- A later Lite review of the public caller template found that manual dispatch
+  was not bound to protected `main`. The updated template now checks the
+  protected ref, `refs/heads/main`, and exact rendered caller path before it
+  invokes the full-SHA callee. The separate protected execution approval gate
+  remains unavailable, so the template stays inactive pending fresh review.
 
 The proposed workflow only checks a Linux ARM64 non-root worker and emits a
 60-second heartbeat; it does not execute the G01 controller/SDK, create a Scale

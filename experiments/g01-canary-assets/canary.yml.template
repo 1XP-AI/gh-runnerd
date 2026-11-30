@@ -14,4 +14,10 @@ concurrency:
 
 jobs:
   canary:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref_protected == true &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref ==
+      format('{0}/.github/workflows/canary.yml@refs/heads/main', github.repository)
     uses: OWNER/REPO/.github/workflows/REVIEWED_CALLEE.yml@FULL_SHA

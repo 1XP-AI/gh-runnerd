@@ -10,9 +10,12 @@ the approved controller manifest. Replace the example `uses` reference
 `OWNER/REPO/.github/workflows/REVIEWED_CALLEE.yml@FULL_SHA` with the exact
 same-repository reusable-workflow path pinned to the reviewed full SHA. This
 caller has no dispatch inputs; its workflow path and owner nonce cannot be
-overridden through inputs. Place the rendered caller in the approved
-**private** repository. Independently review both workflows at their immutable
-commits before use, then bind the callee SHA and actual run ID in the controller
+overridden through inputs. The caller job itself requires `workflow_dispatch`
+from the protected `main` ref and exact rendered caller path. The callee and
+broker still enforce their own workflow identity and approval bindings. Place
+the rendered caller in the approved **private** repository. Independently
+review both workflows at their immutable commits before use, then bind the
+caller and callee workflow identities plus the actual run ID in the controller
 manifest. The group must allow only that private repository and exact reusable
 workflow.
 
@@ -41,6 +44,7 @@ full-SHA reusable-workflow reference, and no token grants or secrets. Its fixed
 concurrency group allows one active and one pending run; a newer pending run
 can replace the previous pending run, while the active run is not canceled
 ([GitHub concurrency behavior](https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency)).
+Its job condition also requires the protected `main` ref and exact caller path.
 The callee has one job, no repository checkout, third-party action or service
 container, and emits 60 harmless heartbeat lines plus a completion marker. The
 ten-minute job timeout is an upper bound on one disposable job, not permission
