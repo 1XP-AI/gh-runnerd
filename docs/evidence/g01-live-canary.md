@@ -1660,4 +1660,4 @@ GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/wor
 # PASS.
 ```
 
-These tests used a synthetic HTTP transport only. No live GitHub request, credential, runner, Scale Set, Docker or host service was used. Caller cancellation no longer suppresses the bounded cleanup attempt; remote revocation and provider-side conditional deletion remain live limitations. Issue #1 remains OPEN and Project #2 remains In progress.
+These tests used a synthetic HTTP transport only. No workflow was dispatched and no App token/JIT, runner, Scale Set, Docker or host service was used or changed. The only GitHub write was the authorized Project Goal metadata update recording this local work; issue #1 remains OPEN and Project #2 remains In progress. Caller cancellation no longer suppresses the bounded cleanup attempt; remote revocation and provider-side conditional deletion remain live limitations.
