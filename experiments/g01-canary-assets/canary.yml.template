@@ -10,4 +10,4 @@ permissions: {}
 
 jobs:
   canary:
-    uses: ./.github/workflows/canary-runner.yml
+    uses: ./.github/workflows/__REVIEWED_CALLEE__.yml
