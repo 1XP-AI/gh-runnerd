@@ -27,14 +27,13 @@ admission. Reject a canceled or superseded run and any rerun
 (`run_attempt != 1`). A replacement pending run has its own ID and cannot use
 the previous run's approval.
 
-The currently merged private-target callee compares `github.workflow_sha` with
-a mutable repository Actions variable; this is not an immutable caller binding.
-A private-target PR proposes removing that check but does not add a caller. A
-future caller must pin the merged callee by full SHA, and the organization
-runner-group allowlist and independent G01 v2 `GroupPolicy` must match that
-exact path and SHA. The group remains restricted with an empty workflow list.
-No protected execution approval environment is configured, so no caller is
-active. This template is not authorization to run.
+At private-target merge commit `56453f8749611503a44cd37aaf1b72ae7d754b63`,
+the only workflow is the reusable `.github/workflows/canary-runner.yml`.
+It checks the caller's repository, event, protected ref and workflow path.
+The mutable Actions variable check was removed. The controller still needs
+the independently reviewed **caller** commit from step 3. Use the **callee**
+path and commit from this checkpoint for step 1 if selecting this version.
+The manual caller and its execution approval mechanism are still prerequisites.
 
 The workflow is phase-agnostic: it keeps `workflow_dispatch` but defines no
 dispatch inputs at all, and its run name contains no phase. Do not infer a
