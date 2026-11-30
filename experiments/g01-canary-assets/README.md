@@ -5,19 +5,27 @@ It does not install or dispatch a workflow, create a runner group, launch a
 worker, or authorize any live operation. G01 remains open until actual approved
 server/runtime evidence is collected.
 
-Before use, replace `__G01_OWNER_NONCE__` with the fixed non-secret nonce from
-the approved controller manifest. Replace the example `uses` reference
-`OWNER/REPO/.github/workflows/REVIEWED_CALLEE.yml@FULL_SHA` with the exact
-same-repository reusable-workflow path pinned to the reviewed full SHA. This
-caller has no dispatch inputs; its workflow path and owner nonce cannot be
-overridden through inputs. The caller job itself requires `workflow_dispatch`
-from the protected `main` ref and exact rendered caller path. The callee and
-broker still enforce their own workflow identity and approval bindings. Place
-the rendered caller in the approved **private** repository. Independently
-review both workflows at their immutable commits before use, then bind the
-caller and callee workflow identities plus the actual run ID in the controller
-manifest. The group must allow only that private repository and exact reusable
-workflow.
+Before installing the caller, check the rendered file against the approved
+private repository and require all three of these bindings:
+
+1. Replace the entire sample `uses` value with the same repository's reviewed
+   reusable-workflow path at its full 40-character commit SHA. Match that
+   **callee** path and SHA against both the provider runner-group allowlist and
+   the independently approved G01 v2 `GroupPolicy`.
+2. Replace `__G01_OWNER_NONCE__` with the approved fixed non-secret nonce.
+   Reject a file containing any template placeholder, including `OWNER/REPO`,
+   `REVIEWED_CALLEE` or `FULL_SHA`.
+3. Verify the **caller** path on protected `main` and its independently reviewed
+   commit. Use that caller commit for `workflow_sha` in the controller approval.
+   The branch and path checks in the YAML cannot establish its commit identity.
+   Keep the caller out of the repository until the separate execution approval
+   mechanism is in place. Installing it enables manual dispatch.
+
+After a separately authorized dispatch, verify the observed run ID, caller
+commit and path, referenced callee and first attempt before controller
+admission. Reject a canceled or superseded run and any rerun
+(`run_attempt != 1`). A replacement pending run has its own ID and cannot use
+the previous run's approval.
 
 The currently merged private-target callee compares `github.workflow_sha` with
 a mutable repository Actions variable; this is not an immutable caller binding.
@@ -39,9 +47,10 @@ provisioning/rotation authority. The provider-side conditional-delete gate also
 remains unresolved. This change closes neither gate and authorizes no live
 execution.
 
-The inactive caller template has only manual dispatch, no inputs, an immutable
-full-SHA reusable-workflow reference, and no token grants or secrets. Its fixed
-concurrency group allows one active and one pending run; a newer pending run
+The rendered caller accepts manual dispatch without inputs and invokes the
+reviewed callee by commit SHA. It requests no repository token permissions
+and passes no explicit secrets. Its fixed concurrency group allows one active
+and one pending run. A newer pending run
 can replace the previous pending run, while the active run is not canceled
 ([GitHub concurrency behavior](https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency)).
 Its job condition also requires the protected `main` ref and exact caller path.
@@ -95,8 +104,3 @@ layers were downloaded or executed by this metadata check. The tag's source
 Dockerfile and registry metadata are not a claim that runtime contents or the
 runner binary digest have been measured; verify the pinned runtime before live
 admission and record that evidence separately.
-
-Static inspection confirms the inactive caller has only manual dispatch and a
-local reusable-workflow reference; it has no inputs, shell steps, external
-actions, checkout or token grants. It has not been installed or executed on
-GitHub.
