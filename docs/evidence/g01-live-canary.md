@@ -1024,7 +1024,7 @@ HTTP client header profiles are asserted separately.
 | Forged-signature, stable-workflow, query-capture and missing-ledger RED regressions | FAIL as expected before fixture fixes |
 | Admission-intent guard regression: missing record, wrong lifecycle, mismatched attempt inode and mismatched journal inode (`go test -race -p=1 -count=1 -tags=g01_pair_fixture -run '^TestProcessBrokerHTTPRequiresAdmissionIntentBeforeMint$' ./livecanary`) | PASS: all four returned errors before fake route handling; mint, call and trace counts remained zero |
 | Focused G01 process-broker and v3 child tests with `-race` | PASS |
-| Current-source controller/broker TEST helper preparation | PASS; helper artifacts were placed on `/Volumes/worktree` |
+| Current-source controller/broker TEST helper preparation | PASS; helper artifacts were placed on an external work volume |
 | Actual command group-policy success, organization-only and both rejection cases with `-race` | PASS |
 | Actual acquire-loss command qualification with `-race` | PASS |
 | G02 broker command: `go test -race -p=1 -count=1 -timeout=180s -tags=g01_pair_fixture ./cmd/g01-broker` | PASS |
@@ -1054,7 +1054,7 @@ headers rather than final wire-level transport behavior.
 | Go 1.27.3 `go test -race -p=1 -count=1 -tags=g01_pair_fixture -run '^TestControllerProcessHandoffV3ActualBrokerChild$' ./livecanary` | FAIL before correction with the same three cases; PASS after correcting the expected unset header |
 | Remaining Public CI jobs on merge SHA `4b9b7be` | PASS (8 jobs); aggregate Go check failed due to G01 core |
 
-Local build/module caches and temporary files remained on `/Volumes/worktree`.
+Local build/module caches and temporary files remained on an external work volume.
 The correction changes only the tagged fixture header expectation. A fresh
 fix PR and its exact-head review/CI are still required; no production behavior
 or live canary is changed by this correction.
@@ -1343,19 +1343,21 @@ statement that the current selected-workflow list was unverified:
   the default branch requires a PR, one approval, CODEOWNERS review and Copilot
   code review. No repo setting, runner-group setting, installation, key,
   runner, credential, host service, Scale Set or workflow dispatch was changed.
-- A candidate private-target PR adds a no-input `workflow_dispatch` caller and
-  removes the mutable caller-SHA variable check. Its fixed
-  run-name suffix matches the runner-label suffix and approved owner nonce; the
-  exact non-secret value is omitted here. Its intended immutable binding is the
-  exact reusable-callee path at the final full commit SHA in the runner-group
-  allowlist, matched by the independently reviewed G01 v2 `GroupPolicy` and
-  compiled policy. The caller and local callee are sourced from the same
-  commit. The candidate is not merged; the group allowlist stays empty and the
-  caller is not active.
-- GitHub's requested `@codex review` did not complete because the configured
-  reviewer reported its quota exhausted. The candidate has no completed
-  required checks and remains `REVIEW_REQUIRED`. No canary workflow was
-  dispatched.
+- A candidate private-target PR removes the mutable caller-SHA variable check
+  from the reusable callee but does not add a dispatch caller. The caller was
+  removed after an independent Luna Max review found that it was manually
+  runnable without a protected approval gate, used a local unpinned callee
+  reference, and lacked run serialization. The candidate is not merged; the
+  group allowlist stays empty and no caller is active.
+- A future caller must be a separate reviewed change that references the
+  merged callee by a fully qualified same-repository path and full SHA. The
+  runner-group allowlist and independent G01 v2 `GroupPolicy` must match that
+  exact callee path and SHA. No protected execution approval environment is
+  configured, so the caller remains out of this preparation change.
+- GitHub's Lite review of the earlier caller-bearing head found no inline code
+  issues but required human confirmation of the external runner-group and
+  broker policy. The current callee-only head needs a fresh exact-head review;
+  no canary workflow was dispatched.
 
 The proposed workflow only checks a Linux ARM64 non-root worker and emits a
 60-second heartbeat; it does not execute the G01 controller/SDK, create a Scale

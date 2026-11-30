@@ -8,6 +8,10 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: g01-private-canary
+  cancel-in-progress: false
+
 jobs:
   canary:
-    uses: ./.github/workflows/__REVIEWED_CALLEE__.yml
+    uses: OWNER/REPO/.github/workflows/REVIEWED_CALLEE.yml@FULL_SHA

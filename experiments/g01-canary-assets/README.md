@@ -5,26 +5,25 @@ It does not install or dispatch a workflow, create a runner group, launch a
 worker, or authorize any live operation. G01 remains open until actual approved
 server/runtime evidence is collected.
 
-Before use, replace the two explicit placeholders: `__G01_OWNER_NONCE__` with
-the fixed non-secret nonce from the approved controller manifest, and
-`__REVIEWED_CALLEE__` with the separately reviewed callee's basename, without
-the `.yml` suffix. This caller has no dispatch inputs; the runner group and label
-are fixed in the reusable callee and cannot be overridden here. Place the
-rendered caller beside that callee in the approved **private** repository.
-Independently review both workflows at their immutable commit before use, then
-bind that commit and the actual run ID in the controller manifest. The group
-must allow only that private repository and exact reusable workflow.
+Before use, replace `__G01_OWNER_NONCE__` with the fixed non-secret nonce from
+the approved controller manifest. Replace the example `uses` reference
+`OWNER/REPO/.github/workflows/REVIEWED_CALLEE.yml@FULL_SHA` with the exact
+same-repository reusable-workflow path pinned to the reviewed full SHA. This
+caller has no dispatch inputs; its workflow path and owner nonce cannot be
+overridden through inputs. Place the rendered caller in the approved
+**private** repository. Independently review both workflows at their immutable
+commits before use, then bind the callee SHA and actual run ID in the controller
+manifest. The group must allow only that private repository and exact reusable
+workflow.
 
 The currently merged private-target callee compares `github.workflow_sha` with
 a mutable repository Actions variable; this is not an immutable caller binding.
-A private-target PR now proposes removing that check
-and placing the full-SHA pin in the organization runner-group allowlist, which
-the independent G01 v2 `GroupPolicy` also verifies. The group remains restricted
-with an empty workflow list until a reviewed final commit can be pinned. The PR
-also binds its fixed run-name suffix to the callee runner-label suffix and the
-approved owner nonce; the exact non-secret value is omitted here. It is not
-merged, the caller is not active, and this template is not authorization to
-run.
+A private-target PR proposes removing that check but does not add a caller. A
+future caller must pin the merged callee by full SHA, and the organization
+runner-group allowlist and independent G01 v2 `GroupPolicy` must match that
+exact path and SHA. The group remains restricted with an empty workflow list.
+No protected execution approval environment is configured, so no caller is
+active. This template is not authorization to run.
 
 The workflow is phase-agnostic: it keeps `workflow_dispatch` but defines no
 dispatch inputs at all, and its run name contains no phase. Do not infer a
@@ -37,13 +36,16 @@ provisioning/rotation authority. The provider-side conditional-delete gate also
 remains unresolved. This change closes neither gate and authorizes no live
 execution.
 
-The caller has only manual dispatch and invokes the local reusable callee; it
-grants no token permissions and passes no secrets. The callee has one job, no
-repository checkout, third-party action or service container, and emits 60
-harmless heartbeat lines plus a completion marker. There is no workflow
-cancellation or rerun policy. The ten-minute job timeout is an upper bound on
-one disposable job, not permission to terminate existing work. Run phases
-serially with at most the approved two queued jobs and one worker.
+The inactive caller template has only manual dispatch, no inputs, an immutable
+full-SHA reusable-workflow reference, and no token grants or secrets. Its fixed
+concurrency group allows one active and one pending run; a newer pending run
+can replace the previous pending run, while the active run is not canceled
+([GitHub concurrency behavior](https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency)).
+The callee has one job, no repository checkout, third-party action or service
+container, and emits 60 harmless heartbeat lines plus a completion marker. The
+ten-minute job timeout is an upper bound on one disposable job, not permission
+to terminate existing work. Separately, the controller run plan caps its queue
+at two jobs and admits one worker.
 
 The callee bootstrap check requires a non-root Linux ARM64 worker. It checks only
 that `ACTIONS_RUNNER_INPUT_JITCONFIG`, `GH_TOKEN`, `GH_HOST`,
