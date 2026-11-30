@@ -7,13 +7,13 @@ server/runtime evidence is collected.
 
 Before use, replace the two explicit placeholders: `__G01_OWNER_NONCE__` with
 the fixed non-secret nonce from the approved controller manifest, and
-`__REVIEWED_CALLEE__` with the filename of the separately reviewed reusable
-callee. This caller has no dispatch inputs; the runner group and label are fixed
-in the reusable callee and cannot be overridden here. Place the rendered caller
-beside that callee in the approved **private** repository. Independently review
-both workflows at their immutable commit before use, then bind that commit and
-the actual run ID in the controller manifest. The group must allow only that
-private repository and exact reusable workflow.
+`__REVIEWED_CALLEE__` with the separately reviewed callee's basename, without
+the `.yml` suffix. This caller has no dispatch inputs; the runner group and label
+are fixed in the reusable callee and cannot be overridden here. Place the
+rendered caller beside that callee in the approved **private** repository.
+Independently review both workflows at their immutable commit before use, then
+bind that commit and the actual run ID in the controller manifest. The group
+must allow only that private repository and exact reusable workflow.
 
 The currently merged private-target callee compares `github.workflow_sha` with
 a mutable repository Actions variable; this is not an immutable caller binding.
