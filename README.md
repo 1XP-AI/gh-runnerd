@@ -23,7 +23,7 @@ The original product envelope is still a native macOS ARM64 Go CLI plus supervis
 - **R3 General distribution:** multi-organization support, additional native backend, automated onboarding, signing/update/diagnostics. Full G02 original acceptance remains here and also gates R1 #68 production.
 - **Future:** optional macOS VM / multi-host research ([#21](https://github.com/1XP-AI/gh-runnerd/issues/21)).
 
-For an installed deployment, run the controller under a dedicated, non-root macOS account with its own credentials and state directory. Keep the developer login and its SSH keys for development access only. Native macOS jobs use separate execution accounts as described in the [security design](docs/SECURITY-DESIGN.md).
+Development SSH keys belong to the developer login and stay outside the checkout. The planned installer must launch the controller as a dedicated non-root macOS user with its own home, state directory and credentials. Installation verification must check the running service's identity and confirm it cannot use the developer's SSH agent or Keychain credentials. The [security design](docs/SECURITY-DESIGN.md) describes separate execution accounts for trusted native macOS jobs.
 
 Linux still needs a Linux kernel/runtime on macOS. R1 connects to an existing engine; it does not make Linux containers native macOS processes, add a second backend, or provision a Kubernetes cluster. See [approved delivery releases](docs/PLAN.md#approved-delivery-releases).
 

@@ -6,6 +6,7 @@
 *.key
 *.p12
 *.pfx
+# Guard against accidentally staging development SSH key copies.
 gh-runnerd-*-codex
 gh-runnerd-*-codex.pub
 *.sqlite*
