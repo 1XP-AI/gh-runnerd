@@ -313,6 +313,28 @@ on the external worktree volume. The checks used the pinned local toolchain with
 the downloaded toolchain and dependencies were already checksum-verified and
 cached before this offline rerun.
 
+### Signed-retention offline experiment — 2026-12-02
+
+The authorized offline retention experiment passed with Go 1.27.4, `GOTOOLCHAIN=local`,
+`GOPROXY=off`, `GOSUMDB=off`, `GOWORK=off`, and `GOAUTH=off`. Module and build
+caches were on the external worktree volume. The focused approval and handoff
+checks passed (`0.202s`):
+
+```sh
+go test ./livecanary -run '^(TestProductionApprovalRejectsUnboundScaleSetRetention|TestRetentionRequiresExactReusableHandoff)$' -count=1
+```
+
+The paired-terminal fixture checks passed (`2.633s`):
+
+```sh
+go test -tags g01_pair_fixture ./livecanary -run '^(TestPairedTerminalRetainsOwnedScaleSet|TestPairedTerminalRetentionRechecksOwnedSet|TestPairedTerminalRetentionSurvivesApprovalRenewal)$' -count=1
+```
+
+These synthetic fixtures confirm exact reusable-callee binding, worker cleanup
+with the Scale Set retained, terminal evidence that does not claim Scale Set
+deletion, post-cleanup inventory rechecks, and retention-policy stability across
+approval renewal. They do not exercise GitHub APIs or qualify a live runner.
+
 ## Offline execution-boundary checkpoint — 2026-11-03
 
 At implementation commit `f854496`, with only the two evidence documents

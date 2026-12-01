@@ -1693,14 +1693,17 @@ generated no JIT config, registered no runner, and sent one DELETE with a
 random `If-Match` value not obtained from the server. The service returned
 HTTP 204. A subsequent get-by-ID returned HTTP 200 but no decodable object; the
 Scale Set list then reported zero entries, and a fresh inventory still showed
-zero Scale Sets and zero runners. The probe object was therefore absent after
-the request. The get-by-ID response exposed no ETag before deletion.
+zero Scale Sets and zero runners. These inventory results do not settle the
+exact object state because the get-by-ID response was HTTP 200 but undecodable.
+The get-by-ID response exposed no ETag before deletion.
 
-This demonstrates no usable ETag-based conditional-delete protection at the
-tested endpoint: the request was accepted and the disposable object disappeared
-from the list. Because the server did not provide an ETag, this does not rule
-out a separate undocumented version mechanism. Keep production deletion
-quarantined; the ID-only SDK method still cannot satisfy the local atomic
-ownership fence. This PAT-based capability probe is not G01 App-auth or canary
-acceptance evidence. The runner-group policy was unchanged. Issue #1 remains
-OPEN and Project #2 remains In progress.
+The arbitrary `If-Match` request returned HTTP 204, but this does not establish
+that the server enforced or ignored the header: the later list omitted the set
+while exact-ID GET returned an undecodable HTTP 200. The probe therefore does
+not prove the object was deleted or establish usable conditional-delete
+protection. Because the server did not provide an ETag, this also does not rule
+out a separate version mechanism. Keep production deletion quarantined; the
+ID-only SDK method still cannot satisfy the local atomic ownership fence. This
+PAT-based capability probe is not G01 App-auth or canary acceptance evidence.
+The runner-group policy was unchanged. Issue #1 remains OPEN and Project #2
+remains In progress.
