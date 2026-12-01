@@ -388,9 +388,10 @@ func TestSessionReplacementExpiryAtEveryEffectIntent(t *testing.T) {
 		t.Run(fmt.Sprintf("%s-%d", step.stage, step.generation), func(t *testing.T) {
 			f := newReplacementFixture(t, "old41")
 			deadlineBudget := time.Second
-			// These intents follow both listener generations. Leave time for the
-			// preceding journal syncs before waiting for expiry at the target.
-			if step.stage == "set-after" || step.stage == "worker-after" || (step.stage == "close" && step.generation == 2) {
+			// Intents associated with a listener generation follow several
+			// network and journal operations before the target sync. Leave bounded
+			// setup time so expiry is observed at that target, not before it.
+			if step.generation > 0 || step.stage == "set-after" || step.stage == "worker-after" {
 				deadlineBudget = 5 * time.Second
 			}
 			ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(deadlineBudget))

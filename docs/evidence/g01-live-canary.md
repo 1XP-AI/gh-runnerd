@@ -1543,9 +1543,13 @@ TDD red evidence:
 The RED commands were run from `experiments/g01-scaleset` and
 `experiments/g02-auth`, respectively:
 
+Machine-specific toolchain and cache paths are replaced below with
+`/path/to/...` placeholders. The recorded runs used the pinned cached Go 1.27.4
+toolchain and external-volume caches; substitute local paths to rerun them.
+
 ```sh
-GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -run 'TestVerifyRun(AcceptsGitHubWorkflowRunResponseShape|RejectsUnboundRefAndInactiveRun|RejectsMalformedWorkflowPathSuffix|RequiresExactApprovedActor)$' -count=1 ./livecanary
-GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor' -count=1 .
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -run 'TestVerifyRun(AcceptsGitHubWorkflowRunResponseShape|RejectsUnboundRefAndInactiveRun|RejectsMalformedWorkflowPathSuffix|RequiresExactApprovedActor)$' -count=1 ./livecanary
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor' -count=1 .
 ```
 
 Both returned exit 1 with the acceptance/rejection mismatches above. After the
@@ -1553,17 +1557,17 @@ fixes, these Go 1.27.4 commands were run with module proxy and checksum lookup
 disabled from the respective module directories:
 
 ```sh
-GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -count=1 ./livecanary
-GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -count=1 .
-GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -tags=g01_pair_fixture -run 'TestControllerHandoffObserved|TestVerifyRun|TestObserveRESTExactFacts|TestObserveRejectsIndependentBaseFork|TestApprovalRequiresBranchRefForWorkflowRun|TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy' -count=1 ./livecanary
-GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowObserverRequiresRunInProgress|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef' -count=1 .
-GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -race -tags=g01_pair_fixture -run 'TestControllerHandoffObserved|TestVerifyRun|TestObserveRESTExactFacts|TestObserveRejectsIndependentBaseFork|TestApprovalRequiresBranchRefForWorkflowRun' -count=1 ./livecanary
-GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -race -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowObserverRequiresRunInProgress|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef' -count=1 .
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -count=1 ./livecanary
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -count=1 .
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -tags=g01_pair_fixture -run 'TestControllerHandoffObserved|TestVerifyRun|TestObserveRESTExactFacts|TestObserveRejectsIndependentBaseFork|TestApprovalRequiresBranchRefForWorkflowRun|TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy' -count=1 ./livecanary
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowObserverRequiresRunInProgress|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef' -count=1 .
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -race -tags=g01_pair_fixture -run 'TestControllerHandoffObserved|TestVerifyRun|TestObserveRESTExactFacts|TestObserveRejectsIndependentBaseFork|TestApprovalRequiresBranchRefForWorkflowRun' -count=1 ./livecanary
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -race -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowObserverRequiresRunInProgress|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef' -count=1 .
 ```
 
 After the fixes, Go 1.27.4 results with module proxy and checksum lookup disabled.
 Each command used `GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off` and
-`/Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go`:
+`/path/to/go1.27.4-darwin-arm64/bin/go`:
 
 ```text
 Full G01 livecanary package: 36.742s PASS
@@ -1578,16 +1582,17 @@ After refining the workflow-definition suffix validator, the focused G01
 observer/handoff selection passed in 0.911s and the G02 observer/provenance
 selection passed in 0.528s. These cases also reject dot-dot and empty ref
 components, hidden components, `.lock` suffixes, forbidden characters and an
-embedded NUL. Exact commands, with all Go caches on `/Volumes/worktree`:
+embedded NUL. Sanitized commands are shown below; the recorded Go caches were
+on an external worktree volume. Substitute the `/path/to/...` values to rerun.
 
 ```sh
-GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -count=1 -tags=g01_pair_fixture ./livecanary -run 'TestControllerHandoffObserved|TestVerifyRun|TestObserveRESTExactFacts|TestObserveRejectsIndependentBaseFork|TestApprovalRequiresBranchRefForWorkflowRun|TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy'
-GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -count=1 . -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowObserverRequiresRunInProgress|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef'
+GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -count=1 -tags=g01_pair_fixture ./livecanary -run 'TestControllerHandoffObserved|TestVerifyRun|TestObserveRESTExactFacts|TestObserveRejectsIndependentBaseFork|TestApprovalRequiresBranchRefForWorkflowRun|TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy'
+GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -count=1 . -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowObserverRequiresRunInProgress|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef'
 ```
 
 `git diff --check` also passed after formatting.
 
-All build and module caches were under `/Volumes/worktree`. The independent
+All build and module caches were on an external worktree volume. The independent
 review result applies only to the old candidate SHA; this local correction has
 not yet received a fresh exact-head review. No live GitHub, Scale Set, runner,
 credential, workflow, Docker, or host-service operation was made. Actor/App
@@ -1622,14 +1627,14 @@ The full G01 package with `-tags=g01_pair_fixture` did **not** pass: three other
 
 ### Partitioned G01 offline gate green — 2026-12-01
 
-The official partitioned G01 gate first exposed a process-fixture setup failure in `TestExperimentalAcquireLossCommand`: both original-context cases timed out before the controller helper connected. The fixture passed `/var/folders/...` paths while `originalContextDirectory` requires canonical paths; on this host those paths resolve under `/private/var/folders/...`. After closing the seed journal, the test fixture now resolves its controller-state and admission roots before writing process configuration. The failure trace also reports whether the helper accepted the rendezvous connection. No production behavior changed.
+The official partitioned G01 gate first exposed a process-fixture setup failure in `TestExperimentalAcquireLossCommand`: both original-context cases timed out before the controller helper connected. The fixture passed noncanonical temporary-directory paths while `originalContextDirectory` requires canonical paths. After closing the seed journal, the test fixture now resolves its controller-state and admission roots before writing process configuration. The failure trace also reports whether the helper accepted the rendezvous connection. No production behavior changed.
 
 Two JIT preparation command fixtures now set the synthetic `WorkflowActorID` required by the tightened workflow identity contract. The focused `TestExperimentalAcquireLossCommand` race partition passed after the path correction (12.896s), including both original-context modes. Source commit `ffad385cbf65f32cb18542147272301cbd7b0e95` is local on `issue-1-private-callee-reconcile-20261201`.
 
-The supported complete G01 offline gate passed with Go 1.27.4, external Go caches, and Go module proxy/checksum access disabled:
+The supported complete G01 offline gate passed with Go 1.27.4, external Go caches, and Go module proxy/checksum access disabled. The command below replaces the local toolchain and cache directories with `/path/to/...` placeholders:
 
 ```sh
-GO=/Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset bash scripts/check-offline-experiments.sh
+GO=/path/to/go1.27.4-darwin-arm64/bin/go GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset bash scripts/check-offline-experiments.sh
 # offline experiment checks passed: 1 module(s)
 ```
 
@@ -1643,20 +1648,20 @@ The read-only and management revocation paths now use `context.WithoutCancel` wi
 
 The source and regression test are committed locally as `87caa040b3057e3c2849d847071dd350e8126028` on `issue-1-private-callee-reconcile-20261201`.
 
-Using Go 1.27.4, with build and module caches on `/Volumes/worktree` and module proxy/checksum access disabled, from `experiments/g02-auth`:
+Using Go 1.27.4, with build and module caches on an external worktree volume and module proxy/checksum access disabled, from `experiments/g02-auth`. The commands below use `/path/to/...` placeholders for local toolchain and cache directories:
 
 ```sh
-GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -count=1 -run '^TestBrokerReadOnlyRevocationUsesBoundedCleanupContext$' .
+GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -count=1 -run '^TestBrokerReadOnlyRevocationUsesBoundedCleanupContext$' .
 # Before the fix: FAIL; transport observed context canceled and no revocation dispatch.
 # After the fix: PASS (0.444s).
 
-GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -race -count=1 -timeout=90s -run '^(TestBrokerReadOnlyRevocationRecordsUncertainWhenRevokedSyncFails|TestBrokerReadOnlyRevocationUsesBoundedCleanupContext|TestBrokerExperimentV3StopsWhenReadOnlyTokenRevocationIsUncertain|TestBrokerExperimentV3RevokesTokenFromRejectedReadIssuance)$' .
+GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -race -count=1 -timeout=90s -run '^(TestBrokerReadOnlyRevocationRecordsUncertainWhenRevokedSyncFails|TestBrokerReadOnlyRevocationUsesBoundedCleanupContext|TestBrokerExperimentV3StopsWhenReadOnlyTokenRevocationIsUncertain|TestBrokerExperimentV3RevokesTokenFromRejectedReadIssuance)$' .
 # PASS (6.067s).
 
-GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go test -race -count=1 -timeout=300s ./...
+GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -race -count=1 -timeout=300s ./...
 # PASS: g02-auth 160.462s; cmd/g01-broker 1.450s; cmd/g02-enroll 2.569s; handoff 2.528s.
 
-GOCACHE=/Volumes/worktree/muhan-porting-20261103/gocache GOMODCACHE=/Volumes/worktree/muhan-porting-20261103/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /Volumes/worktree/muhan-porting-20261103/gomodcache/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go vet ./...
+GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go vet ./...
 # PASS.
 ```
 
@@ -1707,3 +1712,37 @@ ID-only SDK method still cannot satisfy the local atomic ownership fence. This
 PAT-based capability probe is not G01 App-auth or canary acceptance evidence.
 The runner-group policy was unchanged. Issue #1 remains OPEN and Project #2
 remains In progress.
+
+### Latest partitioned G01 offline gate — 2026-12-02
+
+The first fresh run of the official partitioned G01 checker stopped at
+`TestSessionReplacementExpiryAtEveryEffectIntent/poll-1`: target append 10 had
+not synced under an active deadline after 8 appends. The fixture started its
+one-second deadline before process-handoff and listener setup, so the deadline
+could expire before reaching the intended append. The test now allows a bounded
+five-second setup window for listener-generation intents and the post-generation
+set/worker observations, then still waits for expiry only after the target
+append has synced under an active deadline. No production behavior changed.
+
+The focused race regression passed in 44.700s, and the complete supported G01
+offline partitioned checker then passed with `offline experiment checks passed:
+1 module(s)`. Go 1.27.4 was used with module proxy, checksum, and Go auth access
+disabled; build, module, and temporary caches were on an external worktree
+volume. This sanitized invocation replaces local paths with placeholders:
+
+```sh
+GO=/path/to/go1.27.4-darwin-arm64/bin/go \
+GOCACHE=/path/to/external/gocache \
+GOMODCACHE=/path/to/external/gomodcache \
+TMPDIR=/path/to/external/tmp \
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOAUTH=off GOWORK=off \
+OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset \
+bash scripts/check-offline-experiments.sh
+# offline experiment checks passed: 1 module(s)
+```
+
+These are synthetic race and command fixtures; no GitHub API, workflow, token,
+Scale Set, runner, Docker, or host service was used or changed. The local docs
+also replace machine-specific toolchain/cache paths with portable placeholders.
+Issue #1 remains OPEN and Project #2 remains In progress; all live acceptance
+gates remain open.
