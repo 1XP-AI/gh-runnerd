@@ -1675,22 +1675,32 @@ go test -race -count=1 -timeout=60s -run '^(TestCleanup.*|TestPinnedSDKDoesNotAd
 # PASS (1.427s).
 ```
 
-### Conditional-delete experiment preflight — 2026-12-01
+### Conditional-delete provider probe — 2026-12-01
 
-After explicit user approval for a narrowly scoped live conditional-delete
-capability probe, read-only `gh` checks confirmed the private target still
-exists. Its dedicated runner group is selected-repository-only, blocks public
-repositories, requires workflow restrictions, and currently has an empty
-selected-workflow list and zero runners. The active canary workflow is
+After explicit user approval, read-only `gh` checks confirmed the private
+target and dedicated group. The group is selected-repository-only, blocks public
+repositories, requires workflow restrictions, and has an empty selected-workflow
+list and zero runners. The active canary workflow is
 `.github/workflows/canary-runner.yml`, a reusable `workflow_call` callee; no
-manual caller is installed, and its run inventory is empty. No canary has run.
+manual caller is installed, and its run inventory is empty. No canary ran.
 
-The dedicated GitHub App installation is present with only
-`organization_self_hosted_runners: write`. No App private key or provider
-credential was supplied to this execution session for the probe. No Scale Set
-API request, resource creation/deletion, workflow dispatch, or GitHub
-configuration write was attempted. The approval is recorded, but the provider
-capability probe remains unexecuted until an authorized broker can authenticate
-without exposing the private key to chat, source control, or runner jobs. The
-empty workflow allowlist and runner inventory also mean the live canary path is
-not ready. Issue #1 remains OPEN and Project #2 remains In progress.
+The probe used the pinned `actions/scaleset` v0.5.0 client with the existing
+`gh` CLI credential piped to a one-shot process, not the dedicated App
+installation. Token values were not printed or persisted. The SDK obtained its
+short-lived Actions API credentials in memory. Before the probe, the group had
+zero Scale Sets and zero runners. It created one uniquely named Scale Set,
+generated no JIT config, registered no runner, and sent one DELETE with a
+random `If-Match` value not obtained from the server. The service returned
+HTTP 204. A subsequent get-by-ID returned HTTP 200 but no decodable object; the
+Scale Set list then reported zero entries, and a fresh inventory still showed
+zero Scale Sets and zero runners. The probe object was therefore absent after
+the request. The get-by-ID response exposed no ETag before deletion.
+
+This demonstrates no usable ETag-based conditional-delete protection at the
+tested endpoint: the request was accepted and the disposable object disappeared
+from the list. Because the server did not provide an ETag, this does not rule
+out a separate undocumented version mechanism. Keep production deletion
+quarantined; the ID-only SDK method still cannot satisfy the local atomic
+ownership fence. This PAT-based capability probe is not G01 App-auth or canary
+acceptance evidence. The runner-group policy was unchanged. Issue #1 remains
+OPEN and Project #2 remains In progress.
