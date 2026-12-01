@@ -1674,3 +1674,23 @@ At the current branch head, the local no-fallback boundary passed this focused r
 go test -race -count=1 -timeout=60s -run '^(TestCleanup.*|TestPinnedSDKDoesNotAdvertiseConditionalCleanupWithoutFence|TestSDKAPIDoesNotExposeUnconditionalScaleSetDelete)$' ./livecanary
 # PASS (1.427s).
 ```
+
+### Conditional-delete experiment preflight — 2026-12-01
+
+After explicit user approval for a narrowly scoped live conditional-delete
+capability probe, read-only `gh` checks confirmed the private target still
+exists. Its dedicated runner group is selected-repository-only, blocks public
+repositories, requires workflow restrictions, and currently has an empty
+selected-workflow list and zero runners. The active canary workflow is
+`.github/workflows/canary-runner.yml`, a reusable `workflow_call` callee; no
+manual caller is installed, and its run inventory is empty. No canary has run.
+
+The dedicated GitHub App installation is present with only
+`organization_self_hosted_runners: write`. No App private key or provider
+credential was supplied to this execution session for the probe. No Scale Set
+API request, resource creation/deletion, workflow dispatch, or GitHub
+configuration write was attempted. The approval is recorded, but the provider
+capability probe remains unexecuted until an authorized broker can authenticate
+without exposing the private key to chat, source control, or runner jobs. The
+empty workflow allowlist and runner inventory also mean the live canary path is
+not ready. Issue #1 remains OPEN and Project #2 remains In progress.
