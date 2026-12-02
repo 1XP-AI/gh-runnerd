@@ -1023,9 +1023,13 @@ The runner latest-release endpoint returned `v2.338.2`, published
 `2026-10-26T14:45:12Z`, at commit
 `d1eb12d4b115c301201de27d667284e1a80f2ab5`. Its official Linux ARM64 archive
 metadata reports 140,231,317 bytes and SHA-256
-`670adb2f268fe21dcbb58b3db0e0aa9d5b3bddfe2c651481336e561ff86de945`. This is
-GitHub release metadata; the archive was not downloaded or independently
-hashed, and no corresponding registry image manifest was checked.
+`670adb2f268fe21dcbb58b3db0e0aa9d5b3bddfe2c651481336e561ff86de945`. The
+archive was downloaded with `gh release download v2.338.2 --repo actions/runner
+--pattern actions-runner-linux-arm64-2.338.2.tar.gz`. `stat` reported exactly
+140,231,317 bytes and `shasum -a 256` matched the release metadata digest.
+Streaming `./bin/Runner.Listener` from the tarball to `file -` identified an
+ELF 64-bit AArch64 GNU/Linux executable. The archive was not extracted to disk
+or executed.
 
 The GitHub compare `v2.338.0...v2.338.2` reported two patch commits:
 `e78522a9a7b01c3bcd7ac0da6e3a9bb6cd513a76` and
@@ -1038,19 +1042,35 @@ to `10.0.13`. Neither
 `src/Runner.Listener/Runner.cs` appears in the compare's changed-file list, so
 the earlier v2.338.0 source observations for JIT parsing/materialization have
 no intervening source diff in this comparison. This says nothing about the
-unqualified package/image bytes or runtime behavior.
+runtime behavior; artifact and image-byte checks below are separate.
 
-The repository's byte-qualified ARM64 image remains runner `v2.338.0` at
-manifest `sha256:9644537b29b4799cb752a2f23a45a1e603cf74c3c5998241a1533f0e8c3dc649`.
-The private target's v2.338.0 offer was observed on 2026-10-25; it is a dated
-snapshot and was not rechecked here. Keep this as the last qualified candidate,
-not as a current availability or latest-release claim. Before any authorized
-canary, recheck the exact target's offered package and qualify the selected
-archive, ARM64 image manifest, runtime inputs and JIT boundary. A release tag or
-archive digest cannot replace the verified image-manifest digest.
+The current `liveworker.ImageReference` code pin remains runner `v2.338.0` at
+ARM64 manifest
+`sha256:9644537b29b4799cb752a2f23a45a1e603cf74c3c5998241a1533f0e8c3dc649`.
+The private target's v2.338.0 offer was observed on 2026-10-25; that dated
+snapshot has not been rechecked.
+The `v2.338.2` GHCR tag resolves to OCI index
+`sha256:6d0b2d80d80f143f77dcb676e50920100bbb547e39e883454d57f45ab8c31300` and
+Linux/ARM64 image manifest
+`sha256:73f9d0dfeb4407929795093a3dc9097fda582646610d445b28860e294e020b93`.
+Its config digest is
+`sha256:5b2b484813489334b0592341e4a10f8e83db195dbaf6a6102c05976c55369711`; the
+config reports `os=linux` and `architecture=arm64`. A read-only verifier
+streamed all 10 layer blobs (440,063,779 compressed bytes total) and confirmed
+each observed byte count and SHA-256 against its manifest descriptor. It also
+verified the index, platform manifest and config digests. The layers were not
+stored, loaded into Docker or executed; GHCR access used an anonymous pull-only
+token.
 
-No archive download, image pull, Docker/runner execution, credential action,
-workflow dispatch, repository write or host-service operation was performed.
-The live canary, production provenance/trust-root authority, broker-only
-execution, conditional cleanup and runtime/isolation/resource qualification
-remain open. Issue #1 remains OPEN and Project #2 remains In progress.
+This byte-qualifies the upstream `v2.338.2` archive and ARM64 image candidate;
+it does not establish that the private target currently offers it or that its
+runtime inputs and JIT boundary are qualified. `liveworker.ImageReference`
+therefore remains pinned to the previously qualified `v2.338.0` manifest until
+the exact target offer and runtime are rechecked. A release tag or archive
+digest cannot replace an image-manifest digest.
+
+No workflow, Scale Set, runner, App/target credential, Docker daemon, host
+service or repository policy was changed, and no canary was dispatched. The
+live canary, production provenance/trust-root authority, broker-only execution,
+conditional cleanup and runtime/isolation/resource qualification remain open.
+Issue #1 remains OPEN and Project #2 remains In progress.
