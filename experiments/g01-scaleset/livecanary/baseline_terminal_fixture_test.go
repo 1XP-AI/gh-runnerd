@@ -26,6 +26,7 @@ type terminalFixture struct {
 	sessionDeletes, workerDeletes, setDeletes, setAbsences, workerAbsences, rosters atomic.Int32
 	deletedSet, deletedWorker                                                       atomic.Bool
 	setETag                                                                         string
+	injectedRunnerBeforeSetDelete                                                   atomic.Bool
 	beforeSetDelete                                                                 func()
 }
 
@@ -90,7 +91,10 @@ func newConfiguredTerminalFixture(t *testing.T, config pairedFixtureConfiguratio
 			w.WriteHeader(204)
 			return true
 		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/actions/runners"):
-			f.rosters.Add(1)
+			if roster := f.rosters.Add(1); f.injectedRunnerBeforeSetDelete.Load() && roster == 4 {
+				_ = json.NewEncoder(w).Encode(map[string]any{"total_count": 1, "runners": []any{map[string]any{"id": 9002}}})
+				return true
+			}
 		case r.Method == "GET" && f.c.polls.Load() >= 2 && strings.HasSuffix(r.URL.Path, "/agents/81"):
 			f.sdkReads.Add(1)
 			w.WriteHeader(404)
@@ -224,7 +228,7 @@ func TestPairedTerminalFixtureUsesConditionalSetDelete(t *testing.T) {
 	if err := runPairedTerminalForTest(context.Background(), fixture.files, fixture.credentials); err != nil {
 		t.Fatalf("paired fixture conditional terminal cleanup: %v", err)
 	}
-	if f.c.acks.Load() != 2 || f.c.acquires.Load() != 1 || f.jit.Load() != 1 || f.creates.Load() != 1 || f.starts.Load() != 1 || f.sessionDeletes.Load() != 1 || f.workerDeletes.Load() != 1 || f.setDeletes.Load() != 1 || f.workerAbsences.Load() != 1 || f.setAbsences.Load() != 1 || f.rosters.Load() != 4 || f.cleanup.Load() != 0 || f.c.forbidden.Load() != 0 || !f.deletedSet.Load() {
+	if f.c.acks.Load() != 2 || f.c.acquires.Load() != 1 || f.jit.Load() != 1 || f.creates.Load() != 1 || f.starts.Load() != 1 || f.sessionDeletes.Load() != 1 || f.workerDeletes.Load() != 1 || f.setDeletes.Load() != 1 || f.workerAbsences.Load() != 1 || f.setAbsences.Load() != 1 || f.rosters.Load() != 5 || f.cleanup.Load() != 0 || f.c.forbidden.Load() != 0 || !f.deletedSet.Load() {
 		t.Fatalf("terminal conditional cleanup counts: ack=%d acquire=%d JIT=%d create=%d start=%d session=%d worker=%d set=%d worker404=%d set404=%d roster=%d deleted=%t forbidden=%d", f.c.acks.Load(), f.c.acquires.Load(), f.jit.Load(), f.creates.Load(), f.starts.Load(), f.sessionDeletes.Load(), f.workerDeletes.Load(), f.setDeletes.Load(), f.workerAbsences.Load(), f.setAbsences.Load(), f.rosters.Load(), f.deletedSet.Load(), f.c.forbidden.Load())
 	}
 	raw, _ := json.Marshal(f.c.j.Events())
@@ -236,6 +240,35 @@ func TestPairedTerminalFixtureUsesConditionalSetDelete(t *testing.T) {
 	}
 }
 
+func TestPairedConditionalDeleteRejectsNonLoopbackBeforeInventory(t *testing.T) {
+	a := approval()
+	var requests atomic.Int32
+	client := &http.Client{Transport: baselineRoundTrip(func(req *http.Request) (*http.Response, error) {
+		requests.Add(1)
+		return &http.Response{StatusCode: http.StatusForbidden, Header: make(http.Header), Body: http.NoBody, Request: req}, nil
+	})}
+	api := &SDKAPI{rest: client, baseURL: "https://api.github.com", approval: a, credentials: credentials(a)}
+	expected := ScaleSetDeletionExpectation{ScaleSetID: 7, InventoryDigest: strings.Repeat("a", 64)}
+	if _, err := api.PrepareScaleSetDeletion(context.Background(), expected); !errors.Is(err, ErrQuarantine) {
+		t.Fatalf("non-loopback conditional delete adapter: %v, want quarantine", err)
+	}
+	if requests.Load() != 0 {
+		t.Fatalf("non-loopback adapter attempted %d REST requests before refusal", requests.Load())
+	}
+}
+
+func TestPairedTerminalFixtureRefusesRunnerAddedBeforeSetDelete(t *testing.T) {
+	f := newTerminalFixture(t, true)
+	fixture := newExportedPairedFixture(t, f)
+	f.injectedRunnerBeforeSetDelete.Store(true)
+	if err := runPairedTerminalForTest(context.Background(), fixture.files, fixture.credentials); !errors.Is(err, ErrQuarantine) {
+		t.Fatalf("runner added before conditional set delete: %v, want quarantine", err)
+	}
+	if f.rosters.Load() != 4 || f.setDeletes.Load() != 0 || f.deletedSet.Load() {
+		t.Fatalf("runner-added inventory crossed cleanup fence: roster=%d deletes=%d deleted=%t", f.rosters.Load(), f.setDeletes.Load(), f.deletedSet.Load())
+	}
+}
+
 func TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete(t *testing.T) {
 	f := newTerminalFixture(t, true)
 	fixture := newExportedPairedFixture(t, f)
@@ -243,7 +276,7 @@ func TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete(t *te
 	if err := runPairedTerminalForTest(context.Background(), fixture.files, fixture.credentials); !errors.Is(err, ErrQuarantine) {
 		t.Fatalf("stale Scale Set ETag result = %v, want quarantine", err)
 	}
-	if f.setDeletes.Load() != 1 || f.deletedSet.Load() || f.setAbsences.Load() != 0 || f.rosters.Load() != 3 {
+	if f.setDeletes.Load() != 1 || f.deletedSet.Load() || f.setAbsences.Load() != 0 || f.rosters.Load() != 4 {
 		t.Fatalf("replacement crossed conditional delete: attempts=%d deleted=%t absences=%d rosters=%d", f.setDeletes.Load(), f.deletedSet.Load(), f.setAbsences.Load(), f.rosters.Load())
 	}
 	var outcome string

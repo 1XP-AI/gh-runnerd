@@ -6,7 +6,7 @@ worker, or authorize any live operation. G01 remains open until actual approved
 server/runtime evidence is collected.
 
 Before installing the caller, check the rendered file against the approved
-private repository and require all three of these bindings:
+private repository and require all five of these bindings:
 
 1. Replace the entire sample `uses` value with the same repository's reviewed
    reusable-workflow path at its full 40-character commit SHA. Match that
@@ -15,25 +15,48 @@ private repository and require all three of these bindings:
 2. Replace `__G01_OWNER_NONCE__` with the approved fixed non-secret nonce.
    Reject a file containing any template placeholder, including `OWNER/REPO`,
    `REVIEWED_CALLEE` or `FULL_SHA`.
-3. Verify the **caller** path on protected `main` and its independently reviewed
+3. Set `workflow_actor_id` in the controller approval to the intended numeric
+   Actions run actor ID. The G01 and broker observers compare it with the
+   workflow-run response's `actor.id`; the controller approval digest carries
+   this expectation into signed provenance. This confirms the observed actor
+   matches the approval ([workflow-run API](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run)).
+   It does not establish that the actor is the intended GitHub App or
+   installation.
+4. Verify the **caller** path on protected `main` and its independently reviewed
    commit. Use that caller commit for `workflow_sha` in the controller approval.
    The branch and path checks in the YAML cannot establish its commit identity.
-   Keep the caller out of the repository until the separate execution approval
-   mechanism is in place. Installing it enables manual dispatch.
+5. Pre-create `g01-canary-approval` and configure required reviewers, prevent
+   self-review, and restrict deployments to protected `main`. Merely referencing
+   an environment does not configure protection: GitHub creates a missing
+   environment without protection rules. Verify its protection rules through
+   read-only settings inspection before installing the caller. If the repository
+   plan cannot require reviewers for a private environment, keep the caller out
+   ([GitHub environment documentation](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)).
 
-After a separately authorized dispatch, verify the observed run ID, caller
-commit and path, referenced callee and first attempt before controller
-admission. Reject a canceled or superseded run and any rerun
+After a separately authorized dispatch, verify the observed run ID, expected
+actor ID, caller commit and path, referenced callee and first attempt before
+controller admission. Reject a canceled or superseded run and any rerun
 (`run_attempt != 1`). A replacement pending run has its own ID and cannot use
 the previous run's approval.
 
-At private-target merge commit `56453f8749611503a44cd37aaf1b72ae7d754b63`,
-the only workflow is the reusable `.github/workflows/canary-runner.yml`.
-It checks the caller's repository, event, protected ref and workflow path.
-The mutable Actions variable check was removed. The controller still needs
-the independently reviewed **caller** commit from step 3. Use the **callee**
-path and commit from this checkpoint for step 1 if selecting this version.
-The manual caller and its execution approval mechanism are still prerequisites.
+At private-target merge commit
+`3b6cbbdf774d095ba5bb1e95842b2c2722869cdc`, the only workflow is the reusable
+`.github/workflows/canary-runner.yml`; use this full commit SHA for step 1. The
+callee checks the target repository, dispatch event, protected `main`, caller
+path/ref, a fixed actor ID, and run number/attempt 1. The offline controller and
+broker now compare the observed REST `actor.id` with `workflow_actor_id` from
+the exact hash-bound controller approval before provenance admission. This
+matches the actor value but does not prove that it represents the intended App
+installation. The path/ref still does not identify an immutable caller commit,
+and the run-number/attempt checks are one-shot filters rather than
+authorization. The controller must still validate the observed caller commit
+and run before broker admission.
+
+Current read-only state has no installed caller, an empty selected-workflow
+allowlist, zero runners, and no protected approval environment. The only
+existing environment has no protection rules. The reusable callee remains
+inactive until those external gates and the separate execution authorization
+are satisfied.
 
 The workflow is phase-agnostic: it keeps `workflow_dispatch` but defines no
 dispatch inputs at all, and its run name contains no phase. Do not infer a
@@ -47,8 +70,12 @@ remains unresolved. This change closes neither gate and authorizes no live
 execution.
 
 The rendered caller accepts manual dispatch without inputs and invokes the
-reviewed callee by commit SHA. It requests no repository token permissions
-and passes no explicit secrets. Its fixed concurrency group allows one active
+reviewed callee by commit SHA. Before the reusable call, its separate
+`approval` job references the protected `g01-canary-approval` environment and
+the `canary` job needs that approval job. The YAML reference itself does not
+prove that reviewers or branch restrictions are configured. The caller
+requests no repository token permissions and passes no explicit secrets. Its
+fixed concurrency group allows one active
 and one pending run. A newer pending run
 can replace the previous pending run, while the active run is not canceled
 ([GitHub concurrency behavior](https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency)).

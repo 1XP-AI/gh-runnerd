@@ -188,7 +188,7 @@ func newControllerV3ProcessFixture(t *testing.T) controllerV3ProcessFixture {
 			ControllerApproval:       approvalPath,
 			ControllerStateDirectory: state,
 		},
-		grant:     enrollment.WorkflowGrantForFixture{Request: controller.request, OrganizationID: 101, RepositoryID: approval.RepositoryID, ExpiresAt: approval.ExpiresAt},
+		grant:     enrollment.WorkflowGrantForFixture{Request: controller.request, OrganizationID: 101, RepositoryID: approval.RepositoryID, WorkflowActorID: approval.WorkflowActorID, ExpiresAt: approval.ExpiresAt},
 		transport: &v3ProcessFixtureTransport{base: base, callee: controller.request.Callee},
 	}
 }

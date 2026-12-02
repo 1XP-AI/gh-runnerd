@@ -18,7 +18,7 @@ import (
 func TestJITBoundaryPreparationCommandKeepsRawPathAndPhase(t *testing.T) {
 	for _, phase := range []string{"before-jit", "jit-loss"} {
 		t.Run(phase, func(t *testing.T) {
-			a := livecanary.Approval{AppID: 11, InstallationID: 12, Organization: "fixture-org", Repository: "canary", RepositoryID: 42, RunnerGroupID: 3, OwnerNonce: strings.Repeat("a", 32), HarnessSHA: strings.Repeat("b", 40), WorkflowSHA: strings.Repeat("c", 40), WorkflowRef: "refs/heads/main", WorkflowRunID: 7, WorkflowPath: ".github/workflows/canary.yml", Controller: "fixture-controller", ExpiresAt: time.Now().Add(time.Hour), ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", phase}}
+			a := livecanary.Approval{AppID: 11, InstallationID: 12, Organization: "fixture-org", Repository: "canary", RepositoryID: 42, RunnerGroupID: 3, OwnerNonce: strings.Repeat("a", 32), HarnessSHA: strings.Repeat("b", 40), WorkflowSHA: strings.Repeat("c", 40), WorkflowRef: "refs/heads/main", WorkflowRunID: 7, WorkflowActorID: 73, WorkflowPath: ".github/workflows/canary.yml", Controller: "fixture-controller", ExpiresAt: time.Now().Add(time.Hour), ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", phase}}
 			dir := t.TempDir()
 			path := filepath.Join(dir, "approval.json")
 			raw, _ := json.Marshal(a)
@@ -55,7 +55,7 @@ func TestSpecializedPreparationWithRootBindingUsesControllerDerivedPath(t *testi
 	}
 	for _, phase := range []string{"before-jit", "jit-loss", "session-replacement"} {
 		t.Run(phase, func(t *testing.T) {
-			a := livecanary.Approval{AppID: 11, InstallationID: 12, Organization: "fixture-org", Repository: "canary", RepositoryID: 42, RunnerGroupID: 3, OwnerNonce: strings.Repeat("a", 32), HarnessSHA: strings.Repeat("b", 40), WorkflowSHA: strings.Repeat("c", 40), WorkflowRef: "refs/heads/main", WorkflowRunID: 7, WorkflowPath: ".github/workflows/canary.yml", Controller: "fixture-controller", ExpiresAt: time.Now().Add(time.Hour), ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", phase}}
+			a := livecanary.Approval{AppID: 11, InstallationID: 12, Organization: "fixture-org", Repository: "canary", RepositoryID: 42, RunnerGroupID: 3, OwnerNonce: strings.Repeat("a", 32), HarnessSHA: strings.Repeat("b", 40), WorkflowSHA: strings.Repeat("c", 40), WorkflowRef: "refs/heads/main", WorkflowRunID: 7, WorkflowActorID: 73, WorkflowPath: ".github/workflows/canary.yml", Controller: "fixture-controller", ExpiresAt: time.Now().Add(time.Hour), ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", phase}}
 			dir := t.TempDir()
 			path := filepath.Join(dir, "approval.json")
 			raw, _ := json.Marshal(a)

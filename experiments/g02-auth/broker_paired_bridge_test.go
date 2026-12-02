@@ -340,7 +340,7 @@ func (f *pairedBrokerBridge) handleGitHub(w http.ResponseWriter, r *http.Request
 			return
 		}
 		repo := bridgeRepository()
-		writeBridgeJSON(w, http.StatusOK, map[string]any{"id": f.workflowRunID, "head_branch": "main", "head_sha": f.workflowSHA, "path": f.workflowPath, "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "repository": repo, "head_repository": repo})
+		writeBridgeJSON(w, http.StatusOK, map[string]any{"id": f.workflowRunID, "head_branch": "main", "head_sha": f.workflowSHA, "path": f.workflowPath, "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "actor": map[string]any{"id": 73}, "repository": repo, "head_repository": repo})
 		return
 	}
 	jobsPath := "/repos/" + f.organization + "/" + f.repository + "/actions/runs/7/attempts/1/jobs"
@@ -716,7 +716,7 @@ func runPairedBrokerBridge(t *testing.T, tags string) time.Duration {
 	now := time.Now()
 	expires := now.Add(20 * time.Minute)
 	workflow := strings.Repeat("b", 40)
-	controller := controllerApproval{AppID: 71, InstallationID: 201, Organization: bridge.organization, Repository: bridge.repository, RepositoryID: 501, RunnerGroupID: bridge.runnerGroupID, OwnerNonce: strings.Repeat("a", 32), HarnessSHA: harness, WorkflowSHA: workflow, WorkflowRef: "refs/heads/main", WorkflowPath: bridge.workflowPath, WorkflowRunID: bridge.workflowRunID, Controller: "trusted-controller", ExpiresAt: expires, ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", "before-ack", "after-ack", "before-acquire", "inspect", "cleanup"}}
+	controller := controllerApproval{AppID: 71, InstallationID: 201, Organization: bridge.organization, Repository: bridge.repository, RepositoryID: 501, RunnerGroupID: bridge.runnerGroupID, OwnerNonce: strings.Repeat("a", 32), HarnessSHA: harness, WorkflowSHA: workflow, WorkflowRef: "refs/heads/main", WorkflowPath: bridge.workflowPath, WorkflowRunID: bridge.workflowRunID, WorkflowActorID: 73, Controller: "trusted-controller", ExpiresAt: expires, ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"create", "before-ack", "after-ack", "before-acquire", "inspect", "cleanup"}}
 	controllerPath := filepath.Join(parent, "controller-approval.json")
 	controllerData := writePrivateBridgeJSON(t, controllerPath, controller)
 	credentials := map[string]any{"installation_token": bridge.installationToken, "verification_token": bridge.verificationToken, "app_id": 71, "installation_id": 201, "organization": bridge.organization, "expires_at": expires, "organization_self_hosted_runners": "write", "metadata": "read"}

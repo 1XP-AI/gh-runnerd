@@ -234,7 +234,7 @@ func TestBrokerControllerApprovalShapeMatchesAuthorityAndSource(t *testing.T) {
 	a.Phase = "before-ack"
 	a.AllowVerificationAuthority = true
 	a.ControllerHarnessSHA = strings.Repeat("a", 40)
-	c := controllerApproval{AppID: a.AppID, InstallationID: a.InstallationID, Organization: a.Organization, Repository: a.Repository, RepositoryID: a.RepositoryID, RunnerGroupID: a.RunnerGroupID, OwnerNonce: strings.Repeat("a", 32), HarnessSHA: a.ControllerHarnessSHA, WorkflowSHA: strings.Repeat("b", 40), WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, Controller: "trusted-controller", ExpiresAt: a.ExpiresAt, ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"before-ack"}}
+	c := controllerApproval{AppID: a.AppID, InstallationID: a.InstallationID, Organization: a.Organization, Repository: a.Repository, RepositoryID: a.RepositoryID, RunnerGroupID: a.RunnerGroupID, OwnerNonce: strings.Repeat("a", 32), HarnessSHA: a.ControllerHarnessSHA, WorkflowSHA: strings.Repeat("b", 40), WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, WorkflowActorID: 73, Controller: "trusted-controller", ExpiresAt: a.ExpiresAt, ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{"before-ack"}}
 	if c.validate(a, time.Now()) != nil {
 		t.Fatal("valid reviewed contract rejected")
 	}
@@ -274,7 +274,7 @@ func TestBrokerControllerApprovalStableMultiPhaseAuthorityAcrossSuccessivePhases
 		AppID: base.AppID, InstallationID: base.InstallationID, Organization: base.Organization,
 		Repository: base.Repository, RepositoryID: base.RepositoryID, RunnerGroupID: base.RunnerGroupID,
 		OwnerNonce: base.OwnerNonce, HarnessSHA: base.ControllerHarnessSHA, WorkflowSHA: strings.Repeat("b", 40),
-		WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, Controller: "trusted-controller",
+		WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, WorkflowActorID: 73, Controller: "trusted-controller",
 		ExpiresAt: base.ExpiresAt, ActionsHosts: []string{"fixture.actions.githubusercontent.com"},
 		Phases: []string{"before-ack", "after-ack", "inspect"},
 	}

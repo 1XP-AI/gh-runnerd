@@ -28,7 +28,6 @@ func NewBrokerProvenanceTrustRoot(keyID string, publicKey ed25519.PublicKey) (Br
 
 var (
 	brokerProvenanceSource = regexp.MustCompile(`^[a-z][a-z0-9._/-]{0,63}$`)
-	brokerWorkflowRef      = regexp.MustCompile(`^refs/(?:heads|tags)/[A-Za-z0-9._/-]+$|^refs/pull/[1-9][0-9]*/(?:head|merge)$`)
 )
 
 func brokerProvenanceRequestValid(request BrokerProvenanceRequest) bool {
@@ -40,8 +39,10 @@ func brokerProvenanceRequest(approval BrokerApproval, controller controllerAppro
 	if approval.Mode == "paired-terminal" {
 		phase = "paired-terminal"
 	}
+	// The request's approval digest binds WorkflowActorID even though the
+	// observer grant carries the expected actor separately for exact comparison.
 	request := BrokerProvenanceRequest{ControllerApprovalSHA256: approval.ControllerApprovalSHA256, Repository: approval.Organization + "/" + approval.Repository, WorkflowRunID: controller.WorkflowRunID, WorkflowRef: controller.WorkflowRef, WorkflowSHA: controller.WorkflowSHA, WorkflowPath: controller.WorkflowPath, Phase: phase, OwnerNonce: approval.OwnerNonce, Source: source}
-	if approval.Mode != "controller" && approval.Mode != "paired-terminal" || !brokerProvenanceRequestValid(request) {
+	if controller.WorkflowActorID <= 0 || approval.Mode != "controller" && approval.Mode != "paired-terminal" || !brokerProvenanceRequestValid(request) {
 		return BrokerProvenanceRequest{}, errBroker
 	}
 	return request, nil

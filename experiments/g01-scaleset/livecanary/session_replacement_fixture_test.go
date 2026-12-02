@@ -93,6 +93,7 @@ type replacementTrace struct {
 	closes, opens, polls int
 	complete             bool
 	variant              string
+	expiryPollCanceled   atomic.Bool
 }
 
 func attachReplacementTrace(t *testing.T, base *baselineFixture, variant string) *replacementTrace {
@@ -138,6 +139,14 @@ func (f *replacementTrace) before(w http.ResponseWriter, r *http.Request) bool {
 	}
 	if op != "" {
 		f.ops = append(f.ops, op)
+	}
+	if f.variant == "management-expiry" && op == "poll1" {
+		select {
+		case <-r.Context().Done():
+			f.expiryPollCanceled.Store(true)
+			return true
+		case <-time.After(250 * time.Millisecond):
+		}
 	}
 	if (f.variant == "close1-loss" && op == "close1") || (f.variant == "close2-loss" && op == "close2") {
 		conn, _, err := w.(http.Hijacker).Hijack()
@@ -223,6 +232,15 @@ func (f *replacementFixture) run(t *testing.T, ctx context.Context) error {
 			t.Error("stale real-message callback entered")
 		}
 	})
+	probe, _ := ctx.Value(replacementWireProbeKey{}).(func(*replacementPermit))
+	ctx = context.WithValue(ctx, replacementWireProbeKey{}, func(p *replacementPermit) {
+		if probe != nil {
+			probe(p)
+		}
+		if f.trace.variant == "management-expiry" && p.wire.stage == "poll" && p.generation == 1 {
+			p.scope.managementExpires = time.Now().Add(100 * time.Millisecond)
+		}
+	})
 	h := f.handoff
 	payload := handoffCredentialBytes(t, h.approval)
 	var deadlines []time.Time
@@ -255,6 +273,16 @@ func TestSessionReplacementProtocol(t *testing.T) {
 				t.Fatal("present zero was not durable")
 			}
 		})
+	}
+}
+
+func TestSessionReplacementCancelsPollAtManagementTokenExpiry(t *testing.T) {
+	f := newReplacementFixture(t, "management-expiry")
+	if err := f.run(t, context.Background()); err == nil {
+		t.Fatal("poll continued successfully after management token expiry")
+	}
+	if !f.trace.expiryPollCanceled.Load() || f.callbacks.Load() != 0 || !reflect.DeepEqual(f.trace.snapshot(), []string{"set", "worker", "open1", "poll1"}) {
+		t.Fatalf("expired management-token poll was not canceled before callback: canceled=%t callbacks=%d trace=%v", f.trace.expiryPollCanceled.Load(), f.callbacks.Load(), f.trace.snapshot())
 	}
 }
 func replacementStages(events []Event) []string {
@@ -388,9 +416,10 @@ func TestSessionReplacementExpiryAtEveryEffectIntent(t *testing.T) {
 		t.Run(fmt.Sprintf("%s-%d", step.stage, step.generation), func(t *testing.T) {
 			f := newReplacementFixture(t, "old41")
 			deadlineBudget := time.Second
-			// These intents follow both listener generations. Leave time for the
-			// preceding journal syncs before waiting for expiry at the target.
-			if step.stage == "set-after" || step.stage == "worker-after" || (step.stage == "close" && step.generation == 2) {
+			// Intents associated with a listener generation follow several
+			// network and journal operations before the target sync. Leave bounded
+			// setup time so expiry is observed at that target, not before it.
+			if step.generation > 0 || step.stage == "set-after" || step.stage == "worker-after" {
 				deadlineBudget = 5 * time.Second
 			}
 			ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(deadlineBudget))

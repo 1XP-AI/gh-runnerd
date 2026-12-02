@@ -114,7 +114,7 @@ func TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy(t *testing.
 				if strings.HasSuffix(r.URL.Path, "/repositories") {
 					body = map[string]any{"total_count": count, "repositories": repos}
 				} else if workflow {
-					body = map[string]any{"id": a.WorkflowRunID, "head_sha": a.WorkflowSHA, "path": a.WorkflowPath, "event": "workflow_dispatch", "run_attempt": 1, "repository": repo, "head_repository": repo}
+					body = map[string]any{"id": a.WorkflowRunID, "head_sha": a.WorkflowSHA, "head_branch": "main", "path": a.WorkflowPath + "@main", "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "actor": map[string]any{"id": a.WorkflowActorID}, "repository": repo, "head_repository": repo}
 				}
 				data, _ := json.Marshal(body)
 				if !workflow && !strings.HasSuffix(r.URL.Path, "/repositories") {

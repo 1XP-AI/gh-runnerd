@@ -170,7 +170,7 @@ func brokerProvenanceDeadlineInputs(now time.Time) (BrokerApproval, controllerAp
 		AppID: a.AppID, InstallationID: a.InstallationID, Organization: a.Organization,
 		Repository: a.Repository, RepositoryID: a.RepositoryID, RunnerGroupID: a.RunnerGroupID,
 		OwnerNonce: a.OwnerNonce, HarnessSHA: strings.Repeat("b", 40), WorkflowSHA: strings.Repeat("c", 40),
-		WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7,
+		WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, WorkflowActorID: 73,
 		Controller: "trusted-controller", ExpiresAt: a.ExpiresAt, ActionsHosts: []string{"fixture.actions.githubusercontent.com"},
 		Phases: []string{"create"},
 	}
@@ -565,7 +565,7 @@ func TestBrokerLegacyReservedSourceRejected(t *testing.T) {
 	grant := workflowGrantFixture()
 	request := grant.Request
 	a := BrokerApproval{Mode: "controller", Phase: request.Phase, ControllerApprovalSHA256: request.ControllerApprovalSHA256, Organization: "org-a", Repository: "canary", OwnerNonce: request.OwnerNonce}
-	c := controllerApproval{WorkflowRunID: request.WorkflowRunID, WorkflowRef: request.WorkflowRef, WorkflowSHA: request.WorkflowSHA, WorkflowPath: request.WorkflowPath}
+	c := controllerApproval{WorkflowRunID: request.WorkflowRunID, WorkflowActorID: 73, WorkflowRef: request.WorkflowRef, WorkflowSHA: request.WorkflowSHA, WorkflowPath: request.WorkflowPath}
 	if _, err := brokerProvenanceRequest(a, c, brokerFixtureProvenanceSource); err != nil {
 		t.Fatal("v1 broker control rejected", err)
 	}

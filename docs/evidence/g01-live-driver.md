@@ -144,12 +144,18 @@ nondefault, noninherited runner group with selected-only visibility, public
 repositories disallowed and exactly that repository selected.
 
 Before ACK, a **separate controller-only Actions-read authority** verifies the
-explicit workflow run ID, reviewed head SHA/path, first run attempt,
-`workflow_dispatch` event and same private repository/head-repository IDs. This
-does not broaden the G02 production App. Supply a separate temporary canary App
-token or another separately approved read-only verification authority. Dispatch
-remains outside the driver. The workload must be reviewed at that SHA; see the
-inactive [workload asset](../../experiments/g01-canary-assets/README.md).
+explicit workflow run ID and approved head SHA, the selected branch by matching
+`head_branch` to the signed `refs/heads/...` workflow ref, `in_progress` status,
+first run attempt, exact workflow file, `workflow_dispatch` event, approved
+`actor.id`, and same private repository/head-repository IDs. GitHub's REST
+`path` includes a workflow-definition ref suffix (`workflow.yml@ref`); the
+observer checks its file path separately because that ref can differ from the
+branch selected for dispatch. Tags and pull refs are rejected because
+`head_branch` cannot distinguish them from same-named branches. This does not
+broaden the G02 production App. Supply a separate temporary canary App token or
+another separately approved read-only verification authority. Dispatch remains
+outside the driver. The workload must be reviewed at that SHA; see the inactive
+[workload asset](../../experiments/g01-canary-assets/README.md).
 
 The trusted broker supplies issuance metadata: App/installation IDs, organization,
 expiry and permission facts. Mismatches, expired tokens and a shared token for
@@ -228,12 +234,17 @@ an open gate.
   "workflow_ref": "refs/heads/APPROVED_BRANCH",
   "workflow_path": ".github/workflows/canary.yml",
   "workflow_run_id": 0,
+  "workflow_actor_id": 0,
   "controller": "APPROVED_TRUSTED_CONTROLLER_ALIAS",
   "expires_at": "2000-01-01T00:00:00Z",
   "actions_hosts": ["EXACT_APPROVED_ACTIONS_HOST"],
   "phases": ["create", "before-ack", "inspect", "cleanup"]
 }
 ```
+
+Whenever `workflow_run_id` is positive, `workflow_actor_id` must also be
+positive and match that run's REST `actor.id`. If the approval does not name a
+workflow run, leave both values at zero.
 
 The controller alias is maintainer attestation, not machine identity/isolation
 enforcement. The controller account must be trusted. A same-UID attacker can
@@ -269,8 +280,13 @@ controller execution path is the signed handoff entry, whose compiled policy is
 empty by default and whose production authority, trust roots and live operation
 remain unresolved. There is no supported direct-execution invocation to run.
 
-The pinned `actions/scaleset` v0.5.0 client exposes only ID-based
-`DeleteRunnerScaleSet`; `SDKAPI` no longer exposes that unfenced operation.
+The latest published `actions/scaleset` release remains v0.5.0 as of
+2026-12-01. At pinned source commit
+[`af394d8`](https://github.com/actions/scaleset/blob/af394d86c0d5024225238b0209043c70193bcfe6/client.go#L641-L663),
+`DeleteRunnerScaleSet` accepts only a Scale Set ID, builds an unconditional
+DELETE request, and accepts HTTP 204. The SDK method has no revision or ETag
+input; this source audit does not establish whether the service honors an
+undocumented conditional header. `SDKAPI` no longer exposes the ID-only delete.
 Generic cleanup and the paired deletion path require `ConditionalScaleSetDeleter`.
 With the pinned adapter, paired deletion stops before Docker. The signed
 retention path can proceed to worker cleanup and verifies the surviving set.
@@ -278,7 +294,46 @@ The `g01_pair_fixture && !g01_worker` adapter is loopback-only and exercises an
 `If-Match` contract against a synthetic HTTPS provider. Its passing replacement
 test proves the fixture rejects a changed ETag; it does not prove GitHub provides
 the required server-side version semantics or bind a runner inventory update to
-that version. No live delete or API call was made.
+that version. Do not substitute a raw REST delete or observe-then-delete path
+without an authoritative provider contract. No live delete or API call was made.
+
+On 2026-12-01 the focused guard tests passed under Go 1.27.4 with module
+proxy and checksum lookup disabled and pre-existing external-volume caches
+(package 0.195s):
+
+```sh
+go test -run '^(TestPinnedSDKDoesNotAdvertiseConditionalCleanupWithoutFence|TestSDKAPIDoesNotExposeUnconditionalScaleSetDelete|TestProductionApprovalRejectsUnboundScaleSetRetention|TestRetentionRequiresExactReusableHandoff)$' -count=1 ./livecanary
+```
+
+The tests confirm the local SDK adapter does not expose an unfenced delete and
+that retention stays bound to the approved reusable handoff. They do not test
+the GitHub service's conditional-header semantics. Build and module caches were
+on the external worktree volume. The checks used the pinned local toolchain with
+`GOTOOLCHAIN=local`, `GOPROXY=off`, `GOSUMDB=off`, `GOWORK=off`, and `GOAUTH=off`;
+the downloaded toolchain and dependencies were already checksum-verified and
+cached before this offline rerun.
+
+### Signed-retention offline experiment — 2026-12-02
+
+The authorized offline retention experiment passed with Go 1.27.4, `GOTOOLCHAIN=local`,
+`GOPROXY=off`, `GOSUMDB=off`, `GOWORK=off`, and `GOAUTH=off`. Module and build
+caches were on the external worktree volume. The focused approval and handoff
+checks passed (`0.202s`):
+
+```sh
+go test ./livecanary -run '^(TestProductionApprovalRejectsUnboundScaleSetRetention|TestRetentionRequiresExactReusableHandoff)$' -count=1
+```
+
+The paired-terminal fixture checks passed (`2.633s`):
+
+```sh
+go test -tags g01_pair_fixture ./livecanary -run '^(TestPairedTerminalRetainsOwnedScaleSet|TestPairedTerminalRetentionRechecksOwnedSet|TestPairedTerminalRetentionSurvivesApprovalRenewal)$' -count=1
+```
+
+These synthetic fixtures confirm exact reusable-callee binding, worker cleanup
+with the Scale Set retained, terminal evidence that does not claim Scale Set
+deletion, post-cleanup inventory rechecks, and retention-policy stability across
+approval renewal. They do not exercise GitHub APIs or qualify a live runner.
 
 ## Offline execution-boundary checkpoint — 2026-11-03
 

@@ -214,17 +214,24 @@ func (a *SDKAPI) Preflight(ctx context.Context, approval Approval) error {
 }
 
 type workflowRun struct {
-	ID             int64      `json:"id"`
-	HeadSHA        string     `json:"head_sha"`
-	Event          string     `json:"event"`
-	Path           string     `json:"path"`
-	RunAttempt     int        `json:"run_attempt"`
-	Repository     repository `json:"repository"`
-	HeadRepository repository `json:"head_repository"`
+	ID             int64         `json:"id"`
+	HeadSHA        string        `json:"head_sha"`
+	HeadBranch     string        `json:"head_branch"`
+	Event          string        `json:"event"`
+	Status         string        `json:"status"`
+	Path           string        `json:"path"`
+	RunAttempt     int           `json:"run_attempt"`
+	Actor          workflowActor `json:"actor"`
+	Repository     repository    `json:"repository"`
+	HeadRepository repository    `json:"head_repository"`
+}
+
+type workflowActor struct {
+	ID int64 `json:"id"`
 }
 
 func matchesApprovedRun(approval Approval, id int64, run workflowRun) bool {
-	return !(run.ID != id || run.HeadSHA != approval.WorkflowSHA || run.Event != "workflow_dispatch" || run.Path != approval.WorkflowPath || run.RunAttempt != 1 || run.Repository.ID != approval.RepositoryID || run.HeadRepository.ID != approval.RepositoryID || !run.Repository.Private || !run.HeadRepository.Private || run.Repository.Fork || run.HeadRepository.Fork)
+	return !(run.ID != id || approval.WorkflowActorID <= 0 || run.Actor.ID != approval.WorkflowActorID || run.HeadSHA != approval.WorkflowSHA || !workflowRunHeadBranchMatchesRef(run.HeadBranch, approval.WorkflowRef) || run.Event != "workflow_dispatch" || run.Status != "in_progress" || !workflowRunPathMatches(run.Path, approval.WorkflowPath) || run.RunAttempt != 1 || run.Repository.ID != approval.RepositoryID || run.HeadRepository.ID != approval.RepositoryID || !run.Repository.Private || !run.HeadRepository.Private || run.Repository.Fork || run.HeadRepository.Fork)
 }
 
 func (a *SDKAPI) VerifyRun(ctx context.Context, approval Approval, id int64) error {

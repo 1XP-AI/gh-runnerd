@@ -80,7 +80,7 @@ func RunProcessHandoffForFixtureWithOptions(ctx context.Context, files BrokerFil
 		return filepath.EvalSymlinks(filepath.Join(filepath.Dir(files.StateDirectory), "admission"))
 	}
 	api.provenanceFactory = func(check func() error) (BrokerProvenanceAdapter, error) {
-		reviewed := reviewedWorkflowGrant{grant.Request, grant.OrganizationID, grant.RepositoryID, grant.ExpiresAt}
+		reviewed := reviewedWorkflowGrant{Request: grant.Request, OrganizationID: grant.OrganizationID, RepositoryID: grant.RepositoryID, WorkflowActorID: grant.WorkflowActorID, ExpiresAt: grant.ExpiresAt}
 		return newWorkflowProvenanceAdapter(reviewed, newWorkflowRunObserver(transport), func(context.Context) (string, error) { return "synthetic-observation-token", nil }, processFixtureSigner{key: workflowKey, effects: &effects, kind: "workflow"}, workflowRoot.KeyID(), time.Now, nil, check)
 	}
 	// Narrow existing offline seam; production validBrokerBuild remains exact.
@@ -134,7 +134,7 @@ func RunProcessHandoffForFixtureWithOptions(ctx context.Context, files BrokerFil
 		issuer:       issuerRoot,
 		workflow:     workflowRoot,
 		request:      grant.Request,
-		grant:        reviewedWorkflowGrant{Request: grant.Request, OrganizationID: grant.OrganizationID, RepositoryID: grant.RepositoryID, ExpiresAt: grant.ExpiresAt},
+		grant:        reviewedWorkflowGrant{Request: grant.Request, OrganizationID: grant.OrganizationID, RepositoryID: grant.RepositoryID, WorkflowActorID: grant.WorkflowActorID, ExpiresAt: grant.ExpiresAt},
 		source:       grant.Request.Source,
 		launch:       func(context.Context, *issuedControllerHandoff, string) error { return errBroker },
 	}

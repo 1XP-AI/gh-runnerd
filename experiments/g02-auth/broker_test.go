@@ -187,7 +187,7 @@ func (f *brokerHTTPFixture) RoundTrip(r *http.Request) (*http.Response, error) {
 	case "/orgs/org-a/actions/runner-groups/3/repositories":
 		payload = map[string]any{"total_count": 1, "repositories": []any{repo}}
 	case "/repos/org-a/canary/actions/runs/7":
-		payload = map[string]any{"id": 7, "head_branch": "main", "head_sha": strings.Repeat("b", 40), "path": ".github/workflows/canary.yml", "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "repository": repo, "head_repository": repo}
+		payload = map[string]any{"id": 7, "head_branch": "main", "head_sha": strings.Repeat("b", 40), "path": ".github/workflows/canary.yml@main", "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "actor": map[string]any{"id": 73}, "repository": repo, "head_repository": repo}
 	case "/orgs/org-a/actions/runners/registration-token":
 		status = 201
 		payload = map[string]any{"token": "synthetic-private-registration-token", "expires_at": time.Now().Add(time.Hour)}
@@ -210,7 +210,7 @@ func TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef(t *testing
 	f := &brokerHTTPFixture{t: t}
 	api := newBrokerAPI(time.Now, f)
 	a := brokerApprovalFixture()
-	controller := controllerApproval{WorkflowRunID: 7, WorkflowSHA: strings.Repeat("b", 40), WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml"}
+	controller := controllerApproval{WorkflowRunID: 7, WorkflowActorID: 73, WorkflowSHA: strings.Repeat("b", 40), WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml"}
 	provenance := &BrokerProvenanceReceipt{WorkflowRef: controller.WorkflowRef}
 	if err := api.verifyWorkflowWithReceipt(context.Background(), a, controller, "synthetic-private-workflow-token", provenance); err != nil {
 		t.Fatalf("workflow run with the API's head_branch field was refused: %v", err)
@@ -267,6 +267,52 @@ func TestBrokerReadOnlyRevocationRecordsUncertainWhenRevokedSyncFails(t *testing
 	}
 }
 
+func TestBrokerReadOnlyRevocationUsesBoundedCleanupContext(t *testing.T) {
+	a, _, fixtureAPI, fixture, root := newBrokerFixture(t)
+	journal, err := openBrokerJournal(root, a)
+	if err != nil {
+		t.Fatalf("open attempt journal: %v", err)
+	}
+	t.Cleanup(journal.close)
+	claim, err := openBrokerAdmission(fixture.admissionRoot, a, journal, nil, fixtureAPI.syncDirectory)
+	if err != nil {
+		t.Fatalf("open admission claim: %v", err)
+	}
+	t.Cleanup(claim.close)
+	if err := claim.beginReadTokenLifecycle(); err != nil {
+		t.Fatalf("record read-token lifecycle intent: %v", err)
+	}
+	var deleteCalls int
+	var cleanupDeadline time.Time
+	api := newBrokerAPI(time.Now, transportFunc(func(r *http.Request) (*http.Response, error) {
+		deleteCalls++
+		if r.Context().Err() != nil {
+			t.Errorf("read-token cleanup inherited canceled work context: %v", r.Context().Err())
+		}
+		var ok bool
+		cleanupDeadline, ok = r.Context().Deadline()
+		if !ok {
+			t.Error("read-token cleanup has no finite deadline")
+		}
+		if r.Method != http.MethodDelete || r.Header.Get("Authorization") != "Bearer synthetic-private-read-installation-token" {
+			t.Errorf("revocation used the wrong method or authority: %s %s", r.Method, r.URL.Path)
+		}
+		return response(http.StatusNoContent, ""), nil
+	}))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := revokeBrokerReadOnlyToken(ctx, api, journal, claim, "synthetic-private-read-installation-token", "synthetic-private-workflow-token"); err != nil {
+		t.Fatalf("read-token revocation did not survive work cancellation: %v", err)
+	}
+	if deleteCalls != 1 {
+		t.Fatalf("revocation requests=%d, want exactly one", deleteCalls)
+	}
+	remaining := time.Until(cleanupDeadline)
+	if remaining <= 0 || remaining > brokerTokenRevocationTimeout {
+		t.Fatalf("read-token cleanup deadline is not bounded to %s: remaining=%s", brokerTokenRevocationTimeout, remaining)
+	}
+}
+
 func TestBrokerReadOnlyMintDoesNotSendWhenLifecycleIntentCannotSync(t *testing.T) {
 	a, credential, api, fixture, root := newBrokerFixture(t)
 	journal, err := openBrokerJournal(root, a)
@@ -310,6 +356,13 @@ func TestBrokerWorkflowRunHeadBranchMatchesOnlySupportedRefs(t *testing.T) {
 		{name: "pull head", headBranch: "17", workflowRef: "refs/pull/17/head", want: false},
 		{name: "pull merge", headBranch: "17", workflowRef: "refs/pull/17/merge", want: false},
 		{name: "unsupported ref", headBranch: "main", workflowRef: "refs/remotes/origin/main", want: false},
+		{name: "consecutive dots", headBranch: "release..candidate", workflowRef: "refs/heads/release..candidate", want: false},
+		{name: "leading dot component", headBranch: ".hidden", workflowRef: "refs/heads/.hidden", want: false},
+		{name: "lock suffix", headBranch: "release.lock", workflowRef: "refs/heads/release.lock", want: false},
+		{name: "trailing slash", headBranch: "release/", workflowRef: "refs/heads/release/", want: false},
+		{name: "empty component", headBranch: "release//candidate", workflowRef: "refs/heads/release//candidate", want: false},
+		{name: "dot component", headBranch: "release/.", workflowRef: "refs/heads/release/.", want: false},
+		{name: "trailing dot", headBranch: "release.", workflowRef: "refs/heads/release.", want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := brokerWorkflowRunHeadBranchMatchesRef(tc.headBranch, tc.workflowRef); got != tc.want {

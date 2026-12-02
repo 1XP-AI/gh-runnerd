@@ -53,7 +53,7 @@ func TestAuthoritySplitAndPolicyRejection(t *testing.T) {
 					if fault == "workflow-repo" {
 						repo["id"] = 99
 					}
-					body = map[string]any{"id": a.WorkflowRunID, "head_sha": sha, "path": a.WorkflowPath, "event": event, "run_attempt": 1, "repository": repo, "head_repository": repo}
+					body = map[string]any{"id": a.WorkflowRunID, "head_sha": sha, "head_branch": "main", "path": a.WorkflowPath + "@main", "event": event, "status": "in_progress", "run_attempt": 1, "actor": map[string]any{"id": a.WorkflowActorID}, "repository": repo, "head_repository": repo}
 				case strings.HasSuffix(r.URL.Path, "/repositories"):
 					if fault == "other-group-repo" {
 						repo["id"] = 99

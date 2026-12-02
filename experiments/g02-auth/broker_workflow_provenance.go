@@ -19,11 +19,12 @@ const workflowProvenanceSource = "github-rest-workflow-v1"
 type reviewedWorkflowGrant struct {
 	Request                      BrokerProvenanceRequest
 	OrganizationID, RepositoryID int64
+	WorkflowActorID              int64
 	ExpiresAt                    time.Time
 }
 
 func (g reviewedWorkflowGrant) valid() bool {
-	return g.Request.Valid() && (g.Request.Version == 0 && g.Request.Source == workflowProvenanceSource || g.Request.Version == 2 && g.Request.Source == handoff.ReusableCalleeSource) && brokerWorkflowRunHeadBranchMatchesRef(strings.TrimPrefix(g.Request.WorkflowRef, "refs/heads/"), g.Request.WorkflowRef) && g.OrganizationID > 0 && g.RepositoryID > 0 && !g.ExpiresAt.IsZero()
+	return g.Request.Valid() && (g.Request.Version == 0 && g.Request.Source == workflowProvenanceSource || g.Request.Version == 2 && g.Request.Source == handoff.ReusableCalleeSource) && brokerWorkflowRunHeadBranchMatchesRef(strings.TrimPrefix(g.Request.WorkflowRef, "refs/heads/"), g.Request.WorkflowRef) && g.OrganizationID > 0 && g.RepositoryID > 0 && g.WorkflowActorID > 0 && !g.ExpiresAt.IsZero()
 }
 
 type receiptSigner interface {

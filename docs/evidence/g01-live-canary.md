@@ -1371,3 +1371,430 @@ preparation only. App key custody, authenticated production provenance and
 trust roots, a qualified dedicated runtime, isolation/resource limits,
 conditional cleanup, and the exact live run plan remain open. Issue #1 stays
 OPEN and Project #2 stays In progress.
+
+### Private reusable callee merge reconciliation — 2026-12-01
+
+This entry supersedes only the 2026-11-30 statements that the callee-only
+candidate was not yet merged or still needed its first post-merge source audit.
+The caller, runner-group, provenance, runtime, cleanup, and live-execution gates
+remain unresolved.
+
+Fresh read-only `gh` checks on the private target report PR #3 merged from exact
+head `363fd9403019ea68d4bf066e3438005423f54d20` as
+`3b6cbbdf774d095ba5bb1e95842b2c2722869cdc`; `main` is protected and the merged
+callee blob is `4ff0d31527184081c928af22756de119f7ce4d5e`. The one-file diff adds
+fixed dispatch-actor, first-run, first-attempt, protected-ref and `main` checks
+to the existing reusable job. This is static workflow gating only; no execution
+has established that the observed dispatch actor is the intended App identity.
+
+The current workflow tree contains only `.github/workflows/canary-runner.yml`;
+there is still no installed manual caller. The dedicated runner group remains
+restricted to selected workflows with an empty selection, disallows public
+repositories, and has zero runners. The Actions run inventory contains only
+four earlier dynamic Copilot-review runs and no canary run. Codex reviewed the
+exact PR head and reported no findings. Copilot review failed because the
+requesting account had insufficient quota; the user explicitly authorized the
+merge, which used the repository's permitted administrator bypass. No required
+status checks were reported.
+
+No caller, repository or runner-group setting, credential, runner, Scale Set,
+host service, or workflow dispatch was added or changed. The merge does not
+prove App-actor provenance, caller approval, runtime isolation, resource limits,
+or recovery/drain behavior. Issue #1 remains OPEN and Project #2 remains In
+progress.
+
+### Independent post-merge callee review — 2026-12-01
+
+An independent `gpt-5.6-luna/max` review of the exact merged callee returned
+**HOLD for the static contract / NO-GO for live execution**. It confirmed the
+job checks the target repository, `workflow_dispatch`, protected `main`, and a
+caller workflow path/ref, but found these remaining proof gaps:
+
+- The fixed `github.actor_id` is not independently bound to the intended App
+  installation or a broker-issued run authorization. The workflow has no
+  App/install identity or signed receipt to validate.
+- `github.workflow_ref` binds a path and branch, not an immutable caller SHA.
+  The private target tree still has no caller; therefore no active caller pins
+  the callee to its reviewed full SHA.
+- Requiring `run_number == 1` and `run_attempt == 1` is a one-shot filter, not
+  durable authorization. An early first dispatch can consume the only allowed
+  run, while a rerun is rejected.
+
+The reviewer also re-read target policy: `main` is protected, the group
+allowlist is empty with zero runners, and the only listed environment has no
+protection rules. No manual caller or canary run exists. This supersedes the
+Codex-only static approval above; it does not alter the merge record.
+
+The offline next step is a reviewed caller candidate that pins the merged
+callee SHA and waits on an explicitly protected approval environment, plus a
+broker-verifiable binding for the actual dispatch identity and run. A YAML
+reference to an environment is not evidence that the environment is protected.
+Any environment/group configuration, workflow dispatch, and controller/Scale
+Set/JIT/recovery/cleanup execution remain separate live gates requiring
+concrete authorization. No target setting or workflow was changed.
+
+### Inactive caller approval-gate template update — 2026-12-01
+
+The public inactive caller template now places a minimal `approval` job on a
+named environment before the reusable callee job; the callee job has
+`needs: approval` and still uses a full-SHA placeholder. The approval job has no
+repository permissions, checkout, secrets, or external action. This is only a
+local template change: the private target still has no caller, and its named
+approval environment is not configured.
+
+GitHub documents that referencing a nonexistent environment creates it without
+protection rules, so the template is unsafe to install until a required-reviewer
+environment is preconfigured and independently checked. This is also subject to
+private-repository plan support. The existing `copilot` environment has no
+protection rules and is not used as the approval gate.
+
+TDD evidence: `TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee`
+failed before the template change because no approval job existed. After the
+change, the focused `scripts` tests passed with Go 1.27.4 and module proxy and
+checksum lookup disabled (package 0.433s); `actionlint
+experiments/g01-canary-assets/canary.yml.template` also passed. Build and module
+caches were on the external worktree volume. These checks validate the local
+template contract only; they do not configure the private environment or clear
+the callee's actor/App binding and one-shot run-filter findings. No workflow was
+installed or dispatched.
+
+### Offline workflow actor binding — 2026-12-01
+
+The G01 approval now requires a positive `workflow_actor_id` whenever it names
+a workflow run. The REST run observer requires an `actor.id` and compares it to
+that value. The controller approval carries the same field; G02 rejects a
+missing expected actor before provenance issuance, derives the observer grant
+from the controller approval whose exact digest is bound into the signed
+receipt, and matches the observed `actor.id` before signing. The GitHub REST
+workflow-run response documents both `actor` and `triggering_actor`; G01
+matches the documented `actor.id` field and still rejects any run attempt
+other than 1.
+
+TDD red evidence: G01 `TestVerifyRunRequiresExactApprovedActor` failed because
+mismatched, missing and zero actor IDs were accepted. G02
+`TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities` failed for a
+mismatched and missing actor, and `TestControllerApprovalBindsActorToWorkflowRun`
+failed because the controller approval accepted a run without an actor and an
+actor without a run. Both approval tests also exposed that a negative run ID
+could pass as if no run were named. After the fix, Go 1.27.4 fixture-tagged
+focused checks passed:
+
+```sh
+go test -tags=g01_pair_fixture -run '^(TestVerifyRunRequiresExactApprovedActor|TestApprovalRequiresActorForWorkflowRun|TestControllerHandoffObservedAdapterCreatesOnce|TestControllerHandoffObservedProducerRejectsIndependentMismatches|TestControllerProcessHandoffV3ActualBrokerChild)$' -count=1 ./livecanary
+go test -tags=g01_pair_fixture -run '^(TestControllerApprovalBindsActorToWorkflowRun|TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestFinalReusableWorkflowVerification|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerOfflineReusableCalleeReceiptReachesHandoff|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef|TestBrokerControllerApprovalShapeMatchesAuthorityAndSource|TestBrokerControllerApprovalStableMultiPhaseAuthorityAcrossSuccessivePhases|TestBrokerGroupApprovalRequiresReusableCalleeBinding|TestBrokerExperimentRejectsLegacyZeroGroupPolicy|TestJITBoundaryBrokerFinitePhaseAndVerification|TestSessionReplacementBrokerRequiresOriginalPhaseAndVerification|TestBrokerAdmissionRejectsDuplicateProvenanceNonceBeforeAppend|TestBrokerPairedAdmissionAcceptsHistoricalControllerClaim|TestBrokerAllFiniteSlotsUseSameControllerAuthority|TestBrokerHandoffPostMintGuardAndPermanentAttempt)$' -count=1 .
+go test -tags=g01_pair_fixture -run '^(TestPairedBrokerRealEntrypointUsesPairedPreparationClosure|TestPairedBrokerChainsRealControllerCreatePreparationAndTerminal)$' -count=1 .
+```
+
+The first passed in 4.270s and the second in 5.535s with module proxy and
+checksum lookup disabled; the third process-fixture selection passed in
+2.703s. Go build and module caches remained under the external worktree volume.
+A wider fixture-tagged package run was interrupted before producing a result
+and is not counted. No live GitHub request, workflow, credential, runner or
+Scale Set operation was made.
+
+Independent exact-head review of `2085b550303e481b45cecc55251756de1129eb50`
+found a candidate-validation failure in the organization-only preflight test:
+its workflow-run fixture omitted the now-required actor. The test response was
+updated to include the approved actor ID; the focused
+`TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy` check then
+passed in 0.389s with Go 1.27.4 and network module/checksum lookup disabled.
+This changes only the fixture, not production behavior; the corrected candidate
+still requires exact-head review.
+
+This closes only the offline expected-actor comparison. It does not prove that
+the approved actor is the intended GitHub App/installation, establish caller
+commit immutability, replace the callee's first-run filter with durable run
+authorization, or resolve the protected-environment, trust-root custody,
+broker-only execution, conditional cleanup and trusted-runtime gates. Issue #1
+remains OPEN and Project #2 remains In progress.
+
+### REST workflow-run identity normalization — 2026-12-01
+
+The exact-head independent review of `263180ed5582ac2e9d5bff2205c3601b36c56e23`
+returned **HOLD**. It confirmed a G01 P1: the REST observer compared the
+documented `path` value to the bare workflow filename and did not bind the
+selected branch or require an active run. GitHub's `Get a workflow run`
+response example includes `path: .github/workflows/build.yml@main`,
+`head_branch`, and `status`; the `workflow_dispatch` documentation says a
+dispatch targets a selected branch or tag while the workflow must exist on the
+default branch. The workflow-definition ref suffix and selected run branch are
+therefore checked as separate facts. [REST response](https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2022-11-28),
+[workflow_dispatch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch).
+
+The G01 approval now requires a branch ref for a named run; the REST observer
+checks the exact workflow file plus a valid `@<definition-ref>` suffix, matches
+`head_branch` to the approved `refs/heads/...`, requires `status=in_progress`,
+and retains the existing actor, SHA, event, first-attempt and private-repository
+checks. Tags and pull refs are rejected because `head_branch` cannot
+disambiguate them from a same-named branch. The G02 provenance observer had the
+same bare-path comparison and was corrected as a required G01 handoff
+dependency; G02's other acceptance gates remain open. The live-driver contract
+description now records these checks.
+
+TDD red evidence:
+
+- G01 focused `TestVerifyRun...` checks failed: the realistic `@main` response
+  was rejected, while wrong/missing branches, queued/completed/cancelled/missing
+  status, and tag/pull refs were accepted by the old matcher.
+- G02 observer/provenance checks failed: a response with no path suffix was
+  accepted, a valid definition-ref/dispatch-branch combination was rejected,
+  and exact-run/provenance success cases failed on the realistic `@main` path.
+
+The RED commands were run from `experiments/g01-scaleset` and
+`experiments/g02-auth`, respectively:
+
+Machine-specific toolchain and cache paths are replaced below with
+`/path/to/...` placeholders. The recorded runs used the pinned cached Go 1.27.4
+toolchain and external-volume caches; substitute local paths to rerun them.
+
+```sh
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -run 'TestVerifyRun(AcceptsGitHubWorkflowRunResponseShape|RejectsUnboundRefAndInactiveRun|RejectsMalformedWorkflowPathSuffix|RequiresExactApprovedActor)$' -count=1 ./livecanary
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor' -count=1 .
+```
+
+Both returned exit 1 with the acceptance/rejection mismatches above. After the
+fixes, these Go 1.27.4 commands were run with module proxy and checksum lookup
+disabled from the respective module directories:
+
+```sh
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -count=1 ./livecanary
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -count=1 .
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -tags=g01_pair_fixture -run 'TestControllerHandoffObserved|TestVerifyRun|TestObserveRESTExactFacts|TestObserveRejectsIndependentBaseFork|TestApprovalRequiresBranchRefForWorkflowRun|TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy' -count=1 ./livecanary
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowObserverRequiresRunInProgress|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef' -count=1 .
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -race -tags=g01_pair_fixture -run 'TestControllerHandoffObserved|TestVerifyRun|TestObserveRESTExactFacts|TestObserveRejectsIndependentBaseFork|TestApprovalRequiresBranchRefForWorkflowRun' -count=1 ./livecanary
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -race -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowObserverRequiresRunInProgress|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef' -count=1 .
+```
+
+After the fixes, Go 1.27.4 results with module proxy and checksum lookup disabled.
+Each command used `GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off` and
+`/path/to/go1.27.4-darwin-arm64/bin/go`:
+
+```text
+Full G01 livecanary package: 36.742s PASS
+Full G02 auth module: 90.875s PASS
+G01 fixture-tagged observer/handoff selection: 0.809s PASS
+G02 observer/provenance selection: 0.398s PASS
+G01 race observer/handoff selection: 2.031s PASS
+G02 race observer/provenance selection: 1.619s PASS
+```
+
+After refining the workflow-definition suffix validator, the focused G01
+observer/handoff selection passed in 0.911s and the G02 observer/provenance
+selection passed in 0.528s. These cases also reject dot-dot and empty ref
+components, hidden components, `.lock` suffixes, forbidden characters and an
+embedded NUL. Sanitized commands are shown below; the recorded Go caches were
+on an external worktree volume. Substitute the `/path/to/...` values to rerun.
+
+```sh
+GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -count=1 -tags=g01_pair_fixture ./livecanary -run 'TestControllerHandoffObserved|TestVerifyRun|TestObserveRESTExactFacts|TestObserveRejectsIndependentBaseFork|TestApprovalRequiresBranchRefForWorkflowRun|TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy'
+GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -count=1 . -run 'TestWorkflowObserverRequiresExactRunAndPrivateNumericIdentities|TestWorkflowObserverSeparatesDefinitionRefFromDispatchBranch|TestWorkflowObserverRequiresRunInProgress|TestWorkflowObserverRejectsUntrustedResponses|TestWorkflowProvenanceSignsObservedExactGrant|TestBrokerWorkflowRunReconciliationRequiresApprovedActor|TestBrokerWorkflowVerificationUsesHeadBranchForAttestedBranchRef'
+```
+
+`git diff --check` also passed after formatting.
+
+All build and module caches were on an external worktree volume. The independent
+review result applies only to the old candidate SHA; this local correction has
+not yet received a fresh exact-head review. No live GitHub, Scale Set, runner,
+credential, workflow, Docker, or host-service operation was made. Actor/App
+identity authority, immutable caller provenance, protected environment, broker
+trust-root custody, server-side conditional cleanup, trusted-runtime and exact
+live-canary gates remain unresolved. Issue #1 remains OPEN and Project #2 stays
+In progress.
+
+### Review follow-up: workflow branch binding and process fixture — 2026-12-01
+
+An independent exact-head review of local candidate `5f973fdaadff9e5ea05a4626900d9d0c317e2f0b` returned **REJECT** with two actionable findings:
+
+- **P1 process-fixture regression:** the separate-process G01 fixture returned the bare workflow path, while the REST observer now requires the documented `@<definition-ref>` suffix. The actual broker handoff stopped before signing or token minting.
+- **P2 branch-binding bypass:** G02's nil-provenance verification passed an empty ref to the matcher, whose compatibility branch skipped `head_branch` binding. A supplied receipt could also replace the controller-approved ref.
+
+TDD evidence: at the rejected head, `TestControllerProcessHandoffActualBrokerSeparateProcess` failed in both subcases with one workflow GET and zero signs/mints. The new G02 branch-binding regression failed for a mismatched branch, empty ref, tag ref, pull ref, and receipt/controller ref mismatch. The fixture now reports `.github/workflows/canary.yml@main`. G02 verification now requires a supported controller-approved `refs/heads/...` ref, requires any receipt to match that ref, and always binds the observed `head_branch`; missing, tag and pull refs fail closed. The shared verification test builder now carries the branch ref used by its synthetic workflow run.
+
+Go 1.27.4, with build and module caches on the external work volume and
+`GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off`:
+
+```sh
+go test -count=1 -tags=g01_pair_fixture -run '^TestControllerProcessHandoffActualBrokerSeparateProcess$' ./livecanary # before fix: FAIL; after fix: PASS, 1.502s
+go test -count=1 -run '^TestBrokerWorkflowVerificationBindsControllerBranchWithOrWithoutReceipt$' . # before fix: FAIL in five negative cases; after fix: PASS
+go test -count=1 -timeout=300s ./livecanary # PASS, 37.305s
+go test -count=1 -timeout=300s . # G02 full module PASS, 62.059s
+go test -race -count=1 -run '^TestBrokerWorkflowVerificationBindsControllerBranchWithOrWithoutReceipt$' . # PASS, 1.402s
+go vet -p=1 ./... # PASS
+git diff --check # PASS
+```
+
+The full G01 package with `-tags=g01_pair_fixture` did **not** pass: three other experimental tests reported missing owned controller/broker test-helper prerequisites, and the package reached its 300-second timeout in `TestJITBoundaryPostBodyReadCloseAndCancellation/close`. Do not count that tagged package run as passing evidence; the directly affected tagged process test and the untagged full G01 package did pass. The corrected local diff has not received a fresh independent exact-head review, and these offline checks do not establish live behavior. No GitHub workflow, credential, runner, Scale Set, Docker or host service was used or changed. All live acceptance gates remain open; issue #1 remains OPEN and Project #2 stays In progress.
+
+### Partitioned G01 offline gate green — 2026-12-01
+
+The official partitioned G01 gate first exposed a process-fixture setup failure in `TestExperimentalAcquireLossCommand`: both original-context cases timed out before the controller helper connected. The fixture passed noncanonical temporary-directory paths while `originalContextDirectory` requires canonical paths. After closing the seed journal, the test fixture now resolves its controller-state and admission roots before writing process configuration. The failure trace also reports whether the helper accepted the rendezvous connection. No production behavior changed.
+
+Two JIT preparation command fixtures now set the synthetic `WorkflowActorID` required by the tightened workflow identity contract. The focused `TestExperimentalAcquireLossCommand` race partition passed after the path correction (12.896s), including both original-context modes. Source commit `ffad385cbf65f32cb18542147272301cbd7b0e95` is local on `issue-1-private-callee-reconcile-20261201`.
+
+The supported complete G01 offline gate passed with Go 1.27.4, external Go caches, and Go module proxy/checksum access disabled. The command below replaces the local toolchain and cache directories with `/path/to/...` placeholders:
+
+```sh
+GO=/path/to/go1.27.4-darwin-arm64/bin/go GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset bash scripts/check-offline-experiments.sh
+# offline experiment checks passed: 1 module(s)
+```
+
+This partitioned gate supersedes the earlier failing all-at-once tagged-package attempt as the current G01 aggregate result; that earlier command remains a recorded failure. `git diff --check` passed before this documentation update. No push, PR, review, merge or live operation was performed. Issue #1 remains OPEN and Project #2 remains In progress; all live acceptance gates remain open.
+
+### Read-only token revocation after caller cancellation — 2026-12-01
+
+The read-only installation-token cleanup used the canceled broker work context directly. A new synthetic regression test reproduced that boundary: with the parent context canceled, the DELETE never reached the transport and revocation returned `context canceled`. The management-token path already detached cleanup from work cancellation and bounded it to five seconds.
+
+The read-only and management revocation paths now use `context.WithoutCancel` with one shared five-second timeout. Cleanup remains bounded; failed or ambiguous remote revocation still records uncertainty and does not claim the token was revoked. The regression verifies that a canceled work context still dispatches one DELETE, has a finite deadline no greater than five seconds, and records no credential value.
+
+The source and regression test are committed locally as `87caa040b3057e3c2849d847071dd350e8126028` on `issue-1-private-callee-reconcile-20261201`.
+
+Using Go 1.27.4, with build and module caches on an external worktree volume and module proxy/checksum access disabled, from `experiments/g02-auth`. The commands below use `/path/to/...` placeholders for local toolchain and cache directories:
+
+```sh
+GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -count=1 -run '^TestBrokerReadOnlyRevocationUsesBoundedCleanupContext$' .
+# Before the fix: FAIL; transport observed context canceled and no revocation dispatch.
+# After the fix: PASS (0.444s).
+
+GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -race -count=1 -timeout=90s -run '^(TestBrokerReadOnlyRevocationRecordsUncertainWhenRevokedSyncFails|TestBrokerReadOnlyRevocationUsesBoundedCleanupContext|TestBrokerExperimentV3StopsWhenReadOnlyTokenRevocationIsUncertain|TestBrokerExperimentV3RevokesTokenFromRejectedReadIssuance)$' .
+# PASS (6.067s).
+
+GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go test -race -count=1 -timeout=300s ./...
+# PASS: g02-auth 160.462s; cmd/g01-broker 1.450s; cmd/g02-enroll 2.569s; handoff 2.528s.
+
+GOCACHE=/path/to/external/gocache GOMODCACHE=/path/to/external/gomodcache GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off /path/to/go1.27.4-darwin-arm64/bin/go vet ./...
+# PASS.
+```
+
+These tests used a synthetic HTTP transport only. No workflow was dispatched and no App token/JIT, runner, Scale Set, Docker or host service was used or changed. The only GitHub write was the authorized Project Goal metadata update recording this local work; issue #1 remains OPEN and Project #2 remains In progress. Caller cancellation no longer suppresses the bounded cleanup attempt; remote revocation and provider-side conditional deletion remain live limitations.
+
+### Scale Set SDK release and conditional-delete recheck — 2026-12-01
+
+The read-only `gh release list --repo actions/scaleset --limit 15 --json tagName,publishedAt,isLatest,name` check still identifies `v0.5.0` (published 2026-10-23) as the latest release; the next listed release is `v0.4.0`. The selected G01 and broker modules remain pinned to `github.com/actions/scaleset v0.5.0`.
+
+The pinned [`DeleteRunnerScaleSet` implementation](https://github.com/actions/scaleset/blob/v0.5.0/client.go#L641-L657) accepts only the Scale Set ID and constructs an ID-based DELETE. The v0.5.0 Go source contains no `If-Match`, `If-Unmodified-Since`, or ETag handling. This still cannot implement the local [`ConditionalScaleSetDeleter`](experiments/g01-scaleset/livecanary/cleanup_fence.go) contract, which requires a fresh provider revision in the same delete operation. Keep deletion unavailable/quarantined; an observe-then-delete fallback would leave the race open. This recheck used release metadata and cached source only; it did not call the Scale Set service or change the dependency pin. Issue #1 remains OPEN and Project #2 remains In progress.
+
+At the current branch head, the local no-fallback boundary passed this focused race selection (Go 1.27.4; caches on the external work volume; `GOPROXY=off GOSUMDB=off`):
+
+```sh
+go test -race -count=1 -timeout=60s -run '^(TestCleanup.*|TestPinnedSDKDoesNotAdvertiseConditionalCleanupWithoutFence|TestSDKAPIDoesNotExposeUnconditionalScaleSetDelete)$' ./livecanary
+# PASS (1.427s).
+```
+
+### Conditional-delete provider probe — 2026-12-01
+
+After explicit user approval, read-only `gh` checks confirmed the private
+target and dedicated group. The group is selected-repository-only, blocks public
+repositories, requires workflow restrictions, and has an empty selected-workflow
+list and zero runners. The active canary workflow is
+`.github/workflows/canary-runner.yml`, a reusable `workflow_call` callee; no
+manual caller is installed, and its run inventory is empty. No canary ran.
+
+The probe used the pinned `actions/scaleset` v0.5.0 client with the existing
+`gh` CLI credential piped to a one-shot process, not the dedicated App
+installation. Token values were not printed or persisted. The SDK obtained its
+short-lived Actions API credentials in memory. Before the probe, the group had
+zero Scale Sets and zero runners. It created one uniquely named Scale Set,
+generated no JIT config, registered no runner, and sent one DELETE with a
+random `If-Match` value not obtained from the server. The service returned
+HTTP 204. A subsequent get-by-ID returned HTTP 200 but no decodable object; the
+Scale Set list then reported zero entries, and a fresh inventory still showed
+zero Scale Sets and zero runners. These inventory results do not settle the
+exact object state because the get-by-ID response was HTTP 200 but undecodable.
+The get-by-ID response exposed no ETag before deletion.
+
+The arbitrary `If-Match` request returned HTTP 204, but this does not establish
+that the server enforced or ignored the header: the later list omitted the set
+while exact-ID GET returned an undecodable HTTP 200. The probe therefore does
+not prove the object was deleted or establish usable conditional-delete
+protection. Because the server did not provide an ETag, this also does not rule
+out a separate version mechanism. Keep production deletion quarantined; the
+ID-only SDK method still cannot satisfy the local atomic ownership fence. This
+PAT-based capability probe is not G01 App-auth or canary acceptance evidence.
+The runner-group policy was unchanged. Issue #1 remains OPEN and Project #2
+remains In progress.
+
+### Latest partitioned G01 offline gate — 2026-12-02
+
+The first fresh run of the official partitioned G01 checker stopped at
+`TestSessionReplacementExpiryAtEveryEffectIntent/poll-1`: target append 10 had
+not synced under an active deadline after 8 appends. The fixture started its
+one-second deadline before process-handoff and listener setup, so the deadline
+could expire before reaching the intended append. The test now allows a bounded
+five-second setup window for listener-generation intents and the post-generation
+set/worker observations, then still waits for expiry only after the target
+append has synced under an active deadline. No production behavior changed.
+
+The focused race regression passed in 44.700s, and the complete supported G01
+offline partitioned checker then passed with `offline experiment checks passed:
+1 module(s)`. Go 1.27.4 was used with module proxy, checksum, and Go auth access
+disabled; build, module, and temporary caches were on an external worktree
+volume. This sanitized invocation replaces local paths with placeholders:
+
+```sh
+GO=/path/to/go1.27.4-darwin-arm64/bin/go \
+GOCACHE=/path/to/external/gocache \
+GOMODCACHE=/path/to/external/gomodcache \
+TMPDIR=/path/to/external/tmp \
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOAUTH=off GOWORK=off \
+OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset \
+bash scripts/check-offline-experiments.sh
+# offline experiment checks passed: 1 module(s)
+```
+
+These are synthetic race and command fixtures; no GitHub API, workflow, token,
+Scale Set, runner, Docker, or host service was used or changed. The local docs
+also replace machine-specific toolchain/cache paths with portable placeholders.
+Issue #1 remains OPEN and Project #2 remains In progress; all live acceptance
+gates remain open.
+
+### Exact-head offline review follow-up — 2026-12-02
+
+An independent Luna Max review of local source head
+`4fa2060cc4f5679687ae488d1caa101dc62ac5f0` returned HOLD for three P2
+offline findings and retained live NO-GO. All three were reproduced or
+validated against a negative control and corrected in the local candidate:
+
+| Finding | Resolution and evidence |
+|---|---|
+| Workflow refs accepted invalid Git names such as consecutive dots, a leading-dot component, `.lock`, empty path components, and a trailing dot. | Added shared `handoff.ValidWorkflowRef` structural validation and applied it to G01 approval, G02 handoff, branch matching, and provenance-event validation. The malformed-ref tests reject the cases in both modules; the original validation accepted them. |
+| A replacement request could continue after the management JWT expired while its response was pending. | Bind every request using the management credential to its expiry deadline, cancel on response-body close, and reject a response received after expiry. The original expiry fixture returned an error only after its synthetic poll response, with the pending request uncanceled; the corrected fixture observes cancellation and zero callbacks. |
+| The paired conditional-delete fixture reused the earlier roster digest without rereading runner inventory before deletion. | The loopback-only fixture adapter now validates the target before any request, rereads inventory, and requires the digest to match before reading or conditionally deleting the Scale Set. With the inventory comparison removed, the targeted test fails with `roster=4 deletes=1 deleted=true`; after restoring it, normal deletion, newly added runner, and changed-ETag cases pass. |
+
+Coordinator review found one adjacent adapter-boundary defect: inventory was
+read before the fixture had enforced its loopback-only target. The new
+`TestPairedConditionalDeleteRejectsNonLoopbackBeforeInventory` initially
+failed because the synthetic transport observed one request to a non-loopback
+base URL. Moving loopback validation ahead of inventory makes the test pass
+with zero requests; no real network request was made.
+
+Focused verification used Go 1.27.4 with build/module caches and temporary
+files on the external worktree volume and module network access disabled:
+
+- From `experiments/g01-scaleset/livecanary`,
+  `go test -tags=g01_pair_fixture -count=1 -run '^(TestSessionReplacement.*|TestApprovalRejectsMalformedWorkflowBranchRefs)$' .`
+  passed (61.049s).
+- From the same directory,
+  `go test -race -tags=g01_pair_fixture -count=1 -run '^TestSessionReplacementCancelsPollAtManagementTokenExpiry$' .`
+  passed (1.820s).
+- From `experiments/g02-auth`,
+  `go test -count=1 -run '^(TestBrokerWorkflowRunHeadBranchMatchesOnlySupportedRefs|TestRequestRejectsMalformedWorkflowRefs)$' . ./handoff`
+  passed (0.416s and 0.360s).
+- From `experiments/g01-scaleset/livecanary`,
+  `go test -tags=g01_pair_fixture -count=1 -run '^(TestPairedConditionalDeleteRejectsNonLoopbackBeforeInventory|TestPairedTerminalFixtureUsesConditionalSetDelete|TestPairedTerminalFixtureRefusesRunnerAddedBeforeSetDelete|TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete)$' .`
+  passed (3.091s). Both the runner-added test and the non-loopback test also
+  produced the negative-control failures recorded above.
+- The same paired selection passed with
+  `go test -race -tags=g01_pair_fixture -count=1 -run '^(TestPairedConditionalDeleteRejectsNonLoopbackBeforeInventory|TestPairedTerminalFixtureUsesConditionalSetDelete|TestPairedTerminalFixtureRefusesRunnerAddedBeforeSetDelete|TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete)$' .`
+  (15.119s).
+- `gofmt -d` and `git diff --check` are clean.
+
+These changes establish offline behavior only. The fixture's conditional
+adapter is loopback-only; the selected production SDK still exposes ID-only
+Scale Set deletion and cannot satisfy the server-side revision/ETag fence.
+The earlier HOLD must be replaced by a fresh review of the immutable candidate
+before merge. Production caller/App provenance, broker and trust-root custody,
+trusted runtime/isolation/resource qualification, and the exact Linux ARM64/JIT
+live canary remain unresolved and require their own authorization. GitHub was
+read-only through `gh`; no canary credential, workflow, Scale Set, runner,
+Docker, or host-service operation was performed for these fixes. Issue #1
+remains OPEN and Project #2 remains In progress.

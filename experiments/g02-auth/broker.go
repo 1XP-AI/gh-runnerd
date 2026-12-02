@@ -150,7 +150,7 @@ func brokerPairedAuthorityDeadline(parent context.Context, a BrokerApproval, pla
 }
 
 func revokeBrokerReadOnlyToken(ctx context.Context, api *brokerAPI, j *brokerJournal, claim *brokerAdmission, token, verificationToken string) error {
-	if !validBrokerToken(token) || len(token) > 1024 || claim == nil || !claim.tokenLifecyclePending || claim.tokenLifecycleKind != "read" || claim.check() != nil {
+	if ctx == nil || api == nil || j == nil || !validBrokerToken(token) || len(token) > 1024 || claim == nil || !claim.tokenLifecyclePending || claim.tokenLifecycleKind != "read" || claim.check() != nil {
 		return errBroker
 	}
 	if token == verificationToken {
@@ -162,7 +162,9 @@ func revokeBrokerReadOnlyToken(ctx context.Context, api *brokerAPI, j *brokerJou
 	if j.append("read_only_token_revocation_started", nil) != nil {
 		return errBroker
 	}
-	if api.revokeInstallationToken(ctx, token) != nil {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), brokerTokenRevocationTimeout)
+	defer cancel()
+	if api.revokeInstallationToken(cleanupCtx, token) != nil {
 		_ = j.append("read_only_token_revocation_uncertain", map[string]any{"reason": "revoke_request_failed_or_ambiguous"})
 		return errBroker
 	}
@@ -179,7 +181,7 @@ func revokeBrokerReadOnlyToken(ctx context.Context, api *brokerAPI, j *brokerJou
 	return nil
 }
 
-const brokerManagementTokenRevocationTimeout = 5 * time.Second
+const brokerTokenRevocationTimeout = 5 * time.Second
 
 func revokeBrokerManagementToken(ctx context.Context, api *brokerAPI, j *brokerJournal, claim *brokerAdmission, token, verificationToken string) error {
 	if ctx == nil || api == nil || j == nil || !validBrokerToken(token) || len(token) > 1024 || claim == nil || !claim.tokenLifecyclePending || claim.tokenLifecycleKind != "management" || claim.check() != nil {
@@ -194,7 +196,7 @@ func revokeBrokerManagementToken(ctx context.Context, api *brokerAPI, j *brokerJ
 	if j.append("management_token_revocation_started", nil) != nil {
 		return errBroker
 	}
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), brokerManagementTokenRevocationTimeout)
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), brokerTokenRevocationTimeout)
 	defer cancel()
 	if api.revokeInstallationToken(cleanupCtx, token) != nil {
 		_ = j.append("management_token_revocation_uncertain", map[string]any{"reason": "revoke_request_failed_or_ambiguous"})

@@ -39,7 +39,7 @@ func newBrokerV3RunFixture(t *testing.T, phase string, changedCallee bool, rootM
 	a.ExpiresAt = now.Add(time.Hour)
 	workflowSHA := strings.Repeat("b", 40)
 	harnessSHA := strings.Repeat("c", 40)
-	c := controllerApproval{GroupPolicy: a.GroupPolicy, AppID: a.AppID, InstallationID: a.InstallationID, Organization: a.Organization, Repository: a.Repository, RepositoryID: a.RepositoryID, RunnerGroupID: a.RunnerGroupID, OwnerNonce: a.OwnerNonce, HarnessSHA: harnessSHA, WorkflowSHA: workflowSHA, WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, Controller: "trusted-controller", ExpiresAt: a.ExpiresAt, ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{phase}}
+	c := controllerApproval{GroupPolicy: a.GroupPolicy, AppID: a.AppID, InstallationID: a.InstallationID, Organization: a.Organization, Repository: a.Repository, RepositoryID: a.RepositoryID, RunnerGroupID: a.RunnerGroupID, OwnerNonce: a.OwnerNonce, HarnessSHA: harnessSHA, WorkflowSHA: workflowSHA, WorkflowRef: "refs/heads/main", WorkflowPath: ".github/workflows/canary.yml", WorkflowRunID: 7, WorkflowActorID: 73, Controller: "trusted-controller", ExpiresAt: a.ExpiresAt, ActionsHosts: []string{"fixture.actions.githubusercontent.com"}, Phases: []string{phase}}
 	a.ControllerHarnessSHA = harnessSHA
 	binary := testBrokerBinary(t)
 	a.ControllerBinarySHA256 = binary.digest
@@ -101,7 +101,7 @@ func newBrokerV3RunFixture(t *testing.T, phase string, changedCallee bool, rootM
 	brokerExperimentPolicyJSON = string(policyData)
 	t.Cleanup(func() { brokerExperimentPolicyJSON = oldPolicy })
 
-	reviewed := reviewedWorkflowGrant{Request: request, OrganizationID: a.OrganizationID, RepositoryID: a.RepositoryID, ExpiresAt: a.ExpiresAt}
+	reviewed := reviewedWorkflowGrant{Request: request, OrganizationID: a.OrganizationID, RepositoryID: a.RepositoryID, WorkflowActorID: c.WorkflowActorID, ExpiresAt: a.ExpiresAt}
 	goodRun := strings.TrimSuffix(workflowRunJSON(t, reviewed), "}") + `,"referenced_workflows":[{"path":"` + request.Callee.Repository + "/" + request.Callee.WorkflowPath + "@" + request.Callee.SHA + `","sha":"` + request.Callee.SHA + `"}]}`
 	badCallee := handoff.CalleeIdentity{Repository: request.Callee.Repository, WorkflowPath: ".github/workflows/changed.yml", SHA: strings.Repeat("e", 40)}
 	badRun := strings.Replace(goodRun, request.Callee.Repository+"/"+request.Callee.WorkflowPath+"@"+request.Callee.SHA, badCallee.Repository+"/"+badCallee.WorkflowPath+"@"+badCallee.SHA, 1)

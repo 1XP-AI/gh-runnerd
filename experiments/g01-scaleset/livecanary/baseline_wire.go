@@ -438,6 +438,12 @@ func baselineRequestHostMatchesURL(req *http.Request) bool {
 }
 
 func (t baselineRequestCaptureTransport) RoundTrip(req *http.Request) (response *http.Response, err error) {
+	var requestCancel context.CancelFunc
+	defer func() {
+		if requestCancel != nil {
+			requestCancel()
+		}
+	}()
 	defer func() {
 		if err != nil && t.replacement != nil {
 			t.replacement.invalid.Store(true)
@@ -454,6 +460,15 @@ func (t baselineRequestCaptureTransport) RoundTrip(req *http.Request) (response 
 		return nil, ErrQuarantine
 	}
 	if p != nil {
+		boundRequest, cancelRequest, bindErr := p.bindManagementDeadline(req)
+		if bindErr != nil {
+			if req.Body != nil {
+				_ = req.Body.Close()
+			}
+			return nil, bindErr
+		}
+		req = boundRequest
+		requestCancel = cancelRequest
 		if err := p.before(req); err != nil {
 			if req.Body != nil {
 				_ = req.Body.Close()
@@ -486,7 +501,11 @@ func (t baselineRequestCaptureTransport) RoundTrip(req *http.Request) (response 
 	}
 	response, err = t.inner.RoundTrip(req)
 	if err == nil && p != nil {
-		return p.after(req, response)
+		response, err = p.after(req, response)
+	}
+	if err == nil && requestCancel != nil && response != nil && response.Body != nil {
+		response.Body = &replacementResponseBody{ReadCloser: response.Body, cancel: requestCancel}
+		requestCancel = nil
 	}
 	return response, err
 }

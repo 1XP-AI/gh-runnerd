@@ -25,6 +25,7 @@ func TestBrokerOfflineReusableCalleeReceiptReachesHandoff(t *testing.T) {
 		return nil
 	})
 	plan.controller.WorkflowRunID = 7
+	plan.controller.WorkflowActorID = 73
 	plan.controller.WorkflowRef = "refs/heads/main"
 	plan.raw, _ = json.Marshal(plan.controller)
 	a.ControllerApprovalSHA256 = handoff.Digest(plan.raw)
@@ -76,7 +77,7 @@ func TestBrokerOfflineReusableCalleeReceiptReachesHandoff(t *testing.T) {
 		t.Fatalf("independent broker grant selection failed: %v", err)
 	}
 
-	reviewed := reviewedWorkflowGrant{Request: selected.grant.Request, OrganizationID: selected.grant.OrganizationID, RepositoryID: selected.grant.RepositoryID, ExpiresAt: selected.grant.ExpiresAt}
+	reviewed := reviewedWorkflowGrant{Request: selected.grant.Request, OrganizationID: selected.grant.OrganizationID, RepositoryID: selected.grant.RepositoryID, WorkflowActorID: selected.controller.WorkflowActorID, ExpiresAt: selected.grant.ExpiresAt}
 	runJSON := workflowRunJSON(t, reviewed)
 	runJSON = strings.TrimSuffix(runJSON, "}") + `,"referenced_workflows":[{"path":"org-a/canary/.github/workflows/runner.yml@` + request.Callee.SHA + `","sha":"` + request.Callee.SHA + `"}]}`
 	transport := transportFunc(func(r *http.Request) (*http.Response, error) {
@@ -144,7 +145,7 @@ func TestBrokerOfflineReusableCalleeReceiptReachesHandoff(t *testing.T) {
 		issuer:   selected.issuer,
 		workflow: selected.workflow,
 		request:  selected.grant.Request,
-		grant:    reviewedWorkflowGrant{Request: selected.grant.Request, OrganizationID: selected.grant.OrganizationID, RepositoryID: selected.grant.RepositoryID, ExpiresAt: selected.grant.ExpiresAt},
+		grant:    reviewedWorkflowGrant{Request: selected.grant.Request, OrganizationID: selected.grant.OrganizationID, RepositoryID: selected.grant.RepositoryID, WorkflowActorID: selected.controller.WorkflowActorID, ExpiresAt: selected.grant.ExpiresAt},
 		source:   selected.grant.Request.Source,
 		launch: func(_ context.Context, h *issuedControllerHandoff, _ string) error {
 			launches++

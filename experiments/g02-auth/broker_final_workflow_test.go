@@ -16,7 +16,7 @@ func TestFinalReusableWorkflowVerification(t *testing.T) {
 	grant.Request.Source = handoff.ReusableCalleeSource
 	grant.Request.Callee = handoff.CalleeIdentity{Repository: grant.Request.Repository, WorkflowPath: ".github/workflows/reusable.yml", SHA: strings.Repeat("d", 40)}
 	a := brokerApprovalFixture()
-	c := controllerApproval{WorkflowRunID: grant.Request.WorkflowRunID, WorkflowSHA: grant.Request.WorkflowSHA, WorkflowRef: grant.Request.WorkflowRef, WorkflowPath: grant.Request.WorkflowPath}
+	c := controllerApproval{WorkflowRunID: grant.Request.WorkflowRunID, WorkflowActorID: grant.WorkflowActorID, WorkflowSHA: grant.Request.WorkflowSHA, WorkflowRef: grant.Request.WorkflowRef, WorkflowPath: grant.Request.WorkflowPath}
 	entry := `{"path":"` + grant.Request.Repository + `/` + grant.Request.Callee.WorkflowPath + `@` + grant.Request.Callee.SHA + `","sha":"` + grant.Request.Callee.SHA + `"}`
 	ref := `"referenced_workflows":[` + entry + `]`
 	good := strings.TrimSuffix(workflowRunJSON(t, grant), "}") + `,` + ref + `}`
@@ -28,6 +28,7 @@ func TestFinalReusableWorkflowVerification(t *testing.T) {
 		"extra":             strings.Replace(good, ref, `"referenced_workflows":[`+entry+`,`+entry+`]`, 1),
 		"casefold":          strings.Replace(good, `"referenced_workflows"`, `"REFERENCED_WORKFLOWS"`, 1),
 		"duplicate":         strings.Replace(good, ref, ref+`,`+ref, 1),
+		"mismatched actor":  strings.Replace(good, `"actor":{"id":73}`, `"actor":{"id":74}`, 1),
 		"wrong source":      strings.Replace(good, grant.Request.Repository+`/`+grant.Request.Callee.WorkflowPath, "other/repo/"+grant.Request.Callee.WorkflowPath, 1),
 		"wrong sha":         strings.Replace(good, grant.Request.Callee.SHA, strings.Repeat("e", 40), 1),
 		"missing authority": strings.Replace(good, `"private":true`, `"private":null`, 1),
@@ -49,6 +50,11 @@ func TestFinalReusableWorkflowVerification(t *testing.T) {
 		bad.Request.Source = "wrong-source"
 		if api.verifyFinalReusableWorkflow(context.Background(), a, c, "synthetic-observation-token", bad) == nil || calls != 0 {
 			t.Fatal("invalid grant reached transport")
+		}
+		bad = grant
+		bad.WorkflowActorID++
+		if api.verifyFinalReusableWorkflow(context.Background(), a, c, "synthetic-observation-token", bad) == nil || calls != 0 {
+			t.Fatal("actor-mismatched grant reached transport")
 		}
 	})
 }
@@ -72,7 +78,7 @@ func TestFinalReusableWorkflowChangedAfterObservation(t *testing.T) {
 	if _, err := observer.observe(context.Background(), grant, "synthetic-observation-token"); err != nil {
 		t.Fatal(err)
 	}
-	c := controllerApproval{WorkflowRunID: grant.Request.WorkflowRunID, WorkflowSHA: grant.Request.WorkflowSHA, WorkflowRef: grant.Request.WorkflowRef, WorkflowPath: grant.Request.WorkflowPath}
+	c := controllerApproval{WorkflowRunID: grant.Request.WorkflowRunID, WorkflowActorID: grant.WorkflowActorID, WorkflowSHA: grant.Request.WorkflowSHA, WorkflowRef: grant.Request.WorkflowRef, WorkflowPath: grant.Request.WorkflowPath}
 	if api.verifyFinalReusableWorkflow(context.Background(), brokerApprovalFixture(), c, "synthetic-observation-token", grant) == nil || calls != 2 {
 		t.Fatalf("changed callee accepted or wrong request count: %d", calls)
 	}
@@ -83,7 +89,7 @@ func TestFinalReusableWorkflowFailureAndNoRead(t *testing.T) {
 	grant.Request.Version = 2
 	grant.Request.Source = handoff.ReusableCalleeSource
 	grant.Request.Callee = handoff.CalleeIdentity{Repository: grant.Request.Repository, WorkflowPath: ".github/workflows/reusable.yml", SHA: strings.Repeat("d", 40)}
-	c := controllerApproval{WorkflowRunID: grant.Request.WorkflowRunID, WorkflowSHA: grant.Request.WorkflowSHA, WorkflowRef: grant.Request.WorkflowRef, WorkflowPath: grant.Request.WorkflowPath}
+	c := controllerApproval{WorkflowRunID: grant.Request.WorkflowRunID, WorkflowActorID: grant.WorkflowActorID, WorkflowSHA: grant.Request.WorkflowSHA, WorkflowRef: grant.Request.WorkflowRef, WorkflowPath: grant.Request.WorkflowPath}
 	for _, tc := range []struct {
 		name    string
 		status  int
