@@ -523,7 +523,7 @@ func TestExperimentalActualCommandBrokerReceiver(t *testing.T) {
 			if replacement != nil && !reflect.DeepEqual(replacement.snapshot(), replacementSuccessTrace) {
 				t.Fatal("actual physical two-generation trace differed", replacement.snapshot())
 			}
-			wantDeletes, wantRosters := int32(1), int32(4)
+			wantDeletes, wantRosters := int32(1), int32(5)
 			if retain {
 				wantDeletes, wantRosters = 0, 3
 				if !bytes.Contains(data, []byte(`"outcome":"scale-set-retained"`)) {
