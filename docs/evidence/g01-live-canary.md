@@ -1962,3 +1962,28 @@ changed file outside `docs/` was the canary-assets README, so the Go source
 covered by that JIT result is unchanged at the requalified source commit.
 Issue #1 remains OPEN and Project #2 remains In progress pending the live
 acceptance gates above.
+
+### Canary workflow and runner-group recheck — 2026-12-02
+
+Read-only `gh` API checks on 2026-12-02 found that runner group #3
+`gh-runnerd-canary` remains selected-repository-only, blocks public repositories,
+and restricts workflows. Its repository selection contains only the private
+`1XP-Inc/gh-runnerd-canary` repository, and its runner inventory is empty.
+
+The group response has `selected_workflows_url: null`; requesting
+`/orgs/1XP-Inc/actions/runner-groups/3/workflows` returned HTTP 404. Therefore,
+the workflow allowlist is **unverified**. These responses do not prove that the
+reusable callee is allowlisted or runnable.
+
+The target `main` branch reports `protected: true`. The only file under its
+`.github/workflows` directory is `canary-runner.yml`, whose trigger is
+`workflow_call`; no caller workflow is installed. The repository's four listed
+Actions runs are all successful Copilot `dynamic` code-review runs. The
+`G01 private protocol canary runner` workflow has no run in the returned
+inventory; this check found no canary execution evidence.
+
+This recheck changed no workflow, runner-group policy, runner, Scale Set,
+credential or host service. Keep issue #1 OPEN and Project #2 In progress while
+the caller and allowlist, production provenance/trust-root, broker-only
+execution, conditional cleanup, trusted runtime/isolation/resources and
+separately authorized canary remain unresolved.
