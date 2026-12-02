@@ -1970,10 +1970,12 @@ Read-only `gh` API checks on 2026-12-02 found that runner group #3
 and restricts workflows. Its repository selection contains only the private
 `1XP-Inc/gh-runnerd-canary` repository, and its runner inventory is empty.
 
-The group response has `selected_workflows_url: null`; requesting
-`/orgs/1XP-Inc/actions/runner-groups/3/workflows` returned HTTP 404. Therefore,
-the workflow allowlist is **unverified**. These responses do not prove that the
-reusable callee is allowlisted or runnable.
+The group response explicitly reports `selected_workflows: []`, confirming the
+workflow allowlist is empty. Its `selected_workflows_url` is `null`; requesting
+`/orgs/1XP-Inc/actions/runner-groups/3/workflows` returned HTTP 404. The empty
+group-object field is the direct evidence; the missing URL and 404 do not make
+the allowlist unverified. The reusable callee is not selected or runnable
+through this group.
 
 The target `main` branch reports `protected: true`. The only file under its
 `.github/workflows` directory is `canary-runner.yml`, whose trigger is

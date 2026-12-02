@@ -52,9 +52,16 @@ and the run-number/attempt checks are one-shot filters rather than
 authorization. The controller must still validate the observed caller commit
 and run before broker admission.
 
-Current read-only state has no installed caller, an empty selected-workflow
-allowlist, zero runners, and no protected approval environment. The only
-existing environment has no protection rules. The reusable callee remains
+The 2026-12-02 read-only inventory is recorded in
+[`docs/evidence/g01-live-canary.md`](../../docs/evidence/g01-live-canary.md).
+The target has no installed caller: `canary-runner.yml` is its only workflow
+and is a reusable `workflow_call` callee. Runner group #3 selects only this
+private repository, blocks public repositories, and restricts workflows. Its
+group response explicitly reports `selected_workflows: []`, confirming the
+allowlist is empty; `selected_workflows_url` is `null` and the queried
+workflow-list endpoint returns 404. The group has zero runners. The target's
+only Actions environment, `copilot`, has no protection rules. The reusable
+callee remains
 inactive until those external gates and the separate execution authorization
 are satisfied.
 
