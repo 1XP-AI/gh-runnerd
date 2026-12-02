@@ -281,7 +281,7 @@ func TestInventoryMalformedStopsLegacyEffects(t *testing.T) {
 				}
 				switch inventories.Load() {
 				case 1: // The production SDK has no conditional-delete adapter.
-				case 2: // The fixture adapter reached a versionless provider response.
+				case 2, 3: // The fixture fence may re-read inventory before rejecting a versionless response.
 					if !replay(journal.Events()).uncertain {
 						t.Fatal("failed conditional-delete preparation did not retain journal uncertainty")
 					}

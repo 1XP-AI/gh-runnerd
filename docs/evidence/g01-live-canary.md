@@ -1832,3 +1832,43 @@ module downloads were disabled. The failed post-merge run is integration
 evidence for the merged SHA, not a live canary result. A fresh fix PR still
 needs exact-head review and its hosted quick check. Issue #1 remains OPEN and
 Project #2 remains In progress pending the separate live acceptance gates.
+
+### PR #184 post-merge Public CI inventory assertion follow-up — 2026-12-02
+
+Public CI [run 46783843920](https://github.com/1XP-AI/gh-runnerd/actions/runs/46783843920)
+completed on merge SHA `f3edf4fe5af767a60be4a5ccfc0c6429063464cc`. G01 core
+failed only `TestInventoryMalformedStopsLegacyEffects/valid_empty_control`:
+the versionless loopback Scale Set response was correctly quarantined without a
+delete, but the fixture observed three inventory reads while its guard allowed
+only one or two. The fixture's conditional-delete preparation performs a fresh
+inventory read before requesting the Scale Set ETag; the third read is expected
+on this fenced path. The failure log records the actual count as three.
+
+The other eight validation jobs passed: G01 JIT, G02, R1 credentials,
+vulnerability scan, root normal/race core, and root normal/race fixture
+partitions. The aggregate Go check failed only because G01 core failed.
+
+The inventory follow-up accepts the third read while preserving the journal
+uncertainty, zero Scale Set deletes, and quarantine assertions. Re-running the
+full core profile also exposed stale paired-terminal fixture counts left by
+PR #183's extra pre-delete inventory read. Successful terminal cleanup now
+expects five roster reads; paths that stop before the final roster expect four.
+The replacement-expiry test's server-side cancellation observation also now
+waits on a bounded signal, avoiding a race where the client returned before the
+loopback handler recorded the connection cancellation. These are fixture and
+test-synchronization changes only.
+
+| Focused verification | Result |
+|---|---|
+| Go 1.27.4, pre-fix `go test -tags=g01_pair_fixture -count=1 -run '^TestInventoryMalformedStopsLegacyEffects/valid_empty_control$' .` | FAIL as expected: observed 3, old guard allowed at most 2 |
+| Go 1.27.4, post-fix `go test -race -tags=g01_pair_fixture -count=1 -timeout=120s -run '^TestInventoryMalformedStopsLegacyEffects$' .` | PASS (3.073s) |
+| Go 1.27.4, `go test -race -tags=g01_pair_fixture -count=20 -timeout=180s -run '^TestSessionReplacementCancelsPollAtManagementTokenExpiry$' .` | PASS (9.559s) |
+| Go 1.27.4, terminal capacity, acknowledgement, missing-postcheck, and final-journal tests under `-race -count=1 -timeout=120s` | PASS (68.919s) |
+| Go 1.27.4, `TestBaselineIntentDeadlineAfterFsync` under `-race -count=10 -timeout=120s` | PASS (2.993s) |
+| Full `OFFLINE_EXPERIMENT_PROFILE=core`, first run | FAIL in terminal fixture assertions on stale roster counts; the corrected affected partition passes above |
+| Full `OFFLINE_EXPERIMENT_PROFILE=core`, second run | FAIL: root race suite hit its 45s test timeout at unchanged `TestBaselineIntentDeadlineAfterFsync`; that test passes alone 10 times above. Full profile is not recorded as passing. |
+| `gofmt -d` and `git diff --check` | PASS |
+
+The changes modify no production behavior and performed no live provider,
+runner or canary operation. Issue #1 remains OPEN and Project #2 remains In
+progress pending the remaining G01 live acceptance gates.
