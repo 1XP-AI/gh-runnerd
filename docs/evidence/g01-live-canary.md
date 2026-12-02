@@ -1894,23 +1894,27 @@ release metadata lists the ARM64 archive as 140,231,317 bytes with SHA-256
 source comparison from `v2.338.0` to `v2.338.2` contains two patch commits and
 changes runner dependencies and image tooling, including Node 24, .NET packages,
 Docker and Buildx. The compared file list does not include the previously
-inspected JIT parser or runner configuration materializer. These release and
-compare responses are metadata/source inventory, not downloaded archive or
-image-byte verification.
+inspected JIT parser or runner configuration materializer. The separate byte
+verification below does not establish target availability or runtime behavior.
 
-The existing `liveworker.ImageReference` remains the ARM64 image manifest for
-runner `v2.338.0`, whose archive and image bytes were verified in the
-2026-10-25 snapshot. That is the last byte-qualified candidate, not a claim that
-`v2.338.0` is still offered to the private target or is the latest runner. The
-target-specific offer has not been rechecked for this update, and no `v2.338.2`
-archive or image was downloaded or qualified. Keep the current digest pinned
-until the candidate is reselected from a fresh target offer and the chosen
-archive/image bytes and runtime inputs are qualified; do not substitute the
-new release tag or its archive digest for an image-manifest digest.
+The current `liveworker.ImageReference` code pin remains the ARM64 image
+manifest for runner `v2.338.0`, whose archive and image bytes were verified in
+the 2026-10-25 snapshot. The private target's v2.338.0 offer was observed only
+in that dated snapshot, so current availability is unknown. On 2026-12-02 the
+official `v2.338.2` ARM64 release archive and GHCR image were byte-qualified:
+the archive checksum matched release metadata, `Runner.Listener` was ELF
+AArch64, and the Linux/ARM64 image manifest plus all ten layer digests and byte
+counts matched. This is an upstream candidate, not a target offer or runtime
+qualification. Keep `liveworker.ImageReference` pinned to `v2.338.0` until a
+fresh target offer and runtime inputs are checked; do not substitute a release
+tag or archive digest for an image-manifest digest. Details are in the
+[runner checkpoint](g01-runner-release-checkpoint.md#2026-12-02-upstream-runner-release-refresh).
 
-No workflow, Scale Set, runner, credential, Docker daemon, host service or
-repository policy was changed, and no canary was dispatched. Production
-provenance/trust-root authority, broker-only execution, provider-side
+The archive and registry layer bytes were fetched read-only for hashing; no
+Docker daemon was contacted, and no image was loaded or executed. No workflow,
+Scale Set, runner, App/target credential, host service or repository policy was
+changed, and no canary was dispatched. Production provenance/trust-root
+authority, broker-only execution, provider-side
 conditional cleanup, trusted runtime/isolation/resource qualification and the
 separately authorized Linux ARM64/JIT canary remain open. Issue #1 remains OPEN
 and Project #2 remains In progress. Detailed release evidence is in the
