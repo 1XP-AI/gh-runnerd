@@ -1798,3 +1798,37 @@ live canary remain unresolved and require their own authorization. GitHub was
 read-only through `gh`; no canary credential, workflow, Scale Set, runner,
 Docker, or host-service operation was performed for these fixes. Issue #1
 remains OPEN and Project #2 remains In progress.
+
+### PR #183 post-merge Public CI paired-fixture correction — 2026-12-02
+
+Public CI [run 46778695365](https://github.com/1XP-AI/gh-runnerd/actions/runs/46778695365)
+completed on merge SHA `9543315abff2debbbcabd597dfb6f06f4fc942b6` with an
+aggregate failure. G01 core failed only the paired-terminal roster assertions:
+`PrepareScaleSetDeletion` re-reads runner inventory before fetching and
+conditionally deleting the Scale Set, so the successful full-cleanup traces
+now contain five roster reads. The prior expected count of four was stale.
+The retention path still uses three reads; runner-added and changed-ETag
+abort cases still stop at four and retain their assertions.
+
+Root normal-core and race-core each failed only
+`TestG01PairedTerminalPartitionRegistry`: the repository contained 31
+`TestPairedTerminal` tests while the registry still expected 30. Its remainder
+partition consequently contains 20 tests, not 19, and complete coverage is 31.
+The other six matrix jobs passed, including G01 JIT, G02, R1 credentials,
+vulnerability scanning, and root normal/race fixture partitions.
+
+The follow-up is test-only: the two successful paired-cleanup assertions now
+expect five roster reads, and the partition registry expects 31 total, 20 in
+remainder, and 31 covered. No production behavior changed.
+
+| Focused verification | Result |
+|---|---|
+| Go 1.27.4, `go test -tags=g01_pair_fixture -count=1 -run '^(TestExperimentalPhaseReceiverFullPairedTerminal|TestExperimentalActualCommandBrokerReceiver)$' .` from `experiments/g01-scaleset/livecanary` | PASS (1.577s) |
+| Go 1.27.4, `go test -count=1 -run '^TestG01PairedTerminalPartitionRegistry$' ./scripts` | PASS (5.291s) |
+| `git diff --check` | PASS |
+
+Build/module caches and temporary files were kept under `/Volumes/worktree`;
+module downloads were disabled. The failed post-merge run is integration
+evidence for the merged SHA, not a live canary result. A fresh fix PR still
+needs exact-head review and its hosted quick check. Issue #1 remains OPEN and
+Project #2 remains In progress pending the separate live acceptance gates.
