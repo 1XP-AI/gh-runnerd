@@ -1920,6 +1920,49 @@ separately authorized Linux ARM64/JIT canary remain open. Issue #1 remains OPEN
 and Project #2 remains In progress. Detailed release evidence is in the
 [runner checkpoint](g01-runner-release-checkpoint.md#2026-12-02-upstream-runner-release-refresh).
 
+### G01 offline core requalification on current main — 2026-12-02
+
+The full local G01 `core` profile was rerun at source commit
+`9f018419f4907dc61dda170f0ae67cab61ccca94`, after the fixture corrections
+merged through PR #185. The previous PR #184 record of two incomplete local
+profile attempts remains historically accurate, but is superseded for the
+current source by this successful run.
+
+The first invocation stopped before running tests: with `GOSUMDB=off`, Go could
+not verify the cached `golang.org/toolchain` module requested by
+`GOTOOLCHAIN=go1.27.4`. The machine already had the exact Go 1.27.4 toolchain
+installed. A task-scoped PATH entry named `go1.27.4` pointed to that installed
+toolchain, allowing the unchanged repository script to select the pinned
+version without network access. The rerun kept module and build caches plus
+temporary files on the external worktree volume, with module proxy and checksum
+database access disabled.
+
+Sanitized invocation from the repository root:
+
+```sh
+PATH=/path/on-worktree-volume/go-bin:$PATH \
+GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= \
+GOCACHE=/path/on-worktree-volume/gocache \
+GOMODCACHE=/path/on-worktree-volume/gomodcache \
+GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off \
+TMPDIR=/path/on-worktree-volume/g01-core-tmp \
+GOTMPDIR=/path/on-worktree-volume/g01-core-tmp/go-tmp \
+OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset \
+OFFLINE_EXPERIMENT_PROFILE=core \
+bash scripts/check-offline-experiments.sh
+```
+
+Result: exit 0, `offline experiment checks passed: 1 module(s)`. This executes
+the reviewed G01 core partitions, command fixtures, race tests and vet; it does
+not run the separate JIT profile or any live provider, Scale Set, runner,
+Docker, credential or host-service operation. Hosted Public CI run
+`46791301251` separately passed all ten jobs, including G01 `jit`, at
+`211042d8a8780c218ccf8482cc2e94e000989bfd`. Since that source commit, the only
+changed file outside `docs/` was the canary-assets README, so the Go source
+covered by that JIT result is unchanged at the requalified source commit.
+Issue #1 remains OPEN and Project #2 remains In progress pending the live
+acceptance gates above.
+
 ### Canary workflow and runner-group recheck — 2026-12-02
 
 Read-only `gh` API checks on 2026-12-02 found that runner group #3
