@@ -1878,10 +1878,13 @@ progress pending the remaining G01 live acceptance gates.
 Read-only `gh` release queries on 2026-12-02 confirm that the selected Scale Set
 module remains the latest published upstream release: `github.com/actions/scaleset`
 `v0.5.0`, tag commit
-`af394d86c0d5024225238b0209043c70193bcfe6`. The experiment still pins that
-module with Go `1.27.3` and the high-level listener plus independent
-reconciliation. No SDK or Go pin change is indicated by this release check.
-This confirms public release identity only; it is not a production support
+`af394d86c0d5024225238b0209043c70193bcfe6`. That upstream module declares Go
+`1.27.3` as its minimum. The active project root and experiment modules pin Go
+`1.27.4`, and G01 build admission requires exact `go1.27.4` build metadata;
+see the [2026-11-24 shared toolchain refresh](g01-sdk-v05-adoption.md#shared-toolchain-patch-refresh--2026-11-24).
+The selected integration remains the high-level listener plus independent
+reconciliation. No SDK or active Go pin change is indicated by this release
+check. It confirms public release identity only; it is not a production support
 promise or live qualification.
 
 The runner release has advanced to `v2.338.2`, tag commit

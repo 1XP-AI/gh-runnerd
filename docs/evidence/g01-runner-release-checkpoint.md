@@ -989,15 +989,20 @@ canary gates.
 
 Read-only GitHub CLI queries on 2026-12-02 returned Scale Set release
 `v0.5.0` at `af394d86c0d5024225238b0209043c70193bcfe6` as the latest published
-release. The active experiment remains pinned to that exact module version and
-Go `1.27.3`; the selected integration remains the high-level listener with
-independent reconciliation. No newer Scale Set release appeared in this check.
+release. The upstream SDK's own `go.mod` declares Go `1.27.3` as a minimum; the
+active project root and experiment modules pin Go `1.27.4`, and G01 build
+admission requires exact `go1.27.4` build metadata. See the
+[2026-11-24 shared toolchain refresh](g01-sdk-v05-adoption.md#shared-toolchain-patch-refresh--2026-11-24).
+The selected integration remains the high-level listener with independent
+reconciliation. No newer Scale Set release or active Go pin change appeared in
+this check.
 
 The exact read-only release queries were:
 
 ```text
 gh api repos/actions/scaleset/releases/latest --jq '{tag_name,target_commitish,published_at,html_url}'
 gh api repos/actions/scaleset/commits/v0.5.0 --jq '{sha,commit:{message:.commit.message}}'
+gh api 'repos/actions/scaleset/contents/go.mod?ref=af394d86c0d5024225238b0209043c70193bcfe6' --jq '.content' | base64 --decode | sed -n '1,10p'
 gh api repos/actions/runner/releases/latest --jq '{tag_name,target_commitish,published_at,html_url}'
 gh api repos/actions/runner/releases/tags/v2.338.2 --jq '{tag_name,published_at,assets:[.assets[]|select(.name=="actions-runner-linux-arm64-2.338.2.tar.gz")|{name,size,digest}]}'
 gh api repos/actions/runner/compare/v2.338.0...v2.338.2 --jq '{status,ahead_by,total_commits,commits:[.commits[]|{sha,message:.commit.message}],files:[.files[]|{filename,status,additions,deletions,changes}]}'
@@ -1009,6 +1014,10 @@ The Scale Set latest-release response remained `v0.5.0` at the pinned tag
 commit; the runner latest-release response was `v2.338.2`. The compare returned
 `ahead`, two commits and the dependency/tooling changes summarized below. These
 queries did not access the private target's package offer or perform a write.
+The upstream SDK `go.mod` output declares minimum `go 1.27.3`; the active G01
+module `go.mod` declares `go 1.27.4`, and G01 controller build admission
+requires exact `go1.27.4` metadata in
+[`cmd/g01-live/main.go`](../../experiments/g01-scaleset/cmd/g01-live/main.go#L254).
 
 The runner latest-release endpoint returned `v2.338.2`, published
 `2026-10-26T14:45:12Z`, at commit
