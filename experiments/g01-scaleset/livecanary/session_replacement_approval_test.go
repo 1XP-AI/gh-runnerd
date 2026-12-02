@@ -48,6 +48,26 @@ func TestApprovalRequiresActorForWorkflowRun(t *testing.T) {
 	}
 }
 
+func TestApprovalRejectsMalformedWorkflowBranchRefs(t *testing.T) {
+	for _, ref := range []string{
+		"refs/heads/a..b",
+		"refs/heads/.hidden",
+		"refs/heads/release.lock",
+		"refs/heads/release/",
+		"refs/heads/release//candidate",
+		"refs/heads/release/.",
+		"refs/heads/release.",
+	} {
+		t.Run(ref, func(t *testing.T) {
+			a := approval()
+			a.WorkflowRef = ref
+			if a.Validate(time.Now()) == nil {
+				t.Fatalf("approval accepted malformed workflow ref %q", ref)
+			}
+		})
+	}
+}
+
 func TestSessionReplacementLegacyRunHasNoAuthority(t *testing.T) {
 	var d *Driver
 	if d.runForTest(context.Background(), replacementPhase) == nil {

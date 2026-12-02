@@ -1746,3 +1746,55 @@ Scale Set, runner, Docker, or host service was used or changed. The local docs
 also replace machine-specific toolchain/cache paths with portable placeholders.
 Issue #1 remains OPEN and Project #2 remains In progress; all live acceptance
 gates remain open.
+
+### Exact-head offline review follow-up — 2026-12-02
+
+An independent Luna Max review of local source head
+`4fa2060cc4f5679687ae488d1caa101dc62ac5f0` returned HOLD for three P2
+offline findings and retained live NO-GO. All three were reproduced or
+validated against a negative control and corrected in the local candidate:
+
+| Finding | Resolution and evidence |
+|---|---|
+| Workflow refs accepted invalid Git names such as consecutive dots, a leading-dot component, `.lock`, empty path components, and a trailing dot. | Added shared `handoff.ValidWorkflowRef` structural validation and applied it to G01 approval, G02 handoff, branch matching, and provenance-event validation. The malformed-ref tests reject the cases in both modules; the original validation accepted them. |
+| A replacement request could continue after the management JWT expired while its response was pending. | Bind every request using the management credential to its expiry deadline, cancel on response-body close, and reject a response received after expiry. The original expiry fixture returned an error only after its synthetic poll response, with the pending request uncanceled; the corrected fixture observes cancellation and zero callbacks. |
+| The paired conditional-delete fixture reused the earlier roster digest without rereading runner inventory before deletion. | The loopback-only fixture adapter now validates the target before any request, rereads inventory, and requires the digest to match before reading or conditionally deleting the Scale Set. With the inventory comparison removed, the targeted test fails with `roster=4 deletes=1 deleted=true`; after restoring it, normal deletion, newly added runner, and changed-ETag cases pass. |
+
+Coordinator review found one adjacent adapter-boundary defect: inventory was
+read before the fixture had enforced its loopback-only target. The new
+`TestPairedConditionalDeleteRejectsNonLoopbackBeforeInventory` initially
+failed because the synthetic transport observed one request to a non-loopback
+base URL. Moving loopback validation ahead of inventory makes the test pass
+with zero requests; no real network request was made.
+
+Focused verification used Go 1.27.4 with build/module caches and temporary
+files on the external worktree volume and module network access disabled:
+
+- From `experiments/g01-scaleset/livecanary`,
+  `go test -tags=g01_pair_fixture -count=1 -run '^(TestSessionReplacement.*|TestApprovalRejectsMalformedWorkflowBranchRefs)$' .`
+  passed (61.049s).
+- From the same directory,
+  `go test -race -tags=g01_pair_fixture -count=1 -run '^TestSessionReplacementCancelsPollAtManagementTokenExpiry$' .`
+  passed (1.820s).
+- From `experiments/g02-auth`,
+  `go test -count=1 -run '^(TestBrokerWorkflowRunHeadBranchMatchesOnlySupportedRefs|TestRequestRejectsMalformedWorkflowRefs)$' . ./handoff`
+  passed (0.416s and 0.360s).
+- From `experiments/g01-scaleset/livecanary`,
+  `go test -tags=g01_pair_fixture -count=1 -run '^(TestPairedConditionalDeleteRejectsNonLoopbackBeforeInventory|TestPairedTerminalFixtureUsesConditionalSetDelete|TestPairedTerminalFixtureRefusesRunnerAddedBeforeSetDelete|TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete)$' .`
+  passed (3.091s). Both the runner-added test and the non-loopback test also
+  produced the negative-control failures recorded above.
+- The same paired selection passed with
+  `go test -race -tags=g01_pair_fixture -count=1 -run '^(TestPairedConditionalDeleteRejectsNonLoopbackBeforeInventory|TestPairedTerminalFixtureUsesConditionalSetDelete|TestPairedTerminalFixtureRefusesRunnerAddedBeforeSetDelete|TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete)$' .`
+  (15.119s).
+- `gofmt -d` and `git diff --check` are clean.
+
+These changes establish offline behavior only. The fixture's conditional
+adapter is loopback-only; the selected production SDK still exposes ID-only
+Scale Set deletion and cannot satisfy the server-side revision/ETag fence.
+The earlier HOLD must be replaced by a fresh review of the immutable candidate
+before merge. Production caller/App provenance, broker and trust-root custody,
+trusted runtime/isolation/resource qualification, and the exact Linux ARM64/JIT
+live canary remain unresolved and require their own authorization. GitHub was
+read-only through `gh`; no canary credential, workflow, Scale Set, runner,
+Docker, or host-service operation was performed for these fixes. Issue #1
+remains OPEN and Project #2 remains In progress.

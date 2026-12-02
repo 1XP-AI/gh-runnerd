@@ -356,6 +356,13 @@ func TestBrokerWorkflowRunHeadBranchMatchesOnlySupportedRefs(t *testing.T) {
 		{name: "pull head", headBranch: "17", workflowRef: "refs/pull/17/head", want: false},
 		{name: "pull merge", headBranch: "17", workflowRef: "refs/pull/17/merge", want: false},
 		{name: "unsupported ref", headBranch: "main", workflowRef: "refs/remotes/origin/main", want: false},
+		{name: "consecutive dots", headBranch: "release..candidate", workflowRef: "refs/heads/release..candidate", want: false},
+		{name: "leading dot component", headBranch: ".hidden", workflowRef: "refs/heads/.hidden", want: false},
+		{name: "lock suffix", headBranch: "release.lock", workflowRef: "refs/heads/release.lock", want: false},
+		{name: "trailing slash", headBranch: "release/", workflowRef: "refs/heads/release/", want: false},
+		{name: "empty component", headBranch: "release//candidate", workflowRef: "refs/heads/release//candidate", want: false},
+		{name: "dot component", headBranch: "release/.", workflowRef: "refs/heads/release/.", want: false},
+		{name: "trailing dot", headBranch: "release.", workflowRef: "refs/heads/release.", want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := brokerWorkflowRunHeadBranchMatchesRef(tc.headBranch, tc.workflowRef); got != tc.want {

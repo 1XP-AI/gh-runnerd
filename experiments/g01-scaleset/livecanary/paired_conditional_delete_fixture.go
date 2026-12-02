@@ -28,6 +28,10 @@ func (a *SDKAPI) PrepareScaleSetDeletion(ctx context.Context, expected ScaleSetD
 	if err != nil {
 		return ScaleSetDeletionFence{}, ErrQuarantine
 	}
+	inventoryDigest, err := a.Inventory(ctx)
+	if err != nil || inventoryDigest != expected.InventoryDigest {
+		return ScaleSetDeletionFence{}, ErrQuarantine
+	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return ScaleSetDeletionFence{}, ErrQuarantine

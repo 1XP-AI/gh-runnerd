@@ -30,6 +30,33 @@ type replacementPermit struct {
 	operation            string
 }
 
+func (p *replacementPermit) bindManagementDeadline(req *http.Request) (*http.Request, context.CancelFunc, error) {
+	if p == nil || p.scope == nil || req == nil {
+		return nil, nil, ErrQuarantine
+	}
+	if p.scope.management == "" {
+		return req, nil, nil
+	}
+	expires := p.scope.managementExpires
+	if !expires.After(time.Now()) {
+		return nil, nil, ErrQuarantine
+	}
+	ctx, cancel := context.WithDeadline(req.Context(), expires)
+	return req.WithContext(ctx), cancel, nil
+}
+
+type replacementResponseBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+	once   sync.Once
+}
+
+func (b *replacementResponseBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.once.Do(b.cancel)
+	return err
+}
+
 func (p *replacementPermit) context(ctx context.Context) context.Context {
 	if p.wire != nil {
 		ctx = p.wire.context(ctx)
@@ -165,6 +192,13 @@ func replacementExactAuth(req *http.Request, want string) bool {
 func (p *replacementPermit) after(req *http.Request, resp *http.Response) (*http.Response, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.scope == nil || resp == nil || resp.Body == nil {
+		return nil, ErrQuarantine
+	}
+	if p.scope.management != "" && !p.scope.managementExpires.After(time.Now()) {
+		_ = resp.Body.Close()
+		return nil, ErrQuarantine
+	}
 	kind := p.bootstrap
 	p.bootstrap = ""
 	open := p.wire != nil && p.wire.stage == "session-open" && p.wire.target(req)

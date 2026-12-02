@@ -166,6 +166,27 @@ func TestRequestRequiresRunAndWorkflowRef(t *testing.T) {
 	}
 }
 
+func TestRequestRejectsMalformedWorkflowRefs(t *testing.T) {
+	request, _, _, _ := deterministicFixture(t)
+	for _, ref := range []string{
+		"refs/heads/a..b",
+		"refs/heads/.hidden",
+		"refs/heads/release.lock",
+		"refs/heads/release/",
+		"refs/heads/release//candidate",
+		"refs/heads/release/.",
+		"refs/heads/release.",
+		"refs/tags/v1..2",
+	} {
+		t.Run(ref, func(t *testing.T) {
+			request.WorkflowRef = ref
+			if request.Valid() {
+				t.Fatalf("request accepted malformed workflow ref %q", ref)
+			}
+		})
+	}
+}
+
 func TestReusableCalleeV2Contract(t *testing.T) {
 	request, receipt, pub, now := deterministicFixture(t)
 	request.Version = 2

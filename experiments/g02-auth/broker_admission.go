@@ -873,7 +873,7 @@ func validBrokerWorkflowProvenanceEvent(e brokerWorkflowProvenanceEvent) bool {
 		brokerSlotAllowed(e.Slot) && e.Slot != "discover-actions-host" &&
 		e.Attempt.Device != 0 && e.Attempt.Inode != 0 && e.Journal.Device != 0 && e.Journal.Inode != 0 &&
 		brokerSHA256.MatchString(e.ControllerApprovalSHA256) && brokerProvenanceSource.MatchString(e.Source) && e.WorkflowRunID > 0 &&
-		brokerWorkflowRef.MatchString(e.WorkflowRef) && brokerSHA40.MatchString(e.WorkflowSHA) && brokerWorkflow.MatchString(e.WorkflowPath)
+		handoff.ValidWorkflowRef(e.WorkflowRef) && brokerSHA40.MatchString(e.WorkflowSHA) && brokerWorkflow.MatchString(e.WorkflowPath)
 }
 
 func sameBrokerWorkflowProvenance(started, event brokerWorkflowProvenanceEvent) bool {

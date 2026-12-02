@@ -5,13 +5,14 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
 )
 
 var component = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$`)
 var nonce = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var sha = regexp.MustCompile(`^[a-f0-9]{40}$`)
 var actionsHost = regexp.MustCompile(`^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.actions\.githubusercontent\.com$`)
-var workflowRef = regexp.MustCompile(`^refs/(?:heads|tags)/[A-Za-z0-9._/-]+$|^refs/pull/[1-9][0-9]*/(?:head|merge)$`)
 var workflowPath = regexp.MustCompile(`^\.github/workflows/[a-zA-Z0-9_-]+\.ya?ml$`)
 var phases = []string{"create", "before-ack", "after-ack", "before-acquire", "acquire-loss", "jit-loss", "drain", "inspect", "cleanup", "session-replacement", "before-jit"}
 
@@ -47,7 +48,7 @@ func validWorkflowRunPathRef(ref string) bool {
 // because the REST field cannot disambiguate them from a same-named branch.
 func workflowRunHeadBranchMatchesRef(headBranch, approvedRef string) bool {
 	const prefix = "refs/heads/"
-	if headBranch == "" || !strings.HasPrefix(approvedRef, prefix) || !workflowRef.MatchString(approvedRef) {
+	if headBranch == "" || !strings.HasPrefix(approvedRef, prefix) || !handoff.ValidWorkflowRef(approvedRef) {
 		return false
 	}
 	return headBranch == strings.TrimPrefix(approvedRef, prefix)
@@ -78,7 +79,7 @@ func (a Approval) Validate(now time.Time) error {
 	if a.Organization == ".." {
 		return ErrApproval
 	}
-	if !component.MatchString(a.Organization) || !component.MatchString(a.Repository) || !component.MatchString(a.Controller) || a.Organization == "." || a.Repository == "." || a.Repository == ".." || a.RepositoryID <= 0 || a.RunnerGroupID <= 0 || !nonce.MatchString(a.OwnerNonce) || !sha.MatchString(a.HarnessSHA) || !sha.MatchString(a.WorkflowSHA) || (a.WorkflowRef != "" && !workflowRef.MatchString(a.WorkflowRef)) || !workflowPath.MatchString(a.WorkflowPath) || !a.ExpiresAt.After(now) || a.ExpiresAt.After(now.Add(24*time.Hour)) || len(a.ActionsHosts) == 0 || len(a.ActionsHosts) > 8 || len(a.Phases) == 0 || len(a.Phases) > len(phases) {
+	if !component.MatchString(a.Organization) || !component.MatchString(a.Repository) || !component.MatchString(a.Controller) || a.Organization == "." || a.Repository == "." || a.Repository == ".." || a.RepositoryID <= 0 || a.RunnerGroupID <= 0 || !nonce.MatchString(a.OwnerNonce) || !sha.MatchString(a.HarnessSHA) || !sha.MatchString(a.WorkflowSHA) || (a.WorkflowRef != "" && !handoff.ValidWorkflowRef(a.WorkflowRef)) || !workflowPath.MatchString(a.WorkflowPath) || !a.ExpiresAt.After(now) || a.ExpiresAt.After(now.Add(24*time.Hour)) || len(a.ActionsHosts) == 0 || len(a.ActionsHosts) > 8 || len(a.Phases) == 0 || len(a.Phases) > len(phases) {
 		return ErrApproval
 	}
 	seen := map[string]bool{}

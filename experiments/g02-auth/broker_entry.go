@@ -512,7 +512,7 @@ func (a *brokerAPI) verifyWorkflow(ctx context.Context, approval BrokerApproval,
 // a refs/pull/<number>/{head,merge} identity, so pull refs remain unsupported
 // and fail closed here.
 func brokerWorkflowRunHeadBranchMatchesRef(headBranch, workflowRef string) bool {
-	if headBranch == "" || !brokerWorkflowRef.MatchString(workflowRef) {
+	if headBranch == "" || !handoff.ValidWorkflowRef(workflowRef) {
 		return false
 	}
 	const branchPrefix = "refs/heads/"

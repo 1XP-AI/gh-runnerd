@@ -51,7 +51,34 @@ type Request struct {
 }
 
 func (r Request) Valid() bool {
-	return r.validVersion() && sha256Hex.MatchString(r.ControllerApprovalSHA256) && repositoryFullName.MatchString(r.Repository) && r.WorkflowRunID > 0 && workflowRef.MatchString(r.WorkflowRef) && sha40Hex.MatchString(r.WorkflowSHA) && workflowPath.MatchString(r.WorkflowPath) && validPhase(r.Phase) && nonceHex.MatchString(r.OwnerNonce) && provenanceSource.MatchString(r.Source)
+	return r.validVersion() && sha256Hex.MatchString(r.ControllerApprovalSHA256) && repositoryFullName.MatchString(r.Repository) && r.WorkflowRunID > 0 && ValidWorkflowRef(r.WorkflowRef) && sha40Hex.MatchString(r.WorkflowSHA) && workflowPath.MatchString(r.WorkflowPath) && validPhase(r.Phase) && nonceHex.MatchString(r.OwnerNonce) && provenanceSource.MatchString(r.Source)
+}
+
+// ValidWorkflowRef accepts the supported branch, tag, and synthetic pull refs
+// while rejecting names Git cannot use as refs. Run verification applies the
+// narrower branch-only rule when it compares GitHub's head_branch field.
+func ValidWorkflowRef(ref string) bool {
+	if !workflowRef.MatchString(ref) {
+		return false
+	}
+	if strings.HasPrefix(ref, "refs/pull/") {
+		return true
+	}
+	name := strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/tags/")
+	if name == "" || strings.Contains(name, "..") || strings.Contains(name, "@{") || strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") || strings.HasSuffix(name, ".") || strings.Contains(name, "//") {
+		return false
+	}
+	for _, char := range name {
+		if char <= 0x20 || char == 0x7f || strings.ContainsRune("~^:?*[\\", char) {
+			return false
+		}
+	}
+	for _, part := range strings.Split(name, "/") {
+		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+	}
+	return true
 }
 
 func (r Request) validVersion() bool {

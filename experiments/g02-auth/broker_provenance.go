@@ -28,7 +28,6 @@ func NewBrokerProvenanceTrustRoot(keyID string, publicKey ed25519.PublicKey) (Br
 
 var (
 	brokerProvenanceSource = regexp.MustCompile(`^[a-z][a-z0-9._/-]{0,63}$`)
-	brokerWorkflowRef      = regexp.MustCompile(`^refs/(?:heads|tags)/[A-Za-z0-9._/-]+$|^refs/pull/[1-9][0-9]*/(?:head|merge)$`)
 )
 
 func brokerProvenanceRequestValid(request BrokerProvenanceRequest) bool {
