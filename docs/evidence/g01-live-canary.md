@@ -1989,3 +1989,24 @@ credential or host service. Keep issue #1 OPEN and Project #2 In progress while
 the caller and allowlist, production provenance/trust-root, broker-only
 execution, conditional cleanup, trusted runtime/isolation/resources and
 separately authorized canary remain unresolved.
+
+### GitHub App installation scope recheck — 2026-12-02
+
+A read-only organization installation listing found the dedicated App
+installation in `repository_selection: selected` mode, with no subscribed
+events and only `organization_self_hosted_runners: write` permission. This
+confirms the installation exists in the organization, but not which
+repositories it can access.
+
+The user-authenticated
+`GET /user/installations/{installation_id}/repositories` request returned
+HTTP 403 and requires `read:user`, which the current `gh` credential lacks.
+The repository-context `GET /repos/{owner}/{repo}/installation` request
+returned HTTP 401 (`A JSON web token could not be decoded`) with the same
+credential. Neither result establishes whether the private canary target is in
+the App selection. No scope was added, and no App token or private key was
+created or used. No installation, group, workflow, runner, Scale Set or host
+service was changed.
+
+Keep exact App-to-target selection and broker credential provenance unresolved;
+canary execution remains separately authorized.
