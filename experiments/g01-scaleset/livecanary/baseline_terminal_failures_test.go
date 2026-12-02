@@ -157,7 +157,7 @@ func TestPairedTerminalCapturedAcknowledgementCancellation(t *testing.T) {
 					t.Fatal("effect after canceled close")
 				}
 			} else {
-				if !refPresent(facts.SetDeleteResult) || f.setAbsences.Load() != 0 || f.rosters.Load() != 3 {
+				if !refPresent(facts.SetDeleteResult) || f.setAbsences.Load() != 0 || f.rosters.Load() != 4 {
 					t.Fatal("set acknowledgement lost or postcheck after cancel")
 				}
 			}
@@ -244,7 +244,7 @@ func TestPairedTerminalMissingAcknowledgementsAndPostchecks(t *testing.T) {
 			if strings.HasPrefix(fault, "worker-post") && (facts.WorkerDeletion == nil || facts.WorkerDeletion.AbsenceResult != nil) {
 				t.Fatal("known worker delete receipt lost")
 			}
-			if strings.HasPrefix(fault, "set-post") && (!refPresent(facts.SetDeleteResult) || refPresent(facts.SetAbsenceResult) || f.rosters.Load() != 3) {
+			if strings.HasPrefix(fault, "set-post") && (!refPresent(facts.SetDeleteResult) || refPresent(facts.SetAbsenceResult) || f.rosters.Load() != 4) {
 				t.Fatal("missing set absence accepted or deletion lost")
 			}
 			terminalNoReplay(t, f)

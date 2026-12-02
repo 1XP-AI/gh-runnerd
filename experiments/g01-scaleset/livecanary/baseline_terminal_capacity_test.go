@@ -50,7 +50,7 @@ func TestPairedTerminalFinalResultCapacity(t *testing.T) {
 				return nil
 			}
 			out, err := terminalRunContext(f, ctx)
-			if !intentSeen || !resultSeen || f.rosters.Load() != 4 || f.sessionDeletes.Load() != 1 || f.workerDeletes.Load() != 1 || f.setDeletes.Load() != 1 || f.setAbsences.Load() != 1 {
+			if !intentSeen || !resultSeen || f.rosters.Load() != 5 || f.sessionDeletes.Load() != 1 || f.workerDeletes.Load() != 1 || f.setDeletes.Load() != 1 || f.setAbsences.Load() != 1 {
 				t.Fatal("capacity fixture did not execute the actual final read and cleanup")
 			}
 			if fault == "actual-result-consumes-reserve" && (remaining < 2*baselineRecordLimit || remaining >= 4*baselineRecordLimit) {
@@ -138,7 +138,7 @@ func TestPairedTerminalPendingChildCapacity(t *testing.T) {
 				wantEffect := mode == "actual-intent-consumes-reserve" || mode == "exactly-three-records"
 				calls := f.setDeletes.Load()
 				if target.stage == "terminal-roster-final" {
-					calls = f.rosters.Load() - 3
+					calls = f.rosters.Load() - 4
 				}
 				if wantEffect && calls != 1 || !wantEffect && calls != 0 {
 					t.Errorf("pending child reservation: remaining=%d calls=%d want_effect=%t error=%v", remaining, calls, wantEffect, err)

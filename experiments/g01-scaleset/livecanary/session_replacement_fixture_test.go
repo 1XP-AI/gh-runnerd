@@ -94,13 +94,19 @@ type replacementTrace struct {
 	complete             bool
 	variant              string
 	expiryPollCanceled   atomic.Bool
+	expiryPollCanceledCh chan struct{}
+	expiryCancelOnce     sync.Once
 }
 
 func attachReplacementTrace(t *testing.T, base *baselineFixture, variant string) *replacementTrace {
-	f := &replacementTrace{t: t, base: base, variant: variant}
+	f := &replacementTrace{t: t, base: base, variant: variant, expiryPollCanceledCh: make(chan struct{})}
 	base.beforeRequest = f.before
 	base.extra = f.extra
 	return f
+}
+func (f *replacementTrace) markExpiryPollCanceled() {
+	f.expiryPollCanceled.Store(true)
+	f.expiryCancelOnce.Do(func() { close(f.expiryPollCanceledCh) })
 }
 func (f *replacementTrace) before(w http.ResponseWriter, r *http.Request) bool {
 	f.mu.Lock()
@@ -143,9 +149,15 @@ func (f *replacementTrace) before(w http.ResponseWriter, r *http.Request) bool {
 	if f.variant == "management-expiry" && op == "poll1" {
 		select {
 		case <-r.Context().Done():
-			f.expiryPollCanceled.Store(true)
+			f.markExpiryPollCanceled()
 			return true
 		case <-time.After(250 * time.Millisecond):
+			// If scheduler delay made both cases ready, select may choose the
+			// timer even though the request context has already been canceled.
+			if r.Context().Err() != nil {
+				f.markExpiryPollCanceled()
+				return true
+			}
 		}
 	}
 	if (f.variant == "close1-loss" && op == "close1") || (f.variant == "close2-loss" && op == "close2") {
@@ -280,6 +292,12 @@ func TestSessionReplacementCancelsPollAtManagementTokenExpiry(t *testing.T) {
 	f := newReplacementFixture(t, "management-expiry")
 	if err := f.run(t, context.Background()); err == nil {
 		t.Fatal("poll continued successfully after management token expiry")
+	}
+	// The client may return on its request deadline just before net/http delivers
+	// the resulting connection cancellation to the loopback handler goroutine.
+	select {
+	case <-f.trace.expiryPollCanceledCh:
+	case <-time.After(250 * time.Millisecond):
 	}
 	if !f.trace.expiryPollCanceled.Load() || f.callbacks.Load() != 0 || !reflect.DeepEqual(f.trace.snapshot(), []string{"set", "worker", "open1", "poll1"}) {
 		t.Fatalf("expired management-token poll was not canceled before callback: canceled=%t callbacks=%d trace=%v", f.trace.expiryPollCanceled.Load(), f.callbacks.Load(), f.trace.snapshot())
