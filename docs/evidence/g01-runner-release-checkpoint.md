@@ -984,3 +984,73 @@ This reconciles the pre-merge review and CI statements for PR #108. It does not
 close package provenance, authenticated trust-root, conditional cleanup,
 runtime/isolation/resource qualification or the separately authorized live
 canary gates.
+
+## 2026-12-02 upstream runner release refresh
+
+Read-only GitHub CLI queries on 2026-12-02 returned Scale Set release
+`v0.5.0` at `af394d86c0d5024225238b0209043c70193bcfe6` as the latest published
+release. The upstream SDK's own `go.mod` declares Go `1.27.3` as a minimum; the
+active project root and experiment modules pin Go `1.27.4`, and G01 build
+admission requires exact `go1.27.4` build metadata. See the
+[2026-11-24 shared toolchain refresh](g01-sdk-v05-adoption.md#shared-toolchain-patch-refresh--2026-11-24).
+The selected integration remains the high-level listener with independent
+reconciliation. No newer Scale Set release or active Go pin change appeared in
+this check.
+
+The exact read-only release queries were:
+
+```text
+gh api repos/actions/scaleset/releases/latest --jq '{tag_name,target_commitish,published_at,html_url}'
+gh api repos/actions/scaleset/commits/v0.5.0 --jq '{sha,commit:{message:.commit.message}}'
+gh api 'repos/actions/scaleset/contents/go.mod?ref=af394d86c0d5024225238b0209043c70193bcfe6' --jq '.content' | base64 --decode | sed -n '1,10p'
+gh api repos/actions/runner/releases/latest --jq '{tag_name,target_commitish,published_at,html_url}'
+gh api repos/actions/runner/releases/tags/v2.338.2 --jq '{tag_name,published_at,assets:[.assets[]|select(.name=="actions-runner-linux-arm64-2.338.2.tar.gz")|{name,size,digest}]}'
+gh api repos/actions/runner/compare/v2.338.0...v2.338.2 --jq '{status,ahead_by,total_commits,commits:[.commits[]|{sha,message:.commit.message}],files:[.files[]|{filename,status,additions,deletions,changes}]}'
+gh api repos/actions/runner/compare/v2.338.0...v2.338.2 --jq '.files[]|{filename,patch}'
+cat experiments/g01-scaleset/go.mod
+```
+
+The Scale Set latest-release response remained `v0.5.0` at the pinned tag
+commit; the runner latest-release response was `v2.338.2`. The compare returned
+`ahead`, two commits and the dependency/tooling changes summarized below. These
+queries did not access the private target's package offer or perform a write.
+The upstream SDK `go.mod` output declares minimum `go 1.27.3`; the active G01
+module `go.mod` declares `go 1.27.4`, and G01 controller build admission
+requires exact `go1.27.4` metadata in
+[`cmd/g01-live/main.go`](../../experiments/g01-scaleset/cmd/g01-live/main.go#L254).
+
+The runner latest-release endpoint returned `v2.338.2`, published
+`2026-10-26T14:45:12Z`, at commit
+`d1eb12d4b115c301201de27d667284e1a80f2ab5`. Its official Linux ARM64 archive
+metadata reports 140,231,317 bytes and SHA-256
+`670adb2f268fe21dcbb58b3db0e0aa9d5b3bddfe2c651481336e561ff86de945`. This is
+GitHub release metadata; the archive was not downloaded or independently
+hashed, and no corresponding registry image manifest was checked.
+
+The GitHub compare `v2.338.0...v2.338.2` reported two patch commits:
+`e78522a9a7b01c3bcd7ac0da6e3a9bb6cd513a76` and
+`d1eb12d4b115c301201de27d667284e1a80f2ab5`. The changed-file list includes
+runner image tooling and dependency files. The checked patches update Docker
+`29.8.2` to `29.9.2`, Buildx `0.37.2` to `0.38.1`, Node 24 `24.21.0` to
+`24.22.1`, .NET SDK `8.0.425` to `8.0.427`, and several cryptography packages
+to `10.0.13`. Neither
+`src/Runner.Listener/CommandSettings.cs` nor
+`src/Runner.Listener/Runner.cs` appears in the compare's changed-file list, so
+the earlier v2.338.0 source observations for JIT parsing/materialization have
+no intervening source diff in this comparison. This says nothing about the
+unqualified package/image bytes or runtime behavior.
+
+The repository's byte-qualified ARM64 image remains runner `v2.338.0` at
+manifest `sha256:9644537b29b4799cb752a2f23a45a1e603cf74c3c5998241a1533f0e8c3dc649`.
+The private target's v2.338.0 offer was observed on 2026-10-25; it is a dated
+snapshot and was not rechecked here. Keep this as the last qualified candidate,
+not as a current availability or latest-release claim. Before any authorized
+canary, recheck the exact target's offered package and qualify the selected
+archive, ARM64 image manifest, runtime inputs and JIT boundary. A release tag or
+archive digest cannot replace the verified image-manifest digest.
+
+No archive download, image pull, Docker/runner execution, credential action,
+workflow dispatch, repository write or host-service operation was performed.
+The live canary, production provenance/trust-root authority, broker-only
+execution, conditional cleanup and runtime/isolation/resource qualification
+remain open. Issue #1 remains OPEN and Project #2 remains In progress.

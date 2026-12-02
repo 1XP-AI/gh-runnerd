@@ -1872,3 +1872,46 @@ test-synchronization changes only.
 The changes modify no production behavior and performed no live provider,
 runner or canary operation. Issue #1 remains OPEN and Project #2 remains In
 progress pending the remaining G01 live acceptance gates.
+
+### Upstream release and selected-pin recheck — 2026-12-02
+
+Read-only `gh` release queries on 2026-12-02 confirm that the selected Scale Set
+module remains the latest published upstream release: `github.com/actions/scaleset`
+`v0.5.0`, tag commit
+`af394d86c0d5024225238b0209043c70193bcfe6`. That upstream module declares Go
+`1.27.3` as its minimum. The active project root and experiment modules pin Go
+`1.27.4`, and G01 build admission requires exact `go1.27.4` build metadata;
+see the [2026-11-24 shared toolchain refresh](g01-sdk-v05-adoption.md#shared-toolchain-patch-refresh--2026-11-24).
+The selected integration remains the high-level listener plus independent
+reconciliation. No SDK or active Go pin change is indicated by this release
+check. It confirms public release identity only; it is not a production support
+promise or live qualification.
+
+The runner release has advanced to `v2.338.2`, tag commit
+`d1eb12d4b115c301201de27d667284e1a80f2ab5`, published 2026-10-26. GitHub
+release metadata lists the ARM64 archive as 140,231,317 bytes with SHA-256
+`670adb2f268fe21dcbb58b3db0e0aa9d5b3bddfe2c651481336e561ff86de945`. The
+source comparison from `v2.338.0` to `v2.338.2` contains two patch commits and
+changes runner dependencies and image tooling, including Node 24, .NET packages,
+Docker and Buildx. The compared file list does not include the previously
+inspected JIT parser or runner configuration materializer. These release and
+compare responses are metadata/source inventory, not downloaded archive or
+image-byte verification.
+
+The existing `liveworker.ImageReference` remains the ARM64 image manifest for
+runner `v2.338.0`, whose archive and image bytes were verified in the
+2026-10-25 snapshot. That is the last byte-qualified candidate, not a claim that
+`v2.338.0` is still offered to the private target or is the latest runner. The
+target-specific offer has not been rechecked for this update, and no `v2.338.2`
+archive or image was downloaded or qualified. Keep the current digest pinned
+until the candidate is reselected from a fresh target offer and the chosen
+archive/image bytes and runtime inputs are qualified; do not substitute the
+new release tag or its archive digest for an image-manifest digest.
+
+No workflow, Scale Set, runner, credential, Docker daemon, host service or
+repository policy was changed, and no canary was dispatched. Production
+provenance/trust-root authority, broker-only execution, provider-side
+conditional cleanup, trusted runtime/isolation/resource qualification and the
+separately authorized Linux ARM64/JIT canary remain open. Issue #1 remains OPEN
+and Project #2 remains In progress. Detailed release evidence is in the
+[runner checkpoint](g01-runner-release-checkpoint.md#2026-12-02-upstream-runner-release-refresh).
