@@ -64,6 +64,10 @@ type SDKAPI struct {
 	approval    Approval
 	credentials Credentials
 	options     []scaleset.HTTPOption
+	// queueHosts is frozen from Approval.ActionsHosts. It deliberately excludes
+	// the API endpoint host, which baselineWireAllowedHosts also permits for
+	// runtime API requests but must not authorize for server-provided queues.
+	queueHosts []string
 	// drainClientFactory is nil in production. Tests use it only to bind the
 	// pinned SDK client to an offline loopback transport while still exercising
 	// OpenDrainSession and MessageSessionClient together.
@@ -78,6 +82,8 @@ func NewSDKAPI(a Approval, c Credentials) (*SDKAPI, error) {
 }
 
 func newSDKAPIWithPollHook(a Approval, c Credentials, hook *drainPollHook) (*SDKAPI, error) {
+	a.ActionsHosts = slices.Clone(a.ActionsHosts)
+	a.Phases = slices.Clone(a.Phases)
 	if a.Validate(time.Now()) != nil || c.validate(a, time.Now()) != nil {
 		return nil, ErrApproval
 	}
@@ -96,7 +102,7 @@ func newSDKAPIWithPollHook(a Approval, c Credentials, hook *drainPollHook) (*SDK
 	if err != nil {
 		return nil, ErrApproval
 	}
-	return &SDKAPI{physical: transport, client: client, rest: retry, baseURL: "https://api.github.com", approval: a, credentials: c, options: options}, nil
+	return &SDKAPI{physical: transport, client: client, rest: retry, baseURL: "https://api.github.com", approval: a, credentials: c, options: options, queueHosts: slices.Clone(a.ActionsHosts)}, nil
 }
 
 // Keep the production transport construction separate so its TLS protocol and
@@ -418,8 +424,8 @@ func drainApprovedHostPort(value string) (string, string, bool) {
 	return host, port, true
 }
 
-func validDrainSessionWire(a Approval, id int, owner string, wire *baselineSessionFacts, session scaleset.RunnerScaleSetSession) bool {
-	if wire == nil || session.SessionID == [16]byte{} || wire.SessionID != session.SessionID.String() || wire.Owner != owner || session.OwnerName != owner || !validDrainQueueURL(wire.queueURL, a.ActionsHosts) || wire.queueURL != session.MessageQueueURL || !validDrainAuthorizationToken(wire.authorization) || wire.authorization != session.MessageQueueAccessToken || !wire.Statistics.completeDrain() || !wire.NestedSet || wire.SetID != id || wire.SetName != owner || wire.GroupID != a.RunnerGroupID || !wire.NestedStatistics.completeDrain() || !wire.Statistics.matches(session.Statistics) {
+func validDrainSessionWire(a Approval, queueHosts []string, id int, owner string, wire *baselineSessionFacts, session scaleset.RunnerScaleSetSession) bool {
+	if wire == nil || session.SessionID == [16]byte{} || wire.SessionID != session.SessionID.String() || wire.Owner != owner || session.OwnerName != owner || !validDrainQueueURL(wire.queueURL, queueHosts) || wire.queueURL != session.MessageQueueURL || !validDrainAuthorizationToken(wire.authorization) || wire.authorization != session.MessageQueueAccessToken || !wire.Statistics.completeDrain() || !wire.NestedSet || wire.SetID != id || wire.SetName != owner || wire.GroupID != a.RunnerGroupID || !wire.NestedStatistics.completeDrain() || !wire.Statistics.matches(session.Statistics) {
 		return false
 	}
 	set := session.RunnerScaleSet
@@ -427,6 +433,16 @@ func validDrainSessionWire(a Approval, id int, owner string, wire *baselineSessi
 		return false
 	}
 	return true
+}
+
+func (a *SDKAPI) sessionQueueHosts() []string {
+	if a == nil {
+		return nil
+	}
+	if a.queueHosts != nil {
+		return a.queueHosts
+	}
+	return a.approval.ActionsHosts
 }
 
 func (a *SDKAPI) CreateScaleSet(c context.Context, s *scaleset.RunnerScaleSet) (*scaleset.RunnerScaleSet, error) {
@@ -453,7 +469,7 @@ func (a *SDKAPI) OpenSession(c context.Context, id int, owner string) (Session, 
 	origin := wire.requestOrigin()
 	_, prefixKnown := wire.requestRuntimePathPrefix()
 	_, authorizationKnown := wire.requestAuthorizationValue()
-	if err != nil || session == nil || !wire.observed() || status != http.StatusOK || origin == "" || !prefixKnown || !authorizationKnown || !validDrainSessionWire(a.approval, id, owner, facts, session.Session()) {
+	if err != nil || session == nil || !wire.observed() || status != http.StatusOK || origin == "" || !prefixKnown || !authorizationKnown || !validDrainSessionWire(a.approval, a.sessionQueueHosts(), id, owner, facts, session.Session()) {
 		return nil, ErrRemote
 	}
 	return session, nil
@@ -490,7 +506,7 @@ func (a *SDKAPI) OpenDrainSession(c context.Context, id int, owner string, hook 
 	sessionOrigin := wire.requestOrigin()
 	sessionRuntimePathPrefix, prefixKnown := wire.requestRuntimePathPrefix()
 	sessionAuthorization, authorizationKnown := wire.requestAuthorizationValue()
-	if session == nil || !wire.observed() || status != http.StatusOK || sessionOrigin == "" || !prefixKnown || !authorizationKnown || !validDrainSessionWire(configured.approval, id, owner, sessionFacts, session.Session()) {
+	if session == nil || !wire.observed() || status != http.StatusOK || sessionOrigin == "" || !prefixKnown || !authorizationKnown || !validDrainSessionWire(configured.approval, configured.sessionQueueHosts(), id, owner, sessionFacts, session.Session()) {
 		return nil, ErrQuarantine
 	}
 	hook.mu.Lock()

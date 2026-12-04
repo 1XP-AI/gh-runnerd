@@ -95,5 +95,5 @@ func (a *SDKAPI) jitBoundaryAPI(s *jitBoundaryScope) (*SDKAPI, error) {
 		physical.CloseIdleConnections()
 		return nil, ErrApproval
 	}
-	return &SDKAPI{physical: physical, client: sdk, rest: client, baseURL: a.baseURL, approval: a.approval, credentials: a.credentials, options: options}, nil
+	return &SDKAPI{physical: physical, client: sdk, rest: client, baseURL: a.baseURL, approval: a.approval, credentials: a.credentials, options: options, queueHosts: slices.Clone(a.sessionQueueHosts())}, nil
 }

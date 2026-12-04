@@ -260,15 +260,15 @@ func TestValidDrainSessionWireRequiresExactQueueAuthorization(t *testing.T) {
 		NestedSet: true, SetID: 7, SetName: a.setName(), GroupID: a.RunnerGroupID,
 		queueURL: session.MessageQueueURL, authorization: token,
 	}
-	if !validDrainSessionWire(a, 7, a.setName(), wire, session) {
+	if !validDrainSessionWire(a, a.ActionsHosts, 7, a.setName(), wire, session) {
 		t.Fatal("matching queue authorization rejected")
 	}
 	wire.authorization = other
-	if validDrainSessionWire(a, 7, a.setName(), wire, session) {
+	if validDrainSessionWire(a, a.ActionsHosts, 7, a.setName(), wire, session) {
 		t.Fatal("different queue authorization accepted")
 	}
 	wire.authorization = ""
-	if validDrainSessionWire(a, 7, a.setName(), wire, session) {
+	if validDrainSessionWire(a, a.ActionsHosts, 7, a.setName(), wire, session) {
 		t.Fatal("missing queue authorization accepted")
 	}
 }
@@ -298,6 +298,37 @@ func TestTransportRejectsPlaintextOffHostAndProxyBeforeNetwork(t *testing.T) {
 	}
 	if api.rest.CheckRedirect(req, nil) != http.ErrUseLastResponse {
 		t.Fatal("redirect may forward credentials")
+	}
+}
+
+func TestNewSDKAPIFreezesApprovalHostSlices(t *testing.T) {
+	a := approval()
+	api, err := NewSDKAPI(a, credentials(a))
+	if err != nil {
+		t.Fatal("SDK construction failed")
+	}
+	approvedHost := a.ActionsHosts[0]
+	a.ActionsHosts[0] = "attacker.example"
+	a.Phases[0] = "unexpected-phase"
+
+	if api.approval.ActionsHosts[0] != approvedHost || api.approval.Phases[0] != "create" {
+		t.Fatal("SDK API retained caller-owned approval slices")
+	}
+	if got := api.sessionQueueHosts(); len(got) != 1 || got[0] != approvedHost {
+		t.Fatal("session queue allowlist changed with caller-owned approval")
+	}
+	for _, tc := range []struct {
+		host string
+		want bool
+	}{
+		{host: approvedHost, want: true},
+		{host: "attacker.example", want: false},
+	} {
+		req, _ := http.NewRequest(http.MethodGet, "https://"+tc.host+"/path", nil)
+		_, err := api.physical.Proxy(req)
+		if (err == nil) != tc.want {
+			t.Fatalf("transport proxy decision for %q: err=%v, want allowed=%t", tc.host, err, tc.want)
+		}
 	}
 }
 
