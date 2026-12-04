@@ -2309,3 +2309,35 @@ This closes a local `OpenSession` response-validation gap; it does not qualify
 live provider responses or close G01's trust-root, cleanup, runtime and canary
 gates. Issue #1 remains open and Project #2 In Progress on the last recorded
 state; live state was not refreshed.
+
+### G01 offline core requalification — 2026-12-04
+
+The complete local `core` profile passed at source commit
+`72ff5e7c9935f973c2a24470743c28681c26c397`, using Go 1.27.4, external build
+and module caches, disabled Go proxy/authentication, and an external temporary
+directory. The exact runner command was:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= \
+GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" \
+GOCACHEPROG= GOAUTH=off GOPROXY=off \
+TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP/go-tmp" \
+OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset \
+OFFLINE_EXPERIMENT_PROFILE=core \
+bash scripts/check-offline-experiments.sh
+```
+
+Result: exit 0, `offline experiment checks passed: 1 module(s)`. This profile
+covered the root/module checks and vet, current-source helper preparation,
+paired collection and replacement, acquire-loss, drain and ACK command
+partitions, the disjoint tagged test ranges, examples/fuzz seeds, terminal and
+storage partitions, and tagged `livecanary` vet. Two strict session test
+fixtures were corrected after this profile first exposed their missing
+loopback queue allowlist and nested runner Scale Set response; the final run
+passed those partitions as well. The separate `jit` profile was not part of
+this run.
+
+No GitHub Actions workflow, GitHub API, Scale Set, runner, credential or host
+service was invoked. The result is offline evidence only; it does not close
+the live trust-root, conditional cleanup, runtime/isolation or canary gates.
+Issue #1 remains open and Project #2 In Progress; live status was not refreshed.
