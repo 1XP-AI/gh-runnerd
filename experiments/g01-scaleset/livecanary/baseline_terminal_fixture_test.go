@@ -368,6 +368,36 @@ func TestPairedConditionalDeleteQuarantinesScaleSetBodyCloseFailure(t *testing.T
 	}
 }
 
+func TestPairedConditionalDeleteQuarantinesDeleteResponseCloseFailure(t *testing.T) {
+	a := approval()
+	var deleteRequests atomic.Int32
+	client := &http.Client{Transport: baselineRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodDelete || r.URL.Path != "/tenant/_apis/runtime/runnerscalesets/7" || r.Header.Get("If-Match") != `"fixture-v1"` {
+			return nil, errors.New("unexpected fixture delete request")
+		}
+		deleteRequests.Add(1)
+		return &http.Response{
+			StatusCode: http.StatusNoContent,
+			Header:     make(http.Header),
+			Body:       conditionalCleanupCloseErrorBody{Reader: strings.NewReader("")},
+			Request:    r,
+		}, nil
+	})}
+	api := &SDKAPI{rest: client, baseURL: "https://127.0.0.1:443", approval: a, credentials: credentials(a)}
+	fence := ScaleSetDeletionFence{
+		ScaleSetID: 7, ScaleSetName: a.setName(), RunnerGroupID: a.RunnerGroupID,
+		OwnerNonce: a.OwnerNonce, OwnershipLabel: a.setName(),
+		Statistics: scaleset.RunnerScaleSetStatistic{}, InventoryDigest: strings.Repeat("a", 64),
+		ETag: `"fixture-v1"`,
+	}
+	if err := api.DeleteScaleSetIfOwned(context.Background(), fence); !errors.Is(err, ErrQuarantine) {
+		t.Fatalf("conditional DELETE response close failure = %v, want quarantine", err)
+	}
+	if deleteRequests.Load() != 1 {
+		t.Fatalf("conditional DELETE requests = %d, want one request before quarantining close failure", deleteRequests.Load())
+	}
+}
+
 func TestPairedTerminalFixtureRefusesRunnerAddedBeforeSetDelete(t *testing.T) {
 	f := newTerminalFixture(t, true)
 	fixture := newExportedPairedFixture(t, f)

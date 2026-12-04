@@ -96,8 +96,11 @@ func (a *SDKAPI) DeleteScaleSetIfOwned(ctx context.Context, fence ScaleSetDeleti
 	if err != nil {
 		return ErrQuarantine
 	}
-	defer response.Body.Close()
 	if response.StatusCode != http.StatusNoContent {
+		_ = response.Body.Close()
+		return ErrQuarantine
+	}
+	if err := response.Body.Close(); err != nil {
 		return ErrQuarantine
 	}
 	return nil

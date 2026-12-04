@@ -2479,14 +2479,17 @@ remain forward compatible, while ambiguous ownership identity fails closed.
 The same read also ignored a `Body.Close()` error after receiving otherwise
 valid JSON and an ETag. A second RED fixture reproduced that acceptance; the
 adapter now rejects read and close errors before issuing any deletion fence.
+The conditional DELETE similarly treated an HTTP 204 as complete despite a
+body-close error. Its RED fixture returned nil; the adapter now reports
+quarantine unless the acknowledged response also closes cleanly.
 
 With the pinned Go 1.27.4 binary selected directly and build/module/temp caches
 on the external worktree volume, with Go proxy and checksum access disabled,
-the focused normal selector passed (2.103s), its race run passed (11.077s),
+the focused normal selector passed (2.074s), its race run passed (11.074s),
 and `go vet -tags=g01_pair_fixture ./livecanary` passed. The normal and race
-selectors covered both new regressions, the valid conditional delete path, and
-stale-ETag quarantine. The full core profile was not repeated; only the changed
-tagged cleanup boundary was rerun.
+selectors covered all three new regressions, the valid conditional delete
+path, and stale-ETag quarantine. The full core profile was not repeated; only
+the changed tagged cleanup boundary was rerun.
 
 Reproduction from the repository root; `GO1274` points to the direct Go 1.27.4
 binary, and the `EXTERNAL_*` variables point to directories on the worktree
@@ -2495,8 +2498,8 @@ volume:
 ```sh
 cd experiments/g01-scaleset
 export GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP"
-"$GO1274" test -tags=g01_pair_fixture ./livecanary -run '^(TestPairedConditionalDeleteRejectsDuplicateScaleSetIdentity|TestPairedConditionalDeleteQuarantinesScaleSetBodyCloseFailure|TestPairedTerminalFixtureUsesConditionalSetDelete|TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete)$' -count=1
-"$GO1274" test -race -tags=g01_pair_fixture ./livecanary -run '^(TestPairedConditionalDeleteRejectsDuplicateScaleSetIdentity|TestPairedConditionalDeleteQuarantinesScaleSetBodyCloseFailure|TestPairedTerminalFixtureUsesConditionalSetDelete|TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete)$' -count=1
+"$GO1274" test -tags=g01_pair_fixture ./livecanary -run '^(TestPairedConditionalDeleteRejectsDuplicateScaleSetIdentity|TestPairedConditionalDeleteQuarantinesScaleSetBodyCloseFailure|TestPairedConditionalDeleteQuarantinesDeleteResponseCloseFailure|TestPairedTerminalFixtureUsesConditionalSetDelete|TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete)$' -count=1
+"$GO1274" test -race -tags=g01_pair_fixture ./livecanary -run '^(TestPairedConditionalDeleteRejectsDuplicateScaleSetIdentity|TestPairedConditionalDeleteQuarantinesScaleSetBodyCloseFailure|TestPairedConditionalDeleteQuarantinesDeleteResponseCloseFailure|TestPairedTerminalFixtureUsesConditionalSetDelete|TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete)$' -count=1
 "$GO1274" vet -tags=g01_pair_fixture ./livecanary
 ```
 
