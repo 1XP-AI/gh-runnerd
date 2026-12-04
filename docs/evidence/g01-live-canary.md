@@ -2097,7 +2097,8 @@ permanent negative case in `TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAn
 The initial exactly-one-event fix was committed locally as `534615d`. The
 focused Go 1.27.4 regression command below was rerun on 2026-12-04 with the
 subsequent exact-job, duplicate-key, unsupported-root-key and BOM coverage; it
-passed:
+passed against the source subsequently committed as `42a7131`. The 12-test
+selector above passed against the same source.
 
 ```sh
 go1.27.4 test -run '^(TestG01CanaryWorkflowIsPhaseAgnostic|TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee|TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAndComments)$' -count=1 ./scripts
