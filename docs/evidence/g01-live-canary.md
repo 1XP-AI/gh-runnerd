@@ -2444,3 +2444,26 @@ PR quick check; no workflow was run or changed for this correction. No GitHub
 API, runner, Scale Set, credential, Docker, or host-service operation occurred,
 and live issue/Project state was not refreshed. Issue #1 remains open and
 Project #2 In progress.
+
+### G01 core requalification after recovery fix — 2026-12-04
+
+The full local G01 `core` profile passed at source commit
+`6f14bee62ce619187d094cbfb1cafd597906d6c5`, after the partial-reference
+recovery correction. The exact checked-in profile command was run with the
+Go 1.27.4 toolchain binary selected directly, and with build, module and
+temporary caches on the external worktree volume. Go proxy and checksum
+database access were disabled.
+
+Result: exit 0, `offline experiment checks passed: 1 module(s)`. This reran the
+G01 core partitions and vet against the recovery change, including the
+recovery regression, tagged command fixtures, paired and terminal fixtures,
+and the finite race-test partitions. The earlier focused recovery run also
+passed 20 normal repetitions, one race run, and `go vet ./...`; this full core
+run provides the broader affected-profile evidence. The separate `jit` profile
+was not rerun because this change only affects core recovery.
+
+No GitHub Actions workflow, GitHub API, Scale Set, runner, credential or host
+service was invoked. This remains offline evidence and does not satisfy the
+live trust-root, broker, provider-side conditional cleanup, runtime/isolation
+or separately authorized canary gates. Issue #1 remains OPEN and Project #2
+In progress.
