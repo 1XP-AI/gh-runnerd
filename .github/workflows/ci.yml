@@ -1,25 +1,6 @@
 name: Public CI
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - '**.go'
-      - 'go.mod'
-      - 'go.sum'
-      - 'go.work'
-      - 'go.work.sum'
-      - '**/go.mod'
-      - '**/go.sum'
-      - '**/go.work'
-      - '**/go.work.sum'
-      - 'LICENSE'
-      - 'docs/DEPENDENCIES.md'
-      - 'Makefile'
-      - 'scripts/**'
-      - 'experiments/**'
-      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:

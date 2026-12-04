@@ -2343,27 +2343,13 @@ func toolingYAMLDirectMappingLines(document, parent string) []string {
 	return entries
 }
 
-func toolingPublicWorkflowTriggersValid(workflow string) bool {
+func toolingManualWorkflowDispatchOnly(workflow string) bool {
 	events := toolingYAMLDirectMappingLines(workflow, "on")
-	if len(events) != 2 {
+	if len(events) != 1 {
 		return false
 	}
-	push, dispatch := false, false
-	for _, event := range events {
-		key, _, found := strings.Cut(event, ":")
-		if !found {
-			return false
-		}
-		switch strings.TrimSpace(key) {
-		case "push":
-			push = true
-		case "workflow_dispatch":
-			dispatch = true
-		default:
-			return false
-		}
-	}
-	return push && dispatch
+	key, _, found := strings.Cut(events[0], ":")
+	return found && strings.TrimSpace(key) == "workflow_dispatch"
 }
 
 func toolingPRWorkflowCancelsInProgress(workflow string) bool {
@@ -2376,15 +2362,23 @@ func toolingPRWorkflowCancelsInProgress(workflow string) bool {
 	return false
 }
 
-func TestToolingPublicWorkflowTriggersRejectExtraEvents(t *testing.T) {
-	workflow := `name: Public CI
-on:
-  push:
-  workflow_dispatch:
-  schedule:
-    - cron: '0 0 * * *'`
-	if toolingPublicWorkflowTriggersValid(workflow) {
-		t.Fatal("Public CI trigger contract accepted the extra schedule event")
+func TestToolingPublicWorkflowTriggersRequireManualDispatchOnly(t *testing.T) {
+	cases := []struct {
+		name     string
+		workflow string
+		want     bool
+	}{
+		{name: "manual only", workflow: "name: Public CI\non:\n  workflow_dispatch:", want: true},
+		{name: "push", workflow: "name: Public CI\non:\n  push:\n  workflow_dispatch:", want: false},
+		{name: "pull request", workflow: "name: Public CI\non:\n  pull_request:\n  workflow_dispatch:", want: false},
+		{name: "schedule", workflow: "name: Public CI\non:\n  workflow_dispatch:\n  schedule:\n    - cron: '0 0 * * *'", want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := toolingManualWorkflowDispatchOnly(tc.workflow); got != tc.want {
+				t.Fatalf("manual-only trigger validation = %t, want %t", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -2624,49 +2618,11 @@ func TestPublicWorkflowCapacityContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	workflow := string(workflowData)
-	pushStart := toolingActiveYAMLLineStart(workflow, "  push:")
-	dispatchStart := toolingActiveYAMLLineStart(workflow, "  workflow_dispatch:")
-	if pushStart < 0 || dispatchStart < 0 || dispatchStart <= pushStart {
-		t.Fatal("Public CI must keep push and workflow_dispatch triggers")
+	if !toolingManualWorkflowDispatchOnly(workflow) {
+		t.Fatal("Public CI must allow manual workflow_dispatch only")
 	}
-	pushTrigger := workflow[pushStart:dispatchStart]
-	branches := toolingWorkflowSequenceItems(t, pushTrigger, "branches")
-	if len(branches) != 1 || branches[0] != "main" {
-		t.Errorf("Public CI push branches = %v, want [main]", branches)
-	}
-	paths := toolingWorkflowSequenceItems(t, pushTrigger, "paths")
-	expectedPaths := []string{
-		"**.go",
-		"go.mod",
-		"go.sum",
-		"go.work",
-		"go.work.sum",
-		"**/go.mod",
-		"**/go.sum",
-		"**/go.work",
-		"**/go.work.sum",
-		"LICENSE",
-		"docs/DEPENDENCIES.md",
-		"Makefile",
-		"scripts/**",
-		"experiments/**",
-		".github/workflows/**",
-	}
-	for _, expectedPath := range expectedPaths {
-		if !toolingContainsString(paths, expectedPath) {
-			t.Errorf("Public CI push path filters omit %q", expectedPath)
-		}
-	}
-	if len(paths) != len(expectedPaths) {
-		t.Errorf("Public CI push path filters changed unexpectedly: got %v, want %v", paths, expectedPaths)
-	}
-	for _, path := range paths {
-		if !toolingContainsString(expectedPaths, path) {
-			t.Errorf("Public CI push path filters contain unexpected pattern %q", path)
-		}
-		if strings.HasPrefix(path, "docs/") && path != "docs/DEPENDENCIES.md" {
-			t.Errorf("Public CI must filter docs-only paths other than docs/DEPENDENCIES.md; found %q", path)
-		}
+	if toolingActiveYAMLLineStart(workflow, "  push:") >= 0 || toolingActiveYAMLLineStart(workflow, "  pull_request:") >= 0 {
+		t.Fatal("Public CI must not start automatically on pushes or pull requests")
 	}
 
 	concurrencyStart := toolingActiveYAMLLineStart(workflow, "concurrency:")
@@ -2796,10 +2752,6 @@ func TestPublicWorkflowCapacityContract(t *testing.T) {
 			t.Errorf("hosted workflow contains forbidden %q", forbidden)
 		}
 	}
-	if !toolingPublicWorkflowTriggersValid(workflow) {
-		t.Error("Public CI must run on main pushes/manual dispatch, not pull requests")
-	}
-
 	aggregator := jobs["checks"]
 	if !strings.Contains(aggregator, "name: Go checks") {
 		t.Error("required public check name Go checks is not preserved")
@@ -2884,6 +2836,12 @@ func TestPullRequestQuickWorkflowContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	workflow := string(workflowData)
+	if !toolingManualWorkflowDispatchOnly(workflow) {
+		t.Error("PR quick workflow must allow manual workflow_dispatch only")
+	}
+	if toolingActiveYAMLLineStart(workflow, "  pull_request:") >= 0 || toolingActiveYAMLLineStart(workflow, "  push:") >= 0 {
+		t.Error("PR quick workflow must not start automatically")
+	}
 	moduleData, err := os.ReadFile("../go.mod")
 	if err != nil {
 		t.Fatal(err)
@@ -2899,9 +2857,28 @@ func TestPullRequestQuickWorkflowContract(t *testing.T) {
 	for _, required := range []string{
 		"name: Pull Request Checks",
 		"name: Go checks",
-		"  pull_request:",
-		"types: [opened, synchronize, reopened]",
-		"permissions:\n  contents: read",
+		"  workflow_dispatch:",
+		"    inputs:",
+		"      pr_number:",
+		"      base_sha:",
+		"      head_sha:",
+		"PR_NUMBER: ${{ inputs.pr_number }}",
+		"BASE_SHA: ${{ inputs.base_sha }}",
+		"HEAD_SHA: ${{ inputs.head_sha }}",
+		"[[ \"$PR_NUMBER\" =~ ^[1-9][0-9]*$ ]]",
+		"[[ \"$BASE_SHA\" =~ ^[0-9a-f]{40}$ ]]",
+		"[[ \"$HEAD_SHA\" =~ ^[0-9a-f]{40}$ ]]",
+		"ref: refs/pull/${{ inputs.pr_number }}/head",
+		"name: Confirm exact open PR candidate",
+		"actual_head=\"$(git rev-parse HEAD)\"",
+		"if [[ \"$actual_head\" != \"$HEAD_SHA\" ]]",
+		"git cat-file -e \"${BASE_SHA}^{commit}\"",
+		"permissions:\n  contents: read\n  pull-requests: read",
+		"GH_TOKEN: ${{ github.token }}",
+		"gh api \"repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}\" --jq '[.state, .base.sha, .head.sha] | @tsv'",
+		"[[ \"$PR_STATE\" == \"open\" ]]",
+		"[[ \"$API_BASE_SHA\" == \"$BASE_SHA\" ]]",
+		"[[ \"$API_HEAD_SHA\" == \"$HEAD_SHA\" ]]",
 		"run: git diff --check \"$BASE_SHA...$HEAD_SHA\"",
 		"git diff --name-only --no-renames \"$BASE_SHA...$HEAD_SHA\"",
 		"module_change_pattern='^(experiments/g01-scaleset/|experiments/g02-auth/handoff/|experiments/g02-auth/(go\\.mod|go\\.sum)$)'",
@@ -2913,7 +2890,7 @@ func TestPullRequestQuickWorkflowContract(t *testing.T) {
 		"run: make fmt-check",
 		"run: make vet",
 		"go test -run '^$' -count=1 ./...",
-		"run: GOTOOLCHAIN=\"$GOTOOLCHAIN\" go test -run '^(TestPublicWorkflowCapacityContract|TestPullRequestQuickWorkflowContract|TestG01WorkflowModuleSelectionPredicate|TestToolingPRWorkflowToolchainIsScopedToQuickJob|TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected)$' -count=1 ./scripts",
+		"run: GOTOOLCHAIN=\"$GOTOOLCHAIN\" go test -run '^(TestPublicWorkflowCapacityContract|TestPullRequestQuickWorkflowContract|TestToolingPublicWorkflowTriggersRequireManualDispatchOnly|TestG01WorkflowModuleSelectionPredicate|TestToolingPRWorkflowToolchainIsScopedToQuickJob|TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected)$' -count=1 ./scripts",
 		"run: make deps",
 		"run: make licenses",
 		"run: make vuln",

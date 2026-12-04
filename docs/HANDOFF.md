@@ -265,24 +265,26 @@ For every new issue, after checking for an explicit current user override:
 
 ## Incremental validation and review handoff
 
-Use focused validation while the candidate is changing and the PR quick gate once
-the candidate is stable. Keep intermediate commits local. The writer owns
+Use focused local validation while the candidate is changing. The writer owns
 meaningful red -> minimal green -> refactor evidence and focused unit/negative
 checks; an explicit `make fast` module/package/test selector may help with local
-iteration, but it is fail-closed and never represents `make check` or CI success.
-Push one batched stable candidate, then consume the PR quick check once. The full
-Public CI matrix runs after the resulting source-affecting merge on `main`; pure
-documentation pushes are filtered out. After a review fix,
-batch all actionable fixes before the next candidate push. Do not repeat a check
-for an unchanged SHA, unchanged risk boundary or already conclusive result.
+iteration, but it is fail-closed and never represents `make check`.
+Run `make check` once on the stable source-affecting candidate SHA before merge.
+Documentation-only candidates use diff, link and secret-pattern checks. Keep intermediate
+commits local and batch changes before one candidate push. Both hosted workflows
+are manual-dispatch only: run the PR quick workflow with exact PR/base/head
+identities or Public CI on a selected ref only when hosted evidence is needed.
+After a review fix, batch changes, rerun relevant local checks and update the
+exact-head review. Do not repeat a check for an unchanged SHA, risk boundary or
+conclusive result.
 
 | Role | Handoff contract |
 |---|---|
 | Writer | Batch all source, documentation and finding-ledger changes before one candidate push; include exact commands/results and `git diff --check`. |
-| Independent reviewers | Inspect the immutable candidate and shared exact-source hosted CI evidence; run delta/risk probes only. Add the independent Luna max security/recovery pass for applicable boundaries. |
+| Independent reviewers | Inspect the immutable candidate and its same-SHA local gate record (`make check` for source changes, documentation checks for prose-only changes); run delta/risk probes only. Add the independent Luna max security/recovery pass for applicable boundaries. |
 | Coordinator | Audit the issue contract, changed surface, ledger and exact-head evidence; coordinate fixes. Do not act as a third full-suite tester. |
-| CI / merge | Hosted PR quick checks are the premerge source gate. GitHub Codex must review the exact final HEAD, including stale/outdated findings, and the PR quick check must pass for that SHA. |
-| Main / release | `main` Public CI is the complete postmerge integration matrix. Release, macOS, soak and trusted/live checks are required only for their applicable qualification, on a reviewed immutable commit with explicit maintainer authorization; no mandatory security gate is deferred. |
+| CI / merge | GitHub Codex must review the exact final HEAD, including stale/outdated findings; source changes require same-SHA local `make check`, while prose-only changes require diff/link/secret checks. Hosted PR checks are manual and optional. |
+| Main / release | Public CI is an optional manual hosted integration matrix. Release, macOS, soak and trusted/live checks are required only for their applicable qualification, on a reviewed immutable commit with explicit maintainer authorization; no mandatory security gate is deferred. |
 
 Carry every finding into each candidate ledger with the original finding URL,
 immutable source SHA and a triage disposition, then record final delta sign-off for
@@ -292,13 +294,14 @@ P2/P3 hardening item may be grouped into a linked follow-up issue; routine P2/P3
 findings must be read once, recorded and closed without a fix or issue. Neither
 class blocks the candidate solely by severity. New internal full review is limited
 to a changed risk or interface boundary; ordinary fixes receive delta review. After
-a blocking fix push, obtain fresh exact-head Codex review and the PR quick check;
-do not request repetitive Codex reviews mid-edit. The postmerge `main` matrix is
-integration evidence and never substitutes for premerge evidence.
+a blocking fix, rerun relevant local checks and obtain fresh exact-head Codex
+review; do not request repetitive Codex reviews mid-edit. Dispatch hosted Actions
+only when a specific integration question requires them; they do not run on every
+PR update or merge.
 
 Suggested handoff prompt to give the next agent:
 
-> Work on ISSUE_URL in `1XP-AI/gh-runnerd`. Use `gpt-luna-max` by default or the issue's explicit `grok-high` override, and one active goal exactly equal to the issue's Goal statement; do not invent a token budget. Independent review uses `gpt-luna-max` unless the user explicitly selects another allowed route. Read `AGENTS.md`, `docs/EXECUTION.md`, the plan, the linked ADRs and the current Project item. Verify dependencies first. Create the goal and isolated branch/worktree, then set the item to In progress. Follow meaningful red test -> minimal green implementation -> refactor -> boundary/failure tests. Keep intermediate commits local, push one batched candidate and consume the PR quick check once; do not run the full suite or request Codex review for every commit. The complete Public CI matrix runs after source-affecting merges on `main`; documentation-only pushes are filtered out. Preserve no-secrets, no-busy-kill, owned-cleanup, stable-idempotency and trusted-native invariants. Do not change live runners, Docker context, App/Keychain/launchd state or GitHub credentials without explicit maintainer authorization. Open one focused PR with exact commands/results, red evidence, gaps and rollback notes. Obtain independent `gpt-luna-max` review, then the exact-head GitHub Codex review before merge. Update the Project, issue and goal only when their actual state changes. A missing allowed Project Agent option is a routing failure; do not substitute Astra or silently fall back.
+> Work on ISSUE_URL in `1XP-AI/gh-runnerd`. Use `gpt-luna-max` by default or the issue's explicit `grok-high` override, and one active goal exactly equal to the issue's Goal statement; do not invent a token budget. Independent review uses `gpt-luna-max` unless the user explicitly selects another allowed route. Read `AGENTS.md`, `docs/EXECUTION.md`, the plan, the linked ADRs and the current Project item. Verify dependencies first. Create the goal and isolated branch/worktree, then set the item to In progress. Follow meaningful red test -> minimal green implementation -> refactor -> boundary/failure tests. Run focused local checks while editing and `make check` once on a stable source-affecting candidate SHA; use diff/link/secret checks for prose-only changes. GitHub Actions workflows are manual-dispatch only; dispatch PR quick checks with exact PR/base/head identities or Public CI on a selected ref only when hosted evidence is needed. Preserve no-secrets, no-busy-kill, owned-cleanup, stable-idempotency and trusted-native invariants. Do not change live runners, Docker context, App/Keychain/launchd state or GitHub credentials without explicit maintainer authorization. Open one focused PR with exact commands/results, red evidence, gaps and rollback notes. Obtain independent `gpt-luna-max` review, then exact-head GitHub Codex review before merge. Update the Project, issue and goal only when their actual state changes. A missing allowed Project Agent option is a routing failure; do not substitute Astra or silently fall back.
 
 ## Per-issue Project workflow
 
@@ -504,19 +507,19 @@ Preserve these invariants:
 
 ### 5. Review, PR and exact-head gate
 
-Run focused checks appropriate to the changed surface while editing, then batch
-source, docs and finding-ledger changes into one stable review candidate. Public
-PR quick checks must not require live App credentials, local runner access or the
-unreleased manager. The PR quick workflow supplies the candidate gate; the full
-Public CI matrix runs after source-affecting merges on `main`; documentation-only
-pushes are filtered out. Local `make check` is available on
-demand but is not an automatic per-commit requirement. Trusted hardware/live
-tests require a reviewed immutable commit and explicit maintainer-triggered
-execution on the scoped runner group.
+Run focused local checks while editing, then batch source, docs and finding-ledger
+changes into one stable review candidate. Public hosted workflows never require
+live App credentials, local runner access or the unreleased manager. `make check`
+is the complete local gate for source-affecting changes; run it once on the exact
+SHA before merge. Prose-only changes use diff, link and secret-pattern checks.
+The PR quick workflow and full Public CI matrix are manual-dispatch only, for
+cases where hosted integration evidence is needed. Trusted hardware/live tests
+require a reviewed immutable commit and explicit maintainer-triggered execution
+on the scoped runner group.
 
 ```sh
 git diff --check
-make check                    # optional local full confidence; PR quick checks are the candidate gate
+make check                    # complete local source gate; run once on the exact SHA
 git add path/to/changed/files
 git commit -m "..."
 git push -u origin "$BRANCH"
@@ -561,7 +564,9 @@ finding arrives after merge, create a fresh issue-linked fix PR against current
 Immediately before merging:
 
 1. fetch the PR and verify the head SHA has not changed;
-2. verify the PR quick check is successful for that same SHA;
+2. verify the local source gate (`make check`) or prose-only documentation checks
+   passed on that same SHA; if a hosted workflow was manually dispatched,
+   confirm it validated the requested open PR and exact head;
 3. verify the exact-head Codex review is complete, every finding is triaged, and
    all blocking findings are resolved or rebutted;
 4. copy the SHA named by the completed exact-head review (clean or containing only
@@ -734,6 +739,7 @@ Before handing work onward, confirm:
       non-blocking findings have linked follow-up issues, and routine findings
       have a one-time disposition; post-fix review was requested and awaited when
       a blocking fix was pushed.
-- [ ] PR quick checks are green for the SHA being merged; the resulting `main`
-      Public CI run is recorded separately after merge.
+- [ ] `make check` passed for source-affecting changes or documentation checks
+      passed for prose-only changes; optional manually dispatched hosted workflows
+      record their exact SHA and reason.
 - [ ] Issue, Project, PR, branch and goal states match reality.

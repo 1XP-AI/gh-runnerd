@@ -8,13 +8,15 @@ documentation-only changes record why no artificial test is needed. Use
 `make fast` only with explicit `FAST_MODULE`, `FAST_PACKAGE` and `FAST_TEST`
 selectors; it fails closed for missing or no-match selectors and is not the full
 gate. Keep intermediate commits local. Batch source, documentation and
-finding-ledger fixes before pushing one stable review candidate rather than
-launching hosted CI and a review for every local commit. Repeat the PR quick gate
-only after the head or relevant risk boundary changes.
+finding-ledger fixes before pushing one stable review candidate. Run `make check`
+once on a source-affecting candidate before merge; use diff, link and secret-pattern
+checks for prose-only changes. Hosted Actions remain idle unless a manual run is
+explicitly requested for hosted evidence.
 
-Independent reviewers use the immutable candidate source and exact-source CI
-evidence, adding delta/risk probes instead of repeating the complete suite. A
-second independent security/recovery pass remains required when the changed
+Independent reviewers use the immutable candidate source and its same-SHA
+local `make check` evidence, adding delta/risk probes instead of repeating the
+complete suite. A second independent security/recovery pass remains required
+when the changed
 boundary warrants it. The coordinator audits the contract, ledger and evidence;
 the coordinator is not a third full-suite tester. Carry resolved findings forward
 with their original URL, source SHA and resolution evidence, and sign off the
@@ -22,16 +24,17 @@ final delta against the exact candidate SHA. Group only valuable non-blocking
 hardening into follow-up issues; give routine P2/P3/nit findings a one-time
 disposition instead of opening speculative work.
 
-The public baseline is documented in [CI.md](docs/CI.md). `make check` remains the
-complete local validation suite, while the hosted PR quick workflow is the required
-stable candidate gate; neither is an automatic per-commit requirement. The full
-Public CI matrix runs once on source-affecting merges to `main` as integration
-evidence rather than on every PR push; documentation-only pushes are filtered
-out. The final merge gate still requires exact-head GitHub Codex
-review, the PR quick check for that same SHA, stale/outdated finding inspection
-and triage, resolution or rebuttal of every blocking finding, linked follow-up
-issues for valuable non-blocking hardening, one-time dispositions for routine
-findings, and any applicable security second pass.
+The public baseline is documented in [CI.md](docs/CI.md). `make check` is the
+complete local validation gate and must pass on the stable source-affecting
+candidate SHA before merge. Documentation-only changes use diff, link and
+secret-pattern checks without artificial Go tests. Both hosted workflows are
+manual-dispatch only: the PR quick workflow verifies an open PR and its actual
+base/head against the supplied SHAs, while Public CI runs the selected
+ref when hosted integration evidence is needed. The final merge gate requires
+exact-head GitHub Codex review, stale/outdated finding inspection and triage,
+resolution or rebuttal of every blocking finding, linked follow-up issues for
+valuable non-blocking hardening, one-time dispositions for routine findings, and
+any applicable security second pass.
 
 Release, macOS, soak and other trusted/live checks run before the applicable
 release or live qualification only, with an immutable reviewed commit and

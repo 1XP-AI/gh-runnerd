@@ -41,13 +41,17 @@ Do not manufacture red evidence after implementation, count snapshots as safety 
 
 ## CI policy
 
-Bootstrap public PR checks on GitHub-hosted standard Linux with diff hygiene,
-format/vet, build, compile-only package checks, dependency/license checks and
-`govulncheck`. Run the complete unit, race, fuzz and offline-experiment matrix on
-source-affecting merges to `main`, not on every PR push; documentation-only
-pushes are filtered out. Pin action commits and dependency versions. Split
-deterministic tests from credentialed hardware suites; skipped tests must be
-visible and never count as passing evidence.
+Run focused checks locally while editing and the complete `make check` gate once
+on a stable source-affecting candidate SHA before merge. Documentation-only
+changes use diff, link and secret-pattern checks. GitHub-hosted `pr-fast.yml` and
+Public CI workflows are available through explicit `workflow_dispatch` only; no PR,
+push or merge starts an Actions run automatically. The manual PR check requires
+an exact open PR number and actual base/head SHAs, then verifies the fetched head
+before it checks the diff. Public CI runs the complete unit, race, fuzz and offline
+experiment matrix on the selected ref when hosted integration evidence is needed.
+Pin action commits and dependency versions. Split deterministic tests from
+credentialed hardware suites; skipped tests must be visible and never count as
+passing evidence.
 
 Trusted hardware tests use reviewed immutable commits, maintainer-triggered runs and scoped credentials on a dedicated pool. No public-fork `pull_request_target` checkout onto local runners. Test the Linux provider on ARM64 hardware. A hosted check must not require the unreleased runner manager itself to work.
 
