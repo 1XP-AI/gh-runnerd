@@ -3,12 +3,15 @@
 package livecanary
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +21,7 @@ import (
 
 	"github.com/1XP-AI/gh-runnerd/experiments/g01-scaleset/liveworker"
 	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
+	"github.com/actions/scaleset"
 )
 
 type terminalFixture struct {
@@ -29,6 +33,10 @@ type terminalFixture struct {
 	injectedRunnerBeforeSetDelete                                                   atomic.Bool
 	beforeSetDelete                                                                 func()
 }
+
+type conditionalCleanupCloseErrorBody struct{ io.Reader }
+
+func (conditionalCleanupCloseErrorBody) Close() error { return errors.New("fixture close failure") }
 
 func runPairedTerminalForTest(ctx context.Context, files PairedTerminalFiles, credentials Credentials) error {
 	return runPairedTerminalOwned(ctx, files, credentials, nil, nil)
@@ -254,6 +262,109 @@ func TestPairedConditionalDeleteRejectsNonLoopbackBeforeInventory(t *testing.T) 
 	}
 	if requests.Load() != 0 {
 		t.Fatalf("non-loopback adapter attempted %d REST requests before refusal", requests.Load())
+	}
+}
+
+func TestPairedConditionalDeleteRejectsDuplicateScaleSetIdentity(t *testing.T) {
+	a := approval()
+	set := scaleset.RunnerScaleSet{
+		ID:            7,
+		Name:          a.setName(),
+		RunnerGroupID: a.RunnerGroupID,
+		Labels:        []scaleset.Label{{Name: a.setName(), Type: "System"}},
+		RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true},
+		Statistics:    &scaleset.RunnerScaleSetStatistic{},
+	}
+	valid, err := json.Marshal(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		key  string
+	}{
+		{name: "exact duplicate", key: "id"},
+		{name: "case folded duplicate", key: "ID"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prefix := []byte(`{"` + tc.key + `":8,`)
+			wire := bytes.Replace(valid, []byte("{"), prefix, 1)
+			if bytes.Equal(wire, valid) {
+				t.Fatal("fixture did not inject the duplicate identity")
+			}
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/actions/runners"):
+					_, _ = io.WriteString(w, `{"total_count":0,"runners":[]}`)
+				case r.Method == http.MethodGet && r.URL.Path == "/tenant/_apis/runtime/runnerscalesets/7":
+					w.Header().Set("ETag", `"fixture-v1"`)
+					_, _ = w.Write(wire)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+
+			api := &SDKAPI{rest: server.Client(), baseURL: server.URL, approval: a, credentials: credentials(a)}
+			inventory, err := api.Inventory(context.Background())
+			if err != nil {
+				t.Fatalf("fixture inventory: %v", err)
+			}
+			expected := ScaleSetDeletionExpectation{
+				ScaleSetID: 7, ScaleSetName: a.setName(), RunnerGroupID: a.RunnerGroupID,
+				OwnerNonce: a.OwnerNonce, OwnershipLabel: a.setName(),
+				Statistics: scaleset.RunnerScaleSetStatistic{}, InventoryDigest: inventory,
+			}
+			if fence, err := api.PrepareScaleSetDeletion(context.Background(), expected); !errors.Is(err, ErrQuarantine) || fence != (ScaleSetDeletionFence{}) {
+				t.Fatalf("ambiguous Scale Set identity = fence %+v, err %v; want quarantine without a fence", fence, err)
+			}
+		})
+	}
+}
+
+func TestPairedConditionalDeleteQuarantinesScaleSetBodyCloseFailure(t *testing.T) {
+	a := approval()
+	set := scaleset.RunnerScaleSet{
+		ID:            7,
+		Name:          a.setName(),
+		RunnerGroupID: a.RunnerGroupID,
+		Labels:        []scaleset.Label{{Name: a.setName(), Type: "System"}},
+		RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true},
+		Statistics:    &scaleset.RunnerScaleSetStatistic{},
+	}
+	valid, err := json.Marshal(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: baselineRoundTrip(func(r *http.Request) (*http.Response, error) {
+		header := make(http.Header)
+		header.Set("Content-Type", "application/json")
+		var body io.ReadCloser
+		switch {
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/actions/runners"):
+			body = io.NopCloser(strings.NewReader(`{"total_count":0,"runners":[]}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/tenant/_apis/runtime/runnerscalesets/7":
+			header.Set("ETag", `"fixture-v1"`)
+			body = conditionalCleanupCloseErrorBody{Reader: strings.NewReader(string(valid))}
+		default:
+			return nil, errors.New("unexpected fixture request")
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: header, Body: body, Request: r}, nil
+	})}
+	api := &SDKAPI{rest: client, baseURL: "https://127.0.0.1:443", approval: a, credentials: credentials(a)}
+	inventory, err := api.Inventory(context.Background())
+	if err != nil {
+		t.Fatalf("fixture inventory: %v", err)
+	}
+	expected := ScaleSetDeletionExpectation{
+		ScaleSetID: 7, ScaleSetName: a.setName(), RunnerGroupID: a.RunnerGroupID,
+		OwnerNonce: a.OwnerNonce, OwnershipLabel: a.setName(),
+		Statistics: scaleset.RunnerScaleSetStatistic{}, InventoryDigest: inventory,
+	}
+	if fence, err := api.PrepareScaleSetDeletion(context.Background(), expected); !errors.Is(err, ErrQuarantine) || fence != (ScaleSetDeletionFence{}) {
+		t.Fatalf("Scale Set response close failure = fence %+v, err %v; want quarantine without a fence", fence, err)
 	}
 }
 

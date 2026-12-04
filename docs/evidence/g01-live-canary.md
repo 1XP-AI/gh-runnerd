@@ -2467,3 +2467,40 @@ service was invoked. This remains offline evidence and does not satisfy the
 live trust-root, broker, provider-side conditional cleanup, runtime/isolation
 or separately authorized canary gates. Issue #1 remains OPEN and Project #2
 In progress.
+
+### G01 conditional-cleanup fixture rejects ambiguous identity — 2026-12-04
+
+The tagged loopback cleanup adapter's `PrepareScaleSetDeletion` decoded the
+provider Scale Set with `json.Unmarshal` alone. The RED regression sent both
+an exact duplicate `id` and a case-folded `ID`/`id`; the decoder accepted each
+ambiguous response and returned a deletion fence. The adapter now applies the
+shared recursive duplicate-key check before typed decoding. Unknown SDK fields
+remain forward compatible, while ambiguous ownership identity fails closed.
+The same read also ignored a `Body.Close()` error after receiving otherwise
+valid JSON and an ETag. A second RED fixture reproduced that acceptance; the
+adapter now rejects read and close errors before issuing any deletion fence.
+
+With the pinned Go 1.27.4 binary selected directly and build/module/temp caches
+on the external worktree volume, with Go proxy and checksum access disabled,
+the focused normal selector passed (2.103s), its race run passed (11.077s),
+and `go vet -tags=g01_pair_fixture ./livecanary` passed. The normal and race
+selectors covered both new regressions, the valid conditional delete path, and
+stale-ETag quarantine. The full core profile was not repeated; only the changed
+tagged cleanup boundary was rerun.
+
+Reproduction from the repository root; `GO1274` points to the direct Go 1.27.4
+binary, and the `EXTERNAL_*` variables point to directories on the worktree
+volume:
+
+```sh
+cd experiments/g01-scaleset
+export GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP"
+"$GO1274" test -tags=g01_pair_fixture ./livecanary -run '^(TestPairedConditionalDeleteRejectsDuplicateScaleSetIdentity|TestPairedConditionalDeleteQuarantinesScaleSetBodyCloseFailure|TestPairedTerminalFixtureUsesConditionalSetDelete|TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete)$' -count=1
+"$GO1274" test -race -tags=g01_pair_fixture ./livecanary -run '^(TestPairedConditionalDeleteRejectsDuplicateScaleSetIdentity|TestPairedConditionalDeleteQuarantinesScaleSetBodyCloseFailure|TestPairedTerminalFixtureUsesConditionalSetDelete|TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete)$' -count=1
+"$GO1274" vet -tags=g01_pair_fixture ./livecanary
+```
+
+The untagged pinned SDK still does not implement conditional deletion, and this
+fixture does not establish provider-side atomic ETag behavior. No GitHub API,
+Scale Set, runner, credential, Docker, host service, or workflow was invoked.
+The cleanup limitation and separate live canary gate remain unresolved.
