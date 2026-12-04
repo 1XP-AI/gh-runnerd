@@ -1326,6 +1326,9 @@ func toolingG01CanaryMappingEntry(line string) (string, string, bool) {
 func toolingG01CanaryDispatchStart(workflow string) (int, int, bool) {
 	onFound := false
 	onChildIndent := -1
+	onEventCount := 0
+	dispatchStart := -1
+	dispatchIndent := -1
 	offset := 0
 	for _, rawLine := range strings.SplitAfter(workflow, "\n") {
 		line := toolingG01CanaryActiveYAMLLine(rawLine)
@@ -1346,20 +1349,27 @@ func toolingG01CanaryDispatchStart(workflow string) (int, int, bool) {
 			continue
 		}
 		if indent == 0 {
-			return 0, 0, false
+			break
 		}
 		if onChildIndent < 0 {
 			onChildIndent = indent
 		}
-		if indent == onChildIndent && found && key == "workflow_dispatch" {
-			if value != "" {
-				return 0, 0, false
+		if indent == onChildIndent && found {
+			onEventCount++
+			if key == "workflow_dispatch" {
+				if value != "" {
+					return 0, 0, false
+				}
+				dispatchStart = offset
+				dispatchIndent = indent
 			}
-			return offset, indent, true
 		}
 		offset += len(rawLine)
 	}
-	return 0, 0, false
+	if onEventCount != 1 || dispatchStart < 0 {
+		return 0, 0, false
+	}
+	return dispatchStart, dispatchIndent, true
 }
 
 func toolingG01CanaryWorkflowPhaseAgnostic(workflow string) bool {
@@ -1404,32 +1414,85 @@ func TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee(t *testin
 		t.Fatal(err)
 	}
 	workflow := string(workflowData)
-	approvalStart := strings.Index(workflow, "  approval:\n")
-	canaryStart := strings.Index(workflow, "  canary:\n")
+	jobsStart := toolingActiveYAMLLineStart(workflow, "jobs:")
+	if jobsStart < 0 {
+		t.Fatal("G01 caller must define its jobs after workflow-level policy")
+	}
+	workflowPolicy := workflow[:jobsStart]
+	if !toolingHasActiveYAMLLine(workflowPolicy, "permissions: {}") {
+		t.Error("G01 caller must grant no workflow-level token permissions")
+	}
+	concurrencyStart := toolingActiveYAMLLineStart(workflowPolicy, "concurrency:")
+	if concurrencyStart < 0 {
+		t.Fatal("G01 caller must bound concurrent canary runs")
+	}
+	concurrency := workflowPolicy[concurrencyStart:]
+	for _, required := range []string{
+		"  group: g01-private-canary",
+		"  cancel-in-progress: false",
+	} {
+		if !toolingHasActiveYAMLLine(concurrency, required) {
+			t.Errorf("G01 caller concurrency policy missing %q", required)
+		}
+	}
+	approvalStart := toolingActiveYAMLLineStart(workflow, "  approval:")
+	canaryStart := toolingActiveYAMLLineStart(workflow, "  canary:")
 	if approvalStart < 0 || canaryStart <= approvalStart {
 		t.Fatal("G01 caller must put the protected approval job before the canary job")
 	}
 	approval := workflow[approvalStart:canaryStart]
 	canary := workflow[canaryStart:]
-	for _, required := range []string{
+	guardLines := []string{
 		"    if: >-",
-		"github.event_name == 'workflow_dispatch'",
-		"github.ref_protected == true",
-		"github.ref == 'refs/heads/main'",
-		"github.workflow_ref ==",
+		"      github.event_name == 'workflow_dispatch' &&",
+		"      github.ref_protected == true &&",
+		"      github.ref == 'refs/heads/main' &&",
+		"      github.workflow_ref ==",
+		"      format('{0}/.github/workflows/canary.yml@refs/heads/main', github.repository)",
+	}
+	for _, required := range guardLines {
+		if !toolingHasActiveYAMLLine(approval, required) {
+			t.Errorf("G01 approval job missing %q", required)
+		}
+	}
+	for _, required := range []string{
 		"    runs-on: ubuntu-latest",
 		"    environment: g01-canary-approval",
 		"    permissions: {}",
 	} {
-		if !strings.Contains(approval, required) {
+		if !toolingHasActiveYAMLLine(approval, required) {
 			t.Errorf("G01 approval job missing %q", required)
 		}
 	}
-	if !strings.Contains(canary, "    needs: approval\n") {
+	for _, required := range guardLines {
+		if !toolingHasActiveYAMLLine(canary, required) {
+			t.Errorf("G01 canary job missing protected caller condition %q", required)
+		}
+	}
+	if !toolingHasActiveYAMLLine(canary, "    needs: approval") {
 		t.Error("G01 canary job must wait for the protected approval job")
 	}
-	if !strings.Contains(canary, "    uses: OWNER/REPO/.github/workflows/REVIEWED_CALLEE.yml@FULL_SHA\n") {
+	if toolingHasActiveYAMLLine(canary, "    permissions:") {
+		t.Error("G01 canary job must inherit no token permissions from the caller")
+	}
+	if !toolingHasActiveYAMLLine(canary, "    uses: OWNER/REPO/.github/workflows/REVIEWED_CALLEE.yml@FULL_SHA") {
 		t.Error("G01 caller must invoke the reviewed callee through a full-SHA placeholder")
+	}
+	if strings.Count(workflow, "uses: ") != 1 {
+		t.Error("G01 caller must contain only its single reusable-workflow call")
+	}
+	if strings.Count(workflow, "run: ") != 1 || !toolingHasActiveYAMLLine(approval, "        run: printf '%s\\n' 'g01_environment_approved=true'") {
+		t.Error("G01 approval job must not execute additional commands")
+	}
+	for _, forbidden := range []string{"secrets:", "with:", "actions/checkout", "container:", "services:", "docker.sock", "curl ", "wget "} {
+		if strings.Contains(workflow, forbidden) {
+			t.Errorf("G01 caller must not include %q", forbidden)
+		}
+	}
+	for _, placeholder := range []string{"__G01_OWNER_NONCE__", "OWNER/REPO", "REVIEWED_CALLEE", "FULL_SHA"} {
+		if strings.Count(workflow, placeholder) != 1 {
+			t.Errorf("G01 caller placeholder %q must occur exactly once", placeholder)
+		}
 	}
 }
 
@@ -1442,6 +1505,21 @@ jobs:
     steps: []`
 	if toolingG01CanaryWorkflowPhaseAgnostic(workflowDispatchJobWithoutTrigger) {
 		t.Error("G01 canary contract accepted a job identifier as a workflow_dispatch trigger")
+	}
+
+	for _, test := range []struct {
+		name     string
+		triggers string
+	}{
+		{name: "push before dispatch", triggers: "  push:\n  workflow_dispatch:\n"},
+		{name: "push after dispatch", triggers: "  workflow_dispatch:\n  push:\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			workflow := "on:\n" + test.triggers + "jobs:\n  canary:\n    runs-on: ubuntu-latest"
+			if toolingG01CanaryWorkflowPhaseAgnostic(workflow) {
+				t.Error("G01 canary contract accepted an automatic push trigger alongside workflow_dispatch")
+			}
+		})
 	}
 
 	quotedPhaseInput := `on:
