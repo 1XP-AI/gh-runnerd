@@ -2042,6 +2042,14 @@ fail with `G01 caller jobs = [unexpected approval canary]`; after restoring the
 inactive template, the focused tests passed. Each expected render placeholder
 must occur once.
 
+A deeper self-review found that `toolingWorkflowJobs` stored identifiers in a
+map without rejecting duplicate YAML job keys. An empty duplicate `approval:`
+inserted before the valid approval block was accepted by the exact-job
+assertion. The helper now fails on a duplicate identifier before map insertion;
+the same mutation fails with `workflow has duplicate job identifier "approval"`.
+After restoring the template, all three focused tests passed again. Its SHA-256
+remains `a2368a3d6a20a0145585b8f37ac90696c6d0418726206756f3b29c2f6ba97131`.
+
 The focused Go 1.27.4 regression command passed with the detector fix committed
 locally as `534615d` and this follow-up exact-job assertion present:
 

@@ -2630,6 +2630,9 @@ func toolingWorkflowJobs(t *testing.T, workflow string) map[string]string {
 			continue
 		}
 		name = strings.TrimSuffix(name, ":")
+		if _, exists := starts[name]; exists {
+			t.Fatalf("workflow has duplicate job identifier %q", name)
+		}
 		starts[name] = index
 		names = append(names, name)
 	}
