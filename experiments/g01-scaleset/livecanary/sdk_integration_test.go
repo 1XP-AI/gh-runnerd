@@ -54,7 +54,7 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 			}
 			a := approval()
 			j := &memoryJournal{}
-			acks, acquires, jits, closes := 0, 0, 0, 0
+			polls, sessionOpens, acks, acquires, jits, closes := 0, 0, 0, 0, 0, 0
 			creates, refreshes, replacementACKs := 0, 0, 0
 			set := &scaleset.RunnerScaleSet{ID: 7, Name: a.setName(), RunnerGroupID: a.RunnerGroupID, Labels: []scaleset.Label{{Name: a.setName()}}, Statistics: &scaleset.RunnerScaleSetStatistic{}, RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true}}
 			var server *httptest.Server
@@ -69,7 +69,8 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 					w.WriteHeader(http.StatusCreated)
 					body = map[string]string{"url": server.URL + "/tenant/", "token": "eyJhbGciOiJub25lIn0." + base64.RawURLEncoding.EncodeToString(claims) + "."}
 				case strings.HasSuffix(r.URL.Path, "/sessions"):
-					body = scaleset.RunnerScaleSetSession{SessionID: uuid.MustParse("00000000-0000-4000-8000-000000000001"), OwnerName: a.setName(), MessageQueueURL: server.URL + "/queue", MessageQueueAccessToken: "synthetic-queue", Statistics: &scaleset.RunnerScaleSetStatistic{}}
+					sessionOpens++
+					body = scaleset.RunnerScaleSetSession{SessionID: uuid.MustParse("00000000-0000-4000-8000-000000000001"), OwnerName: a.setName(), RunnerScaleSet: set, MessageQueueURL: server.URL + "/queue", MessageQueueAccessToken: "synthetic-queue", Statistics: &scaleset.RunnerScaleSetStatistic{}}
 				case strings.Contains(r.URL.Path, "/sessions/") && r.Method == http.MethodPatch:
 					refreshes++
 					body = scaleset.RunnerScaleSetSession{SessionID: uuid.MustParse("00000000-0000-4000-8000-000000000002"), OwnerName: a.setName(), MessageQueueURL: server.URL + "/replacement", MessageQueueAccessToken: "synthetic-replacement", Statistics: &scaleset.RunnerScaleSetStatistic{}}
@@ -82,6 +83,7 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 					w.WriteHeader(http.StatusNoContent)
 					return
 				case r.URL.Path == "/queue":
+					polls++
 					if r.Header.Get(scaleset.HeaderScaleSetMaxCapacity) != "1" {
 						t.Error("capacity not bounded")
 					}
@@ -167,7 +169,9 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 			if err != nil {
 				t.Fatal("SDK fixture construction failed")
 			}
-			api := fixtureSDK{&SDKAPI{client: client, options: options, approval: a, baseURL: server.URL}}
+			apiApproval := a
+			apiApproval.ActionsHosts = []string{server.Listener.Addr().String()}
+			api := fixtureSDK{&SDKAPI{client: client, options: options, approval: apiApproval, baseURL: server.URL}}
 			d := Driver{a, j, api}
 			createErr := d.runForTest(context.Background(), "create")
 			if strings.HasPrefix(scenario, "create-") {
@@ -195,18 +199,18 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 			}
 			if scenario == "ack-refresh" {
 				if !errors.Is(err, ErrQuarantine) || acks != 1 || refreshes != 0 || replacementACKs != 0 || closes != 0 || !replay(j.Events()).uncertain {
-					t.Fatal("SDK refreshed and acknowledged through a replaced session")
+					t.Fatalf("SDK refreshed and acknowledged through a replaced session: err=%v polls=%d acks=%d refreshes=%d replacement_acks=%d closes=%d", err, polls, acks, refreshes, replacementACKs, closes)
 				}
 				return
 			}
 			switch phase {
 			case "after-ack":
 				if err != nil || acks != 1 || acquires != 0 || closes != 1 {
-					t.Fatal("ACK barrier failed through SDK")
+					t.Fatalf("ACK barrier failed through SDK: err=%v session_opens=%d polls=%d acks=%d acquires=%d closes=%d", err, sessionOpens, polls, acks, acquires, closes)
 				}
 			case "acquire-loss":
 				if !errors.Is(err, ErrQuarantine) || acks != 1 || acquires != 1 || closes != 0 {
-					t.Fatal("acquisition barrier failed through SDK")
+					t.Fatalf("acquisition barrier failed through SDK: err=%v polls=%d acks=%d acquires=%d closes=%d", err, polls, acks, acquires, closes)
 				}
 			case "jit-loss":
 				if !errors.Is(err, ErrQuarantine) || jits != 1 {
@@ -1212,6 +1216,81 @@ func TestSDKGetScaleSetRejectsUnownedWireIdentity(t *testing.T) {
 				t.Fatalf("unowned Scale Set response = (%+v, %v), want generic remote error", set, err)
 			}
 		})
+	}
+}
+
+func TestSDKOpenSessionRejectsDuplicateOwnerResponse(t *testing.T) {
+	a := approval()
+	body := strings.Replace(
+		pinnedDrainSessionBody(a, "QUEUE_URL"),
+		`"ownerName":"`+a.setName()+`"`,
+		`"ownerName":"foreign-owner","ownerName":"`+a.setName()+`"`,
+		1,
+	)
+	_, api, _, _ := newPinnedDrainSessionOptions(t, a, pinnedDrainJobBody(a), pinnedDrainOptions{sessionBody: body, allowOpenError: true})
+	session, err := api.OpenSession(context.Background(), 7, a.setName())
+	if session != nil || !errors.Is(err, ErrRemote) {
+		t.Fatalf("duplicate session owner = (%v, %v), want generic remote error", session, err)
+	}
+}
+
+func TestSDKOpenSessionRejectsUnownedNestedScaleSet(t *testing.T) {
+	a := approval()
+	validBody := pinnedDrainSessionBody(a, "QUEUE_URL")
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]json.RawMessage) error
+	}{
+		{
+			name: "missing nested set",
+			mutate: func(body map[string]json.RawMessage) error {
+				delete(body, "runnerScaleSet")
+				return nil
+			},
+		},
+		{
+			name: "foreign nested set id",
+			mutate: func(body map[string]json.RawMessage) error {
+				var set map[string]json.RawMessage
+				if err := json.Unmarshal(body["runnerScaleSet"], &set); err != nil {
+					return err
+				}
+				set["id"] = json.RawMessage("8")
+				encoded, err := json.Marshal(set)
+				if err == nil {
+					body["runnerScaleSet"] = encoded
+				}
+				return err
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(validBody), &body); err != nil {
+				t.Fatal("decode valid fixture")
+			}
+			if err := tc.mutate(body); err != nil {
+				t.Fatal("mutate session fixture")
+			}
+			encoded, err := json.Marshal(body)
+			if err != nil {
+				t.Fatal("encode session fixture")
+			}
+			_, api, _, _ := newPinnedDrainSessionOptions(t, a, pinnedDrainJobBody(a), pinnedDrainOptions{sessionBody: string(encoded), allowOpenError: true})
+			session, err := api.OpenSession(context.Background(), 7, a.setName())
+			if session != nil || !errors.Is(err, ErrRemote) {
+				t.Fatalf("unowned nested set response = (%v, %v), want generic remote error", session, err)
+			}
+		})
+	}
+}
+
+func TestSDKOpenSessionAcceptsExactResponse(t *testing.T) {
+	a := approval()
+	_, api, _, _ := newPinnedDrainSession(t, a, pinnedDrainJobBody(a))
+	session, err := api.OpenSession(context.Background(), 7, a.setName())
+	if err != nil || session == nil || session.Session().OwnerName != a.setName() {
+		t.Fatalf("exact session response = (%v, %v), want approved session", session, err)
 	}
 }
 

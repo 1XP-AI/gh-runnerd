@@ -25,6 +25,24 @@ type baselineRoundTrip func(*http.Request) (*http.Response, error)
 
 func (f baselineRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+type baselineHostMapTransport struct {
+	inner   http.RoundTripper
+	host    string
+	address string
+}
+
+func (t baselineHostMapTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r == nil || r.URL == nil || !strings.EqualFold(r.URL.Hostname(), t.host) {
+		return t.inner.RoundTrip(r)
+	}
+	mapped := r.Clone(r.Context())
+	u := *r.URL
+	u.Host = t.address
+	mapped.URL = &u
+	mapped.Host = ""
+	return t.inner.RoundTrip(mapped)
+}
+
 type baselineReply struct {
 	status int
 	body   any
@@ -76,6 +94,9 @@ func newBaselineFixtureWithApproval(t *testing.T, change func(string, any) any, 
 func newBaselineFixtureWithCreate(t *testing.T, change func(string, any) any, inventory string, a Approval, create func(*FileJournal)) *baselineFixture {
 	t.Helper()
 	f := &baselineFixture{a: a, change: change}
+	runtimeHost := f.a.ActionsHosts[0]
+	runtimeURL := "https://" + runtimeHost
+	queueURL := runtimeURL + "/queue"
 	c := credentials(f.a)
 	var server *httptest.Server
 	server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +115,7 @@ func newBaselineFixtureWithCreate(t *testing.T, change func(string, any) any, in
 			body = map[string]string{"token": "synthetic-registration"}
 		case strings.HasSuffix(r.URL.Path, "/actions/runner-registration"):
 			claims, _ := json.Marshal(map[string]int64{"exp": time.Now().Add(time.Hour).Unix()})
-			body = map[string]string{"url": server.URL + "/tenant/", "token": "eyJhbGciOiJub25lIn0." + base64.RawURLEncoding.EncodeToString(claims) + "."}
+			body = map[string]string{"url": runtimeURL + "/tenant/", "token": "eyJhbGciOiJub25lIn0." + base64.RawURLEncoding.EncodeToString(claims) + "."}
 		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/runnerscalesets/7"):
 			stage = "set"
 			f.sets.Add(1)
@@ -103,7 +124,19 @@ func newBaselineFixtureWithCreate(t *testing.T, change func(string, any) any, in
 		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/sessions"):
 			stage = "session"
 			f.sessions.Add(1)
-			body = scaleset.RunnerScaleSetSession{SessionID: uuid.MustParse("00000000-0000-4000-8000-000000000001"), OwnerName: f.a.setName(), MessageQueueURL: server.URL + "/queue", MessageQueueAccessToken: "synthetic-secret-queue", Statistics: &scaleset.RunnerScaleSetStatistic{}}
+			body = scaleset.RunnerScaleSetSession{
+				SessionID: uuid.MustParse("00000000-0000-4000-8000-000000000001"),
+				OwnerName: f.a.setName(),
+				RunnerScaleSet: &scaleset.RunnerScaleSet{
+					ID: 7, Name: f.a.setName(), RunnerGroupID: f.a.RunnerGroupID,
+					Labels:        []scaleset.Label{{Name: f.a.setName()}},
+					RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true},
+					Statistics:    &scaleset.RunnerScaleSetStatistic{},
+				},
+				MessageQueueURL:         queueURL,
+				MessageQueueAccessToken: "synthetic-secret-queue",
+				Statistics:              &scaleset.RunnerScaleSetStatistic{},
+			}
 		case r.URL.Path == "/queue" && r.Method == "GET":
 			n := f.polls.Add(1)
 			stage = "poll" + strconv.Itoa(int(n))
@@ -194,7 +227,8 @@ func newBaselineFixtureWithCreate(t *testing.T, change func(string, any) any, in
 	t.Cleanup(transport.CloseIdleConnections)
 	outer := transport.Clone()
 	outer.RegisterProtocol("https", baselineRoundTrip(func(r *http.Request) (*http.Response, error) {
-		response, err := (responseBudgetTransport{inner: baselineRequestCaptureTransport{inner: transport}}).RoundTrip(r)
+		requestCapture := baselineRequestCaptureTransport{inner: baselineHostMapTransport{inner: transport, host: runtimeHost, address: server.Listener.Addr().String()}}
+		response, err := (responseBudgetTransport{inner: requestCapture}).RoundTrip(r)
 		if err == nil && f.afterResponse != nil {
 			f.afterResponse(r, response)
 		}
@@ -204,11 +238,11 @@ func newBaselineFixtureWithCreate(t *testing.T, change func(string, any) any, in
 	retry := &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone()}
 	retry = httpClient
 	options := []scaleset.HTTPOption{scaleset.WithHTTPClient(retry), scaleset.WithRetry(scaleset.RetryConfig{Max: 0}), scaleset.WithLogger(slog.New(slog.DiscardHandler))}
-	client, err := scaleset.NewClientWithPersonalAccessToken(scaleset.NewClientWithPersonalAccessTokenConfig{GitHubConfigURL: server.URL + "/" + f.a.Organization, PersonalAccessToken: c.InstallationToken}, options...)
+	client, err := scaleset.NewClientWithPersonalAccessToken(scaleset.NewClientWithPersonalAccessTokenConfig{GitHubConfigURL: runtimeURL + "/" + f.a.Organization, PersonalAccessToken: c.InstallationToken}, options...)
 	if err != nil {
 		t.Fatal("SDK fixture construction failed")
 	}
-	f.api = &SDKAPI{physical: transport, client: client, rest: httpClient, baseURL: server.URL, approval: f.a, credentials: c, options: options}
+	f.api = &SDKAPI{physical: transport, client: client, rest: httpClient, baseURL: runtimeURL, approval: f.a, credentials: c, options: options}
 	f.j, err = openTestJournal(t, privateDir(t), f.a)
 	if err != nil {
 		t.Fatal(err)
@@ -272,9 +306,15 @@ func TestBaselinePinnedSDKAdmission(t *testing.T) {
 				return body
 			})
 			err := f.run(t)
+			var stages []string
+			for _, event := range f.j.Events() {
+				if event.Baseline != nil {
+					stages = append(stages, event.Baseline.Stage+"/"+event.Baseline.Outcome)
+				}
+			}
 			if name == "valid" {
 				if err != nil || f.acks.Load() != 2 || f.acquires.Load() != 1 || f.continuations.Load() != 1 || f.forbidden.Load() != 0 {
-					t.Fatalf("valid flow: err=%v ack=%d acquire=%d continuation=%d forbidden=%d", err, f.acks.Load(), f.acquires.Load(), f.continuations.Load(), f.forbidden.Load())
+					t.Fatalf("valid flow: err=%v ack=%d acquire=%d continuation=%d forbidden=%d polls=%d sessions=%d sets=%d requests=%d stages=%v", err, f.acks.Load(), f.acquires.Load(), f.continuations.Load(), f.forbidden.Load(), f.polls.Load(), f.sessions.Load(), f.sets.Load(), f.requests.Load(), stages)
 				}
 			} else {
 				wantACK, wantAcquire := int32(0), int32(0)
@@ -282,7 +322,7 @@ func TestBaselinePinnedSDKAdmission(t *testing.T) {
 					wantACK, wantAcquire = 1, 1
 				}
 				if err == nil || f.acks.Load() != wantACK || f.acquires.Load() != wantAcquire || f.continuations.Load() != 0 {
-					t.Fatalf("unsafe admission: err=%v ack=%d acquire=%d continuation=%d", err, f.acks.Load(), f.acquires.Load(), f.continuations.Load())
+					t.Fatalf("unsafe admission: err=%v ack=%d acquire=%d continuation=%d polls=%d sessions=%d sets=%d stages=%v", err, f.acks.Load(), f.acquires.Load(), f.continuations.Load(), f.polls.Load(), f.sessions.Load(), f.sets.Load(), stages)
 				}
 			}
 		})

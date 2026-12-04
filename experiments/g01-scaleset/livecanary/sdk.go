@@ -438,7 +438,25 @@ func (a *SDKAPI) CreateScaleSet(c context.Context, s *scaleset.RunnerScaleSet) (
 // expose that deletion method. Cleanup requires ConditionalScaleSetDeleter.
 
 func (a *SDKAPI) OpenSession(c context.Context, id int, owner string) (Session, error) {
-	return a.client.MessageSessionClient(c, id, owner, a.options...)
+	if a == nil || a.client == nil || c == nil || id <= 0 || owner == "" || owner != a.approval.setName() {
+		return nil, ErrApproval
+	}
+	wire, _ := c.Value(baselineWireKey{}).(*baselineWireCapture)
+	if wire == nil {
+		wire = &baselineWireCapture{stage: "session-open", setID: id, organization: a.approval.Organization, owner: owner, allowedHosts: baselineWireAllowedHosts(a.approval, a.drainEndpointHost())}
+		c = wire.context(c)
+	} else if wire.stage != "session-open" || wire.setID != id || wire.owner != owner {
+		return nil, ErrQuarantine
+	}
+	session, err := a.client.MessageSessionClient(c, id, owner, a.options...)
+	facts, _, _, status := wire.facts()
+	origin := wire.requestOrigin()
+	_, prefixKnown := wire.requestRuntimePathPrefix()
+	_, authorizationKnown := wire.requestAuthorizationValue()
+	if err != nil || session == nil || !wire.observed() || status != http.StatusOK || origin == "" || !prefixKnown || !authorizationKnown || !validDrainSessionWire(a.approval, id, owner, facts, session.Session()) {
+		return nil, ErrRemote
+	}
+	return session, nil
 }
 
 func (a *SDKAPI) OpenDrainSession(c context.Context, id int, owner string, hook *drainPollHook) (Session, error) {
