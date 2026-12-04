@@ -1,6 +1,7 @@
 package livecanary
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -149,7 +150,9 @@ func (a *SDKAPI) get(ctx context.Context, path, token string, target any) error 
 	}
 	data, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20+1))
 	closeErr := resp.Body.Close()
-	if readErr != nil || closeErr != nil || len(data) > 1<<20 || json.Unmarshal(data, target) != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if readErr != nil || closeErr != nil || len(data) > 1<<20 || !uniqueKeys(decoder) || json.Unmarshal(data, target) != nil {
 		return ErrRemote
 	}
 	return nil

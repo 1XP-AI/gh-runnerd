@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -84,6 +85,72 @@ func TestAuthoritySplitAndPolicyRejection(t *testing.T) {
 			}
 			if (err == nil) != (fault == "") {
 				t.Fatal("remote approval boundary failed")
+			}
+		})
+	}
+}
+
+func TestPreflightRejectsDuplicateKeysAtEachAuthorityRead(t *testing.T) {
+	a := approval()
+	prefix := "/orgs/" + a.Organization + "/actions/runner-groups/" + fmt.Sprint(a.RunnerGroupID)
+	repoPath := "/repos/" + a.Organization + "/" + a.Repository
+	repo := fmt.Sprintf(`{"id":%d,"full_name":%q,"private":true,"fork":false,"future":{"large":1e999}}`, a.RepositoryID, a.Organization+"/"+a.Repository)
+	group := fmt.Sprintf(`{"id":%d,"visibility":"selected","default":false,"allows_public_repositories":false,"inherited":false}`, a.RunnerGroupID)
+	for _, tc := range []struct {
+		name      string
+		path      string
+		body      string
+		wantCalls int
+	}{
+		{name: "installation repository", path: "/installation/repositories", body: fmt.Sprintf(`{"total_count":1,"repositories":[{"id":%d,"id":%d,"full_name":%q,"private":true,"fork":false}]}`, a.RepositoryID, a.RepositoryID, a.Organization+"/"+a.Repository), wantCalls: 1},
+		{name: "repository details", path: repoPath, body: strings.Replace(repo, `"private":true`, `"private":true,"private":true`, 1), wantCalls: 2},
+		{name: "runner group policy", path: prefix, body: strings.Replace(group, `"visibility":"selected"`, `"visibility":"selected","visibility":"selected"`, 1), wantCalls: 3},
+		{name: "group repository membership", path: prefix + "/repositories", body: fmt.Sprintf(`{"total_count":1,"repositories":[{"id":%d,"id":%d,"full_name":%q,"private":true,"fork":false}]}`, a.RepositoryID, a.RepositoryID, a.Organization+"/"+a.Repository), wantCalls: 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := credentials(a)
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+c.InstallationToken {
+					t.Error("preflight crossed the read-only installation-token boundary")
+				}
+				switch r.URL.Path {
+				case "/installation/repositories":
+					if tc.path == r.URL.Path {
+						_, _ = io.WriteString(w, tc.body)
+						return
+					}
+					_, _ = io.WriteString(w, fmt.Sprintf(`{"total_count":1,"repositories":[%s]}`, repo))
+				case repoPath:
+					if tc.path == r.URL.Path {
+						_, _ = io.WriteString(w, tc.body)
+						return
+					}
+					_, _ = io.WriteString(w, repo)
+				case prefix:
+					if tc.path == r.URL.Path {
+						_, _ = io.WriteString(w, tc.body)
+						return
+					}
+					_, _ = io.WriteString(w, group)
+				case prefix + "/repositories":
+					if tc.path == r.URL.Path {
+						_, _ = io.WriteString(w, tc.body)
+						return
+					}
+					_, _ = io.WriteString(w, fmt.Sprintf(`{"total_count":1,"repositories":[%s]}`, repo))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			api := &SDKAPI{rest: server.Client(), baseURL: server.URL, approval: a, credentials: c}
+			if err := api.Preflight(context.Background(), a); err == nil {
+				t.Fatal("ambiguous authority response was accepted")
+			}
+			if calls != tc.wantCalls {
+				t.Fatalf("preflight continued after ambiguous %s response: calls=%d want=%d", tc.name, calls, tc.wantCalls)
 			}
 		})
 	}
