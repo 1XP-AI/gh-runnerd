@@ -319,7 +319,31 @@ func (a *SDKAPI) FindScaleSet(c context.Context, name string, group int) (*scale
 	return set, nil
 }
 func (a *SDKAPI) GetScaleSet(c context.Context, id int) (*scaleset.RunnerScaleSet, error) {
-	return a.client.GetRunnerScaleSetByID(c, id)
+	if a == nil || a.client == nil || c == nil || id <= 0 {
+		return nil, ErrApproval
+	}
+	wire, _ := c.Value(baselineWireKey{}).(*baselineWireCapture)
+	if wire == nil {
+		wire = &baselineWireCapture{stage: "set-observe", setID: id, organization: a.approval.Organization, allowedHosts: baselineWireAllowedHosts(a.approval, a.drainEndpointHost())}
+		c = wire.context(c)
+	} else if wire.setID != id || !scaleSetReadStage(wire.stage) {
+		return nil, ErrQuarantine
+	}
+	set, err := a.client.GetRunnerScaleSetByID(c, id)
+	facts, status := wire.setFacts()
+	if err != nil || !wire.observed() || status != http.StatusOK || facts == nil || facts.ID != id || !facts.matchesOwner(a.approval, id) || !facts.matches(set) {
+		return nil, ErrRemote
+	}
+	return set, nil
+}
+
+func scaleSetReadStage(stage string) bool {
+	switch stage {
+	case "set-observe", "terminal-set", "terminal-set-recheck", "terminal-set-absence":
+		return true
+	default:
+		return false
+	}
 }
 
 func (a *SDKAPI) drainEndpointHost() string {

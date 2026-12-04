@@ -1158,6 +1158,63 @@ func TestSDKFindScaleSetAcceptsWellFormedCardinality(t *testing.T) {
 	}
 }
 
+func newScaleSetByIDLookupFixture(t *testing.T, a Approval, body string) *SDKAPI {
+	t.Helper()
+	f := newBaselineFixtureWithApproval(t, nil, "", a)
+	f.beforeRequest = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/runnerscalesets/7") {
+			return false
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+		return true
+	}
+	return f.api
+}
+
+func TestSDKGetScaleSetRejectsDuplicateWireIdentity(t *testing.T) {
+	a := approval()
+	body := `{"id":7,"id":7,"name":"` + a.setName() + `","runnerGroupId":` + strconv.Itoa(a.RunnerGroupID) + `,"labels":[{"name":"` + a.setName() + `","type":"System"}],"RunnerSetting":{"disableUpdate":true},"statistics":{}}`
+	api := newScaleSetByIDLookupFixture(t, a, body)
+	set, err := api.GetScaleSet(context.Background(), 7)
+	if set != nil || !errors.Is(err, ErrRemote) {
+		t.Fatalf("duplicate Scale Set identity = (%+v, %v), want generic remote error", set, err)
+	}
+}
+
+func TestSDKGetScaleSetAcceptsExactWireIdentity(t *testing.T) {
+	a := approval()
+	body := `{"id":7,"name":"` + a.setName() + `","runnerGroupId":` + strconv.Itoa(a.RunnerGroupID) + `,"labels":[{"name":"` + a.setName() + `","type":"System"}],"RunnerSetting":{"disableUpdate":true},"statistics":{}}`
+	api := newScaleSetByIDLookupFixture(t, a, body)
+	set, err := api.GetScaleSet(context.Background(), 7)
+	if err != nil || set == nil || set.ID != 7 || set.Name != a.setName() || set.RunnerGroupID != a.RunnerGroupID || !set.RunnerSetting.DisableUpdate {
+		t.Fatalf("exact Scale Set response = (%+v, %v), want approved identity", set, err)
+	}
+}
+
+func TestSDKGetScaleSetRejectsUnownedWireIdentity(t *testing.T) {
+	a := approval()
+	valid := `{"id":7,"name":"` + a.setName() + `","runnerGroupId":` + strconv.Itoa(a.RunnerGroupID) + `,"labels":[{"name":"` + a.setName() + `","type":"System"}],"RunnerSetting":{"disableUpdate":true},"statistics":{}}`
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "wrong response id", body: strings.Replace(valid, `"id":7`, `"id":8`, 1)},
+		{name: "foreign name", body: strings.ReplaceAll(valid, a.setName(), "foreign-set")},
+		{name: "wrong runner group", body: strings.Replace(valid, `"runnerGroupId":`+strconv.Itoa(a.RunnerGroupID), `"runnerGroupId":`+strconv.Itoa(a.RunnerGroupID+1), 1)},
+		{name: "updates enabled", body: strings.Replace(valid, `"disableUpdate":true`, `"disableUpdate":false`, 1)},
+		{name: "missing ownership label", body: strings.Replace(valid, `[{"name":"`+a.setName()+`","type":"System"}]`, `[]`, 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := newScaleSetByIDLookupFixture(t, a, tc.body)
+			set, err := api.GetScaleSet(context.Background(), 7)
+			if set != nil || !errors.Is(err, ErrRemote) {
+				t.Fatalf("unowned Scale Set response = (%+v, %v), want generic remote error", set, err)
+			}
+		})
+	}
+}
+
 func TestPinnedSDKDrainRejectsAmbiguousSessionResponse(t *testing.T) {
 	a := approval()
 	name := a.setName()
