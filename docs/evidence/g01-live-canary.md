@@ -2035,10 +2035,15 @@ protected-main/path/event guards on both approval and canary jobs, the protected
 approval environment, and a full-SHA reusable-callee placeholder. It rejects
 canary-level token permissions, secret/input forwarding, checkout, extra action
 calls, containers/services, network-fetch commands, and any approval command
-beyond the fixed marker. Each expected render placeholder must occur once.
+beyond the fixed marker. It also requires that the complete job set is exactly
+`approval` and `canary`, and checks each policy against its named job block. An
+inert `unexpected` job injected into the template made the focused contract test
+fail with `G01 caller jobs = [unexpected approval canary]`; after restoring the
+inactive template, the focused tests passed. Each expected render placeholder
+must occur once.
 
-The focused Go 1.27.4 regression command passed on the source committed locally
-as `534615d`:
+The focused Go 1.27.4 regression command passed with the detector fix committed
+locally as `534615d` and this follow-up exact-job assertion present:
 
 ```sh
 go1.27.4 test -run '^(TestG01CanaryWorkflowIsPhaseAgnostic|TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee|TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAndComments)$' -count=1 ./scripts

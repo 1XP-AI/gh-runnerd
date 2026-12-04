@@ -1414,6 +1414,10 @@ func TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee(t *testin
 		t.Fatal(err)
 	}
 	workflow := string(workflowData)
+	jobBlocks := toolingWorkflowJobs(t, workflow)
+	if len(jobBlocks) != 2 || jobBlocks["approval"] == "" || jobBlocks["canary"] == "" {
+		t.Fatalf("G01 caller jobs = %v, want only approval and canary", toolingWorkflowJobNames(jobBlocks))
+	}
 	jobsStart := toolingActiveYAMLLineStart(workflow, "jobs:")
 	if jobsStart < 0 {
 		t.Fatal("G01 caller must define its jobs after workflow-level policy")
@@ -1440,8 +1444,8 @@ func TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee(t *testin
 	if approvalStart < 0 || canaryStart <= approvalStart {
 		t.Fatal("G01 caller must put the protected approval job before the canary job")
 	}
-	approval := workflow[approvalStart:canaryStart]
-	canary := workflow[canaryStart:]
+	approval := jobBlocks["approval"]
+	canary := jobBlocks["canary"]
 	guardLines := []string{
 		"    if: >-",
 		"      github.event_name == 'workflow_dispatch' &&",
