@@ -2401,3 +2401,46 @@ production trust-root, broker, conditional-cleanup, runtime/isolation,
 repository-policy, or separately authorized canary gates. No GitHub, runner,
 Scale Set, credential, Docker, or host operation was performed. Issue #1
 remains open and Project #2 In progress.
+
+### Offline recovery partial-reference correction — 2026-12-04
+
+The independent exact-head review at `c5ab9447b9c9df4ff7ee57b0ba4340328dd00a52`
+identified a nonblocking P2 state-hygiene defect: if a later runner lookup
+returned a malformed response and the pinned SDK panicked, recovery could
+return an error while retaining a reference collected from an earlier worker.
+`TestV05RecoveryDiscardsPartialReferencesOnLaterLookupPanic` reproduced the
+failure before the fix. Commit `e8d5cbf121ac7adbf2ac634c42fa280eebfe023b`
+collects references in a temporary map and publishes it only after every lookup
+and ownership check succeeds. The targeted `TestV05Recovery` set passed 20
+normal repetitions and one race run; `go vet ./...` passed in the G01 module.
+A fresh independent Luna Max review of exact HEAD `e8d5cbf121ac7adbf2ac634c42fa280eebfe023b`
+returned **APPROVE for offline recovery**. No broad profile was rerun.
+
+With Go 1.27.4, external module/build caches, and proxy/checksum access disabled,
+the focused commands were run from `experiments/g01-scaleset`:
+
+```sh
+go test -count=1 -run '^TestV05RecoveryDiscardsPartialReferencesOnLaterLookupPanic$' . # failed before the fix
+go test -count=20 -run '^TestV05Recovery' .
+go test -race -count=1 -run '^TestV05Recovery' .
+go vet ./...
+```
+
+The companion finding at `paired_conditional_delete_fixture.go:31-65` and
+`baseline_terminal.go:182-217` remains a provider-evidence limitation. The
+fixture adapter reads the runner inventory before reading the Scale Set ETag,
+then sends `If-Match` on delete. Its loopback test checks the Scale Set ETag,
+but does not establish that a real provider revision changes atomically when
+the runner roster changes between those operations; this race was not exercised
+against a real provider. The untagged pinned SDK
+still has no `ConditionalScaleSetDeleter`; the production path therefore
+quarantines instead of falling back to observe-then-delete. This was triaged as
+a fixture/provider limitation, not resolved by assuming ETag coverage or adding
+a non-atomic fallback. Provider-side atomic cleanup remains a live gate.
+
+The checked-in Actions cadence already keeps the full Public CI matrix to
+source-affecting `main` pushes or explicit dispatch, with a bounded secret-free
+PR quick check; no workflow was run or changed for this correction. No GitHub
+API, runner, Scale Set, credential, Docker, or host-service operation occurred,
+and live issue/Project state was not refreshed. Issue #1 remains open and
+Project #2 In progress.
