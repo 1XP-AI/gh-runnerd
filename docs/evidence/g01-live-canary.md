@@ -2111,3 +2111,28 @@ and no caller, runner, Scale Set, credential or host service was changed. Issue
 #1's 2026-12-02 record says to keep it OPEN and Project #2 In progress while the
 gates remain; live state was not refreshed. All external G01 acceptance gates
 remain open.
+
+### Offline SDK runner-lookup panic containment — 2026-12-04
+
+At source commit `6204762377091425ebdf3e367d156c2c42e216a7`, the pinned
+`github.com/actions/scaleset` v0.5.0 `GetRunnerByName` method still indexes
+`value[0]` whenever the decoded response says `count: 1`. A new loopback-only
+mutation returned `{"count":1,"value":[]}`. Before the fix,
+`TestV05RecoveryFailsClosed/malformed-inventory` failed with
+`index out of range [0] with length 0` in the pinned SDK.
+
+The recovery contract now contains runtime panics from that SDK lookup and
+converts them to a generic inventory error. `recoverState` returns with
+admission paused, the worker quarantined, references empty, and caller-owned
+input unchanged. It only contains `runtime.Error` panics; other panic values
+continue to propagate. After the fix,
+`go test -run '^TestV05RecoveryFailsClosed$' -count=1 -v .` passed all seven
+statistics, inventory, ownership, malformed-response and absence cases under
+Go 1.27.4. Go build/module caches remained on the external work volume; module
+proxy, checksum database and Go authentication were disabled.
+
+This is offline SDK contract evidence for the in-memory recovery example. It
+does not add durable production recovery or establish provider behavior. No
+GitHub, Scale Set, runner, credential, Docker or host-service operation was
+performed. Keep G01 open and Project #2 In progress pending the remaining live
+acceptance gates; live status was not refreshed.
