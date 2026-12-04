@@ -48,8 +48,8 @@ merge, Codex must have reviewed the exact final HEAD, every finding must be
 triaged, no blocking finding may remain unresolved, and the source-affecting
 candidate's `make check` must have passed locally on that same SHA. For a
 documentation-only candidate, require diff, link and secret-pattern checks.
-Hosted Actions are manual opt-in; a manually dispatched PR quick run must match
-the exact open PR, base and head it was asked to check.
+Hosted Actions are manual opt-in; dispatch the PR quick workflow from `main`, and
+require it to match the exact open PR, base and head it was asked to check.
 A security second pass remains required where applicable. Do not request
 repetitive Codex reviews mid-edit; after a blocking fix, rerun relevant local
 checks and request a fresh exact-head review.
@@ -68,8 +68,9 @@ not every commit as a release candidate. Use this bounded cadence:
 | Merge | Freeze the reviewed SHA, verify its local `make check` result and exact-head review, then merge that SHA | Add source changes after final review or require a postmerge Actions run |
 
 Documentation-only changes use link, diff and secret-pattern checks; they do not
-create artificial Go red tests or trigger a full application suite locally. The manual PR quick workflow may be dispatched only when hosted evidence is
-needed; pass the PR number and exact base/head SHAs, and record why it was run.
+create artificial Go red tests or trigger a full application suite locally. The
+manual PR quick workflow may be dispatched from `main` only when hosted evidence
+is needed; pass the PR number and exact base/head SHAs, and record why it was run.
 The full matrix is also manual-only and is not required after every merge. Record
 the selected SHA and reason whenever it is dispatched.
 

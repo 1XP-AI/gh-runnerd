@@ -17,9 +17,11 @@ and this policy does not modify global Go settings.
 
 Both hosted workflows run on `ubuntu-24.04` and are manual-dispatch only.
 `pr-fast.yml` requires a PR number plus exact base/head SHAs, checks out the PR
-head ref, and fails closed unless that ref resolves to the supplied head SHA. It
-has `contents: read`, no other credentials, no privileged hardware and pinned
-actions. It checks diff hygiene; source changes additionally run toolchain,
+head ref, and fails closed unless that ref resolves to the supplied head SHA.
+Dispatch it from the trusted `main` workflow revision; it rejects other dispatch
+refs before checkout. Its token has only read access to contents and pull request
+metadata, checkout credentials are not persisted, and it uses no secrets or
+privileged hardware. Pinned actions check diff hygiene; source changes additionally run toolchain,
 build, formatting, vet, test-package compilation, dependency, license and
 vulnerability checks. It does not run the full unit, race, fuzz or
 offline-experiment suites.
@@ -44,7 +46,8 @@ repeating the complete suite. Release, macOS, soak and other trusted profiles ru
 only before applicable release/live qualification, with explicit maintainer
 authorization.
 
-Optional manual hosted runs use `gh` and the exact PR identities:
+Optional manual hosted runs use `gh`; dispatch the PR quick workflow from `main`
+with the exact PR identities:
 
 ```sh
 PR=123

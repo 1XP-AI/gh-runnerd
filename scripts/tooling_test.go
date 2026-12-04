@@ -2842,6 +2842,11 @@ func TestPullRequestQuickWorkflowContract(t *testing.T) {
 	if toolingActiveYAMLLineStart(workflow, "  pull_request:") >= 0 || toolingActiveYAMLLineStart(workflow, "  push:") >= 0 {
 		t.Error("PR quick workflow must not start automatically")
 	}
+	trustedRefGuard := strings.Index(workflow, "- name: Require trusted workflow ref")
+	checkoutStep := strings.Index(workflow, "- name: Check out source")
+	if trustedRefGuard < 0 || checkoutStep <= trustedRefGuard {
+		t.Error("PR quick workflow must reject non-main dispatch refs before checkout")
+	}
 	moduleData, err := os.ReadFile("../go.mod")
 	if err != nil {
 		t.Fatal(err)
@@ -2857,6 +2862,8 @@ func TestPullRequestQuickWorkflowContract(t *testing.T) {
 	for _, required := range []string{
 		"name: Pull Request Checks",
 		"name: Go checks",
+		"name: Require trusted workflow ref",
+		"[[ \"$GITHUB_REF\" != \"refs/heads/main\" ]]",
 		"  workflow_dispatch:",
 		"    inputs:",
 		"      pr_number:",

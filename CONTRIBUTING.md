@@ -28,9 +28,9 @@ The public baseline is documented in [CI.md](docs/CI.md). `make check` is the
 complete local validation gate and must pass on the stable source-affecting
 candidate SHA before merge. Documentation-only changes use diff, link and
 secret-pattern checks without artificial Go tests. Both hosted workflows are
-manual-dispatch only: the PR quick workflow verifies an open PR and its actual
-base/head against the supplied SHAs, while Public CI runs the selected
-ref when hosted integration evidence is needed. The final merge gate requires
+manual-dispatch only: dispatch the PR quick workflow from `main`; it verifies an
+open PR and its actual base/head against the supplied SHAs. Public CI runs the
+selected ref when hosted integration evidence is needed. The final merge gate requires
 exact-head GitHub Codex review, stale/outdated finding inspection and triage,
 resolution or rebuttal of every blocking finding, linked follow-up issues for
 valuable non-blocking hardening, one-time dispositions for routine findings, and

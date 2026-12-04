@@ -272,8 +272,8 @@ iteration, but it is fail-closed and never represents `make check`.
 Run `make check` once on the stable source-affecting candidate SHA before merge.
 Documentation-only candidates use diff, link and secret-pattern checks. Keep intermediate
 commits local and batch changes before one candidate push. Both hosted workflows
-are manual-dispatch only: run the PR quick workflow with exact PR/base/head
-identities or Public CI on a selected ref only when hosted evidence is needed.
+are manual-dispatch only: run the PR quick workflow from `main` with exact
+PR/base/head identities or Public CI on a selected ref only when hosted evidence is needed.
 After a review fix, batch changes, rerun relevant local checks and update the
 exact-head review. Do not repeat a check for an unchanged SHA, risk boundary or
 conclusive result.
