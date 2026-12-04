@@ -1,6 +1,7 @@
 package livecanary
 
 import (
+	"bytes"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -139,6 +140,40 @@ type baselineSetFacts struct {
 	Labels        []scaleset.Label    `json:"labels"`
 	DisableUpdate *bool               `json:"disable_update"`
 	Statistics    *baselineStatistics `json:"statistics"`
+}
+
+type baselineScaleSetListFacts struct {
+	Count int
+	Set   *baselineSetFacts
+}
+
+func decodeBaselineScaleSetList(data []byte) (*baselineScaleSetListFacts, error) {
+	var wire struct {
+		Count *int               `json:"count"`
+		Value *[]json.RawMessage `json:"value"`
+	}
+	if !uniqueKeys(json.NewDecoder(bytes.NewReader(data))) || json.Unmarshal(data, &wire) != nil || wire.Count == nil || wire.Value == nil || *wire.Count < 0 || *wire.Count > 1 || *wire.Count != len(*wire.Value) {
+		return nil, ErrRemote
+	}
+	facts := &baselineScaleSetListFacts{Count: *wire.Count}
+	if facts.Count == 1 {
+		set, err := decodeBaselineSet((*wire.Value)[0])
+		if err != nil || set == nil || set.ID <= 0 {
+			return nil, ErrRemote
+		}
+		facts.Set = set
+	}
+	return facts, nil
+}
+
+func (f *baselineScaleSetListFacts) matches(set *scaleset.RunnerScaleSet) bool {
+	if f == nil {
+		return false
+	}
+	if f.Count == 0 {
+		return set == nil
+	}
+	return f.Count == 1 && f.Set != nil && f.Set.matches(set)
 }
 
 func decodeBaselineSet(data []byte) (*baselineSetFacts, error) {

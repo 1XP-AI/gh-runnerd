@@ -298,7 +298,25 @@ func (a *SDKAPI) enumerateRoster(ctx context.Context, guard func() error) (strin
 }
 
 func (a *SDKAPI) FindScaleSet(c context.Context, name string, group int) (*scaleset.RunnerScaleSet, error) {
-	return a.client.GetRunnerScaleSet(c, group, name)
+	if a == nil || a.client == nil || c == nil || name == "" || group <= 0 {
+		return nil, ErrApproval
+	}
+	wire, _ := c.Value(baselineWireKey{}).(*baselineWireCapture)
+	if wire == nil {
+		wire = &baselineWireCapture{stage: "set-discovery", runnerGroupID: group, organization: a.approval.Organization, owner: name, allowedHosts: baselineWireAllowedHosts(a.approval, a.drainEndpointHost())}
+		c = wire.context(c)
+	} else if wire.stage != "set-discovery" || wire.owner != name || wire.runnerGroupID != group {
+		return nil, ErrQuarantine
+	}
+	set, err := a.client.GetRunnerScaleSet(c, group, name)
+	facts, status := wire.setListFacts()
+	if err != nil || !wire.observed() || status != http.StatusOK || facts == nil || !facts.matches(set) {
+		return nil, ErrRemote
+	}
+	if set != nil && (set.ID <= 0 || set.Name != name || set.RunnerGroupID != group) {
+		return nil, ErrRemote
+	}
+	return set, nil
 }
 func (a *SDKAPI) GetScaleSet(c context.Context, id int) (*scaleset.RunnerScaleSet, error) {
 	return a.client.GetRunnerScaleSetByID(c, id)

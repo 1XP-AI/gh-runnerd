@@ -21,6 +21,7 @@ type baselineWireCapture struct {
 	mu                   sync.Mutex
 	stage                string
 	setID                int
+	runnerGroupID        int
 	organization         string
 	owner                string
 	runnerName           string
@@ -42,6 +43,7 @@ type baselineWireCapture struct {
 	batch                *baselineBatch
 	accepted             *baselineAccepted
 	set                  *baselineSetFacts
+	setList              *baselineScaleSetListFacts
 	runner               *baselineRunnerFacts
 	jit                  *scaleset.RunnerScaleSetJitRunnerConfig
 }
@@ -83,6 +85,10 @@ func baselineRuntimeRunnerPrefix(path string) (string, bool) {
 	return baselinePathPrefix(path, "/_apis/distributedtask/pools/0/agents")
 }
 
+func baselineRuntimeScaleSetCollectionPrefix(path string) (string, bool) {
+	return baselinePathPrefix(path, "/_apis/runtime/runnerscalesets")
+}
+
 func baselineRuntimeScaleSetPath(prefix string, setID int, tail string) string {
 	if prefix == "/" {
 		prefix = ""
@@ -95,6 +101,13 @@ func baselineRuntimeRunnerPath(prefix string) string {
 		prefix = ""
 	}
 	return prefix + "/_apis/distributedtask/pools/0/agents"
+}
+
+func baselineRuntimeScaleSetCollectionPath(prefix string) string {
+	if prefix == "/" {
+		prefix = ""
+	}
+	return prefix + "/_apis/runtime/runnerscalesets"
 }
 
 func (c *baselineWireCapture) runtimePrefixMatches(prefix string) bool {
@@ -111,6 +124,8 @@ func (c *baselineWireCapture) runtimeRequestPrefix(r *http.Request) (string, boo
 	)
 	if c.stage == "runner-observe" {
 		prefix, ok = baselineRuntimeRunnerPrefix(r.URL.Path)
+	} else if c.stage == "set-discovery" {
+		prefix, ok = baselineRuntimeScaleSetCollectionPrefix(r.URL.Path)
 	} else {
 		tail := ""
 		switch c.stage {
@@ -176,6 +191,9 @@ func (c *baselineWireCapture) target(r *http.Request) bool {
 		}
 		return r.Method == method && c.runtimeRequestTarget(r, "") && baselineExactAPIVersionQuery(r.URL.RawQuery)
 	}
+	if c.stage == "set-discovery" {
+		return c.snapshotOriginAllowed(r) && r.Method == http.MethodGet && c.runtimeRequestTarget(r, "") && baselineExactQuery(r.URL.RawQuery, map[string]string{"runnerGroupId": strconv.Itoa(c.runnerGroupID), "name": c.owner, "api-version": "6.0-preview"})
+	}
 	if c.stage == "terminal-session-close" {
 		origin, ok := baselineRequestOrigin(r.URL)
 		return c.markedDeleteIdentityReady() && ok && origin == c.origin && (len(c.allowedHosts) == 0 || baselineOriginAllowed(r.URL, c.allowedHosts)) && r.Method == http.MethodDelete && c.runtimeRequestTarget(r, "sessions/"+c.sessionID) && baselineExactAPIVersionQuery(r.URL.RawQuery)
@@ -231,6 +249,10 @@ func (c *baselineWireCapture) runtimeRequestTarget(r *http.Request, tail string)
 	if c.stage == "runner-observe" {
 		prefix, ok := baselineRuntimeRunnerPrefix(r.URL.Path)
 		return ok && c.runtimePrefixMatches(prefix) && r.URL.Path == baselineRuntimeRunnerPath(prefix)
+	}
+	if c.stage == "set-discovery" {
+		prefix, ok := baselineRuntimeScaleSetCollectionPrefix(r.URL.Path)
+		return ok && c.runtimePrefixMatches(prefix) && r.URL.Path == baselineRuntimeScaleSetCollectionPath(prefix)
 	}
 	prefixTail := ""
 	if tail != "" {
@@ -622,7 +644,7 @@ func (c *baselineWireCapture) captureRequest(req *http.Request) error {
 		installBaselineRequestBody(req, data)
 		return nil
 	}
-	if c.stage == "set-observe" || c.stage == "runner-observe" || strings.HasPrefix(c.stage, "terminal-set") {
+	if c.stage == "set-observe" || c.stage == "set-discovery" || c.stage == "runner-observe" || strings.HasPrefix(c.stage, "terminal-set") {
 		if !snapshotRequestCandidate(req) {
 			if c.sessionOpenBootstrapTarget(req) {
 				return nil
@@ -849,6 +871,8 @@ func guardBaselineResponse(req *http.Request, response *http.Response) (*http.Re
 	switch c.stage {
 	case "set-observe", "terminal-set", "terminal-set-recheck", "terminal-set-absence":
 		c.set, err = decodeBaselineSet(data)
+	case "set-discovery":
+		c.setList, err = decodeBaselineScaleSetList(data)
 	case "session-open":
 		c.session, err = decodeBaselineSession(data)
 	case "runner-observe":
@@ -908,6 +932,12 @@ func (c *baselineWireCapture) setFacts() (*baselineSetFacts, int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.set, c.status
+}
+
+func (c *baselineWireCapture) setListFacts() (*baselineScaleSetListFacts, int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.setList, c.status
 }
 
 func (c *baselineWireCapture) runnerFacts() (*baselineRunnerFacts, int) {

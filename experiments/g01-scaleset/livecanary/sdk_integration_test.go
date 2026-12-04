@@ -1084,6 +1084,80 @@ func TestSDKFindRunnerRejectsCountValueMismatch(t *testing.T) {
 	}
 }
 
+func newScaleSetLookupFixture(t *testing.T, a Approval, body string) *SDKAPI {
+	t.Helper()
+	f := newBaselineFixtureWithApproval(t, nil, "", a)
+	f.extra = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/runnerscalesets") {
+			return false
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+		return true
+	}
+	return f.api
+}
+
+func TestSDKFindScaleSetRejectsMalformedCardinality(t *testing.T) {
+	a := approval()
+	set := `{"id":7,"name":"fixture-set","runnerGroupId":3}`
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "one-empty", body: `{"count":1,"value":[]}`},
+		{name: "zero-one", body: `{"count":0,"value":[` + set + `]}`},
+		{name: "one-two", body: `{"count":1,"value":[` + set + `,` + set + `]}`},
+		{name: "wrong-name", body: `{"count":1,"value":[{"id":7,"name":"foreign-set","runnerGroupId":3,"RunnerSetting":{"disableUpdate":false}}]}`},
+		{name: "wrong-group", body: `{"count":1,"value":[{"id":7,"name":"` + a.setName() + `","runnerGroupId":4,"RunnerSetting":{"disableUpdate":false}}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := newScaleSetLookupFixture(t, a, tc.body)
+			found, err := api.FindScaleSet(context.Background(), a.setName(), a.RunnerGroupID)
+			if found != nil || !errors.Is(err, ErrRemote) {
+				t.Fatalf("malformed Scale Set inventory = (%+v, %v), want generic remote error", found, err)
+			}
+		})
+	}
+}
+
+func TestSDKFindScaleSetAcceptsWellFormedCardinality(t *testing.T) {
+	a := approval()
+	single, err := json.Marshal(map[string]any{
+		"count": 1,
+		"value": []any{map[string]any{
+			"id": 7, "name": a.setName(), "runnerGroupId": a.RunnerGroupID,
+			"labels":        []map[string]string{{"name": a.setName(), "type": "System"}},
+			"RunnerSetting": map[string]bool{"disableUpdate": true},
+			"statistics":    map[string]int{"totalAvailableJobs": 0, "totalAcquiredJobs": 0, "totalAssignedJobs": 0, "totalRunningJobs": 0, "totalRegisteredRunners": 0, "totalBusyRunners": 0, "totalIdleRunners": 0},
+		}},
+	})
+	if err != nil {
+		t.Fatal("marshal valid Scale Set fixture")
+	}
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "empty", body: `{"count":0,"value":[]}`},
+		{name: "single", body: string(single)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := newScaleSetLookupFixture(t, a, tc.body)
+			found, err := api.FindScaleSet(context.Background(), a.setName(), a.RunnerGroupID)
+			if err != nil {
+				t.Fatalf("well-formed inventory rejected: %v", err)
+			}
+			if tc.name == "empty" && found != nil {
+				t.Fatalf("empty inventory returned a Scale Set: %+v", found)
+			}
+			if tc.name == "single" && (found == nil || found.ID != 7 || found.Name != a.setName() || found.RunnerGroupID != a.RunnerGroupID || !found.RunnerSetting.DisableUpdate) {
+				t.Fatalf("single inventory returned unexpected Scale Set: %+v", found)
+			}
+		})
+	}
+}
+
 func TestPinnedSDKDrainRejectsAmbiguousSessionResponse(t *testing.T) {
 	a := approval()
 	name := a.setName()
