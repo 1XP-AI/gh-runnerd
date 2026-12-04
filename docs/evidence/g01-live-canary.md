@@ -2199,3 +2199,43 @@ provider operation was invoked. This closes the local create-discovery response
 gap, but does not prove live provider responses or satisfy the remaining G01
 trust, cleanup, runtime and canary gates. Issue #1 remains open and Project #2
 In progress; live state was not refreshed.
+
+### Offline strict Scale Set ID observation — 2026-12-04
+
+At source commit `78bbc9591f3b1ed004ef04ecd43836673dcfb208`, review of the
+actual `SDKAPI.GetScaleSet` callers found that the pinned SDK's ID lookup was
+used directly by owned-set and protocol observations. Unlike collection
+discovery, this path did not compare the decoded SDK object with a strict raw
+response. The RED regression returned a Scale Set containing duplicate `id`
+keys; SDK v0.5.0 accepted it and returned ID 7 without an error.
+
+`GetScaleSet` now attaches or reuses the exact single-request Scale Set wire
+capture, validates the response through the existing strict decoder, and binds
+the captured Scale Set to the requested ID, approved name/group/ownership label,
+and disabled-update setting. The captured fields must also match the SDK DTO.
+Invalid input/context fails before the request, and malformed, unowned or
+ambiguous responses return a generic error. A valid exact response remains
+accepted. RED/GREEN cases cover duplicate identity, wrong returned ID, foreign
+name, wrong group, update-enabled state, missing ownership label and valid
+identity.
+
+The focused normal selector covering Scale Set lookup/discovery, owned-set
+readback, pinned SDK driver barriers, drain snapshot validation, session
+replacement, JIT-boundary and paired-terminal paths passed (1.736s); the same
+selector under `-race` passed (3.423s). Go 1.27.4 used the existing external
+build/module caches with module proxy, checksum database and Go authentication
+disabled. `gofmt` and `git diff --check` passed. Only these local tests ran; no
+GitHub Actions workflow or live provider operation was invoked.
+
+Reproduction from the repository root:
+
+```sh
+cd experiments/g01-scaleset
+go test ./livecanary -run '^(TestSDKGetScaleSet.*|TestSDKFindScaleSet.*|TestBaselinePinnedSDKAdmission|TestBaselineOwnedSetReadback|TestSessionReplacementProtocol|TestJITBoundaryProtocol|TestJITBoundaryStrictWireObservations|TestPairedTerminalActualJournalsFinalize|TestPinnedSDKDrainSnapshotsRequireStrictWireFacts)$' -count=1
+go test -race ./livecanary -run '^(TestSDKGetScaleSet.*|TestSDKFindScaleSet.*|TestBaselinePinnedSDKAdmission|TestBaselineOwnedSetReadback|TestSessionReplacementProtocol|TestJITBoundaryProtocol|TestJITBoundaryStrictWireObservations|TestPairedTerminalActualJournalsFinalize|TestPinnedSDKDrainSnapshotsRequireStrictWireFacts)$' -count=1
+```
+
+This closes the local Scale Set ID response-shape gap; it does not qualify live
+provider behavior or close G01's remaining trust-root, cleanup, runtime and
+canary gates. Issue #1 remains open and Project #2 In progress on the last
+recorded state; live state was not refreshed.
