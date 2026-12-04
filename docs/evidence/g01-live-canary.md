@@ -2103,9 +2103,9 @@ passed:
 go1.27.4 test -run '^(TestG01CanaryWorkflowIsPhaseAgnostic|TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee|TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAndComments)$' -count=1 ./scripts
 ```
 
-It used the existing `/Volumes/worktree` build/module caches, with module proxy,
-checksum database and Go authentication disabled. `gofmt` and `git diff --check`
-also passed. No workflow body was run, no network or GitHub operation occurred,
+It used the existing external build/module caches, with module proxy, checksum
+database and Go authentication disabled. `gofmt` and `git diff --check` also
+passed. No workflow body was run, no network or GitHub operation occurred,
 and no caller, runner, Scale Set, credential or host service was changed. Issue
 #1's 2026-12-02 record says to keep it OPEN and Project #2 In progress while the
 gates remain; live state was not refreshed. All external G01 acceptance gates
