@@ -2239,3 +2239,37 @@ This closes the local Scale Set ID response-shape gap; it does not qualify live
 provider behavior or close G01's remaining trust-root, cleanup, runtime and
 canary gates. Issue #1 remains open and Project #2 In progress on the last
 recorded state; live state was not refreshed.
+
+### Offline strict preflight authority responses — 2026-12-04
+
+At source commit `5b9a446603146e561fd8d7aba462ff4ec61688de`, review found
+that the shared `SDKAPI.get` reader used by preflight repository membership
+and runner-group policy checks relied only on `json.Unmarshal`. Duplicate JSON
+keys were accepted at all four authorization reads: installation repositories,
+repository details, runner-group policy and runner-group repository membership.
+The RED fixture reproduced acceptance for each response and showed that
+preflight proceeded beyond the ambiguous response.
+
+The generic read now rejects duplicate keys case-insensitively before decoding,
+while `UseNumber` keeps unrelated large numeric metadata forward-compatible.
+The regression verifies each ambiguous response stops preflight at that exact
+read, without issuing later authority requests. Existing valid policy,
+organization-only, and response-body-close failure cases remain accepted or
+rejected as specified.
+
+The focused normal selector passed (0.356s); the same selector under `-race`
+passed (1.485s), using Go 1.27.4 and external build/module caches with module
+proxy, checksum database and Go authentication disabled. `gofmt` and
+`git diff --check` passed. Reproduction from the repository root:
+
+```sh
+cd experiments/g01-scaleset
+go test ./livecanary -run '^(TestPreflightRejectsDuplicateKeysAtEachAuthorityRead|TestAuthoritySplitAndPolicyRejection|TestPreflightRejectsCompleteResponseWhenBodyCloseFailsBeforeDrain|TestControllerExactGroupPolicyPreflight|TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy)$' -count=1
+go test -race ./livecanary -run '^(TestPreflightRejectsDuplicateKeysAtEachAuthorityRead|TestAuthoritySplitAndPolicyRejection|TestPreflightRejectsCompleteResponseWhenBodyCloseFailsBeforeDrain|TestControllerExactGroupPolicyPreflight|TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy)$' -count=1
+```
+
+This closes an offline response-shape gap in G01 preflight. It does not prove
+current GitHub policy or installation state and does not close the live trust,
+cleanup, runtime or canary gates. No GitHub Actions workflow or live operation
+was invoked. Issue #1 remains open and Project #2 In progress on the last
+recorded state; live state was not refreshed.
