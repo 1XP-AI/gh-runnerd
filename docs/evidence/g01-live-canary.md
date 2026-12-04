@@ -2507,3 +2507,66 @@ The untagged pinned SDK still does not implement conditional deletion, and this
 fixture does not establish provider-side atomic ETag behavior. No GitHub API,
 Scale Set, runner, credential, Docker, host service, or workflow was invoked.
 The cleanup limitation and separate live canary gate remain unresolved.
+
+### G01 worker Docker response close failure — 2026-12-04
+
+The shared `liveworker.Docker.response` reader accepted a valid HTTP response
+after its body returned an error from `Close()`. The RED `TestDockerResponseQuarantinesBodyCloseFailure`
+returned data and status 200 with no error. The reader now treats a body-close
+error like a read failure and returns `ErrRemote`; callers therefore retain an
+unknown/quarantined outcome instead of recording a completed Docker effect.
+
+With the direct Go 1.27.4 binary and build/module/temp caches on the external
+worktree volume, with proxy and checksum access disabled, the focused regression
+passed (0.294s), the full `liveworker` package passed normally (3.715s) and
+under `-race` (7.301s), and `go vet ./liveworker` passed. The package tests use
+synthetic HTTP/Unix-socket fixtures; no Docker daemon or host service was used.
+
+Reproduction from the repository root; `GO1274` points to the direct Go 1.27.4
+binary and `EXTERNAL_*` variables point to directories on the worktree volume:
+
+```sh
+cd experiments/g01-scaleset
+export GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP"
+"$GO1274" test ./liveworker -run '^TestDockerResponseQuarantinesBodyCloseFailure$' -count=1
+"$GO1274" test ./liveworker -count=1
+"$GO1274" test -race ./liveworker -count=1
+"$GO1274" vet ./liveworker
+```
+
+This closes an offline worker-response handling gap only. It does not qualify
+the chosen Docker runtime, host capacity, resource enforcement, or trusted
+worker isolation, and does not authorize canary execution.
+
+### G01 Docker typed response field ambiguity — 2026-12-04
+
+The RED `TestDockerCreateRejectsAmbiguousResponseIdentity` reproduced that
+`encoding/json` accepts both `Id` and case-folded `ID`, choosing the latter
+container identity without an error. `Docker.request` now validates names for
+the exact version, daemon-info, image, image-config, and create response
+structs before unmarshalling. The validator rejects duplicate/folded struct
+fields while preserving case-sensitive map keys such as image labels. The
+schema regression covers every registered field alias; the Create regression
+also exercises the real request method and checks that no ambiguous ID escapes.
+
+With direct Go 1.27.4 and build/module/temp caches on the external worktree
+volume, with proxy and checksum access disabled, the focused regressions passed
+(0.362s), the complete `liveworker` package passed normally (3.898s) and under
+`-race` (7.440s), and `go vet ./liveworker` passed. Fixtures use synthetic
+HTTP/Unix-socket responses only; no Docker daemon or host service was used.
+
+Reproduction from the repository root; `GO1274` points to the direct Go 1.27.4
+binary, and `EXTERNAL_*` variables point to directories on the worktree volume:
+
+```sh
+cd experiments/g01-scaleset
+export GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP"
+"$GO1274" test ./liveworker -run '^(TestDockerResponseQuarantinesBodyCloseFailure|TestDockerCreateRejectsAmbiguousResponseIdentity|TestDockerImageJSONRejectsStructAliasesAndPreservesMapKeys|TestDockerObjectSchemasRejectEveryFoldedFieldAlias)$' -count=1
+"$GO1274" test ./liveworker -count=1
+"$GO1274" test -race ./liveworker -count=1
+"$GO1274" vet ./liveworker
+```
+
+This hardens local response parsing only. It does not qualify a real Docker
+daemon, host capacity, resource enforcement, worker isolation, or live canary
+behavior; all G01 live gates remain open.

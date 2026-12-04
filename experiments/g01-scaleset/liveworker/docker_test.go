@@ -3,6 +3,7 @@ package liveworker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -15,6 +16,14 @@ import (
 	"testing"
 	"time"
 )
+
+type dockerRoundTrip func(*http.Request) (*http.Response, error)
+
+func (f dockerRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type dockerCloseErrorBody struct{ io.Reader }
+
+func (dockerCloseErrorBody) Close() error { return errors.New("fixture close failure") }
 
 type dockerFixture struct {
 	driver          *Driver
@@ -73,6 +82,48 @@ func replaceSocket(t *testing.T, path string) *replacementSocket {
 	go server.Serve(listener)
 	t.Cleanup(func() { server.Close(); listener.Close() })
 	return replacement
+}
+
+func TestDockerResponseQuarantinesBodyCloseFailure(t *testing.T) {
+	client := &http.Client{Transport: dockerRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1.45/info" {
+			return nil, errors.New("unexpected Docker fixture request")
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       dockerCloseErrorBody{Reader: strings.NewReader(`{"ID":"fixture-daemon"}`)},
+			Request:    r,
+		}, nil
+	})}
+	d := &Docker{client: client}
+	data, status, err := d.response(context.Background(), http.MethodGet, "/v1.45/info", nil)
+	if !errors.Is(err, ErrRemote) || data != nil || status != http.StatusOK {
+		t.Fatalf("Docker response with close failure = data %q status %d err %v; want empty data, status 200, ErrRemote", data, status, err)
+	}
+}
+
+func TestDockerCreateRejectsAmbiguousResponseIdentity(t *testing.T) {
+	a := approval()
+	var requests atomic.Int64
+	client := &http.Client{Transport: dockerRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1.45/containers/create" {
+			return nil, errors.New("unexpected Docker fixture request")
+		}
+		requests.Add(1)
+		body := `{"Id":"` + strings.Repeat("a", 64) + `","ID":"` + strings.Repeat("b", 64) + `","Warnings":[]}`
+		return &http.Response{
+			StatusCode: http.StatusCreated,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(body)),
+			Request:    r,
+		}, nil
+	})}
+	d := &Docker{approval: a, client: client}
+	id, _, err := d.Create(context.Background(), a.name(), map[string]any{})
+	if !errors.Is(err, ErrRemote) || id != "" || requests.Load() != 1 {
+		t.Fatalf("Docker create with duplicate Id/ID = id %q err %v requests %d; want empty ID, ErrRemote, and one request", id, err, requests.Load())
+	}
 }
 
 func TestSocketReplacementAfterPreflightCannotReceiveAnyMutation(t *testing.T) {

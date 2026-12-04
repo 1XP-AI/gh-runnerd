@@ -15,11 +15,16 @@ const (
 	dockerStateObject
 	dockerNetworkObject
 	dockerErrorObject
+	dockerCreateObject
+	dockerVersionObject
+	dockerInfoObject
+	dockerImageObject
+	dockerImageConfigObject
 )
 
-// Only names decoded into structs are folded by encoding/json. Config,
-// HostConfig, Labels, network names and unknown objects remain case-sensitive
-// maps. This prevents a broad folded-key check from rejecting valid labels.
+// Only names decoded into structs are folded by encoding/json. Container
+// Config/HostConfig, image Config.Labels/Volumes/ExposedPorts, Docker network
+// names and unknown objects remain case-sensitive maps.
 func dockerStructNames(shape dockerJSONObject) []string {
 	switch shape {
 	case dockerInspectObject:
@@ -30,6 +35,16 @@ func dockerStructNames(shape dockerJSONObject) []string {
 		return []string{"Networks"}
 	case dockerErrorObject:
 		return []string{"message"}
+	case dockerCreateObject:
+		return []string{"Id", "Warnings"}
+	case dockerVersionObject:
+		return []string{"ApiVersion", "MinAPIVersion"}
+	case dockerInfoObject:
+		return []string{"ID", "OSType", "Architecture", "NCPU", "MemTotal", "MemoryLimit", "SwapLimit", "CpuCfsQuota", "PidsLimit", "Warnings"}
+	case dockerImageObject:
+		return []string{"Id", "Os", "Architecture", "RepoDigests", "Config"}
+	case dockerImageConfigObject:
+		return []string{"Env", "Labels", "Volumes", "ExposedPorts"}
 	}
 	return nil
 }
@@ -47,8 +62,8 @@ func validDockerJSON(data []byte, shape dockerJSONObject) bool {
 	return err == io.EOF
 }
 
-// Inspect bodies are byte-bounded by responseLimit; an additional nesting bound
-// keeps recursive validation bounded even for unknown JSON objects/arrays.
+// Docker JSON bodies are byte-bounded by responseLimit; an additional nesting
+// bound keeps recursive validation bounded even for unknown objects/arrays.
 func dockerJSONValue(d *json.Decoder, shape dockerJSONObject, depth int) bool {
 	if depth > 64 {
 		return false
@@ -84,6 +99,10 @@ func dockerJSONValue(d *json.Decoder, shape dockerJSONObject, depth int) bool {
 				case "NetworkSettings":
 					child = dockerNetworkObject
 				}
+			} else if shape == dockerImageObject && key == "Config" {
+				child = dockerImageConfigObject
+			} else if shape == dockerImageConfigObject && (key == "Labels" || key == "Volumes" || key == "ExposedPorts") {
+				child = dockerMapObject
 			}
 			if !dockerJSONValue(d, child, depth+1) {
 				return false
