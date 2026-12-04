@@ -2136,3 +2136,36 @@ does not add durable production recovery or establish provider behavior. No
 GitHub, Scale Set, runner, credential, Docker or host-service operation was
 performed. Keep G01 open and Project #2 In progress pending the remaining live
 acceptance gates; live status was not refreshed.
+
+### Offline strict runner inventory observation — 2026-12-04
+
+At source commit `d1fa449597354255b7e01013e0bcca902881a939`, review of the
+actual `SDKAPI.FindRunner` path found that it called the pinned SDK directly,
+without the strict response capture already used by the JIT, replacement and
+drain observations. SDK v0.5.0 returns the first row for `count: 1` even when
+`value` contains two rows, and panics when it contains none. The offline RED
+probes reproduced both: the empty list panicked at the SDK index, while the
+two-row mismatch returned runner ID 19 with no error.
+
+`FindRunner` now attaches or reuses the exact `runner-observe` wire capture and
+requires one observed HTTP 200 response whose strictly decoded inventory facts
+match the SDK result. The decoder rejects missing/duplicate keys, count/value
+cardinality mismatches and incomplete runner identities before SDK decoding;
+malformed observations return a generic remote error. A valid single-row case
+and the valid empty-list case remain accepted. The older untagged SDK driver
+fixture now uses a loopback TLS server and emits the documented empty inventory
+shape rather than returning a Scale Set object for `/agents`.
+
+The focused normal selector for malformed, mismatched and valid runner lookup,
+drain ambiguity, and pinned-SDK driver barriers passed (0.497s). The corresponding
+race selector passed (1.704s). With `g01_pair_fixture`,
+`TestJITBoundaryStrictWireObservations` and `TestSessionReplacementProtocol`
+passed (3.278s). Go 1.27.4 and existing external build/module caches were used;
+module proxy, checksum database and Go authentication were disabled. These are
+focused offline checks, not a full module suite or hosted Actions run.
+
+This closes a local response-shape gap in the pinned SDK adapter. It does not
+qualify provider inventory behavior or close the remaining live recovery,
+trust-root, cleanup, runtime and canary gates. No live GitHub, Scale Set,
+runner, credential, Docker or host-service operation occurred; issue #1 stays
+open and Project #2 stays In progress on the last recorded state.
