@@ -2503,10 +2503,17 @@ export GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACH
 "$GO1274" vet -tags=g01_pair_fixture ./livecanary
 ```
 
-The untagged pinned SDK still does not implement conditional deletion, and this
-fixture does not establish provider-side atomic ETag behavior. No GitHub API,
-Scale Set, runner, credential, Docker, host service, or workflow was invoked.
-The cleanup limitation and separate live canary gate remain unresolved.
+The pinned [`actions/scaleset` v0.5.0 API reference](https://pkg.go.dev/github.com/actions/scaleset@v0.5.0#Client.DeleteRunnerScaleSet)
+documents `DeleteRunnerScaleSet(ctx, runnerScaleSetID int)`, an ID-only delete
+method with no revision or ETag argument. This confirms that the SDK does not
+provide a conditional-delete method; it does not establish whether the Actions
+service honors `If-Match` on its underlying endpoint. The tagged adapter and
+fixture prove only the loopback fixture's conditional behavior, not the
+provider's atomicity. Do not enable production cleanup from this evidence.
+
+No GitHub API, Scale Set, runner, credential, Docker, host service, or workflow
+was invoked. Provider-side conditional cleanup and the separate live canary
+gate remain unresolved.
 
 ### G01 worker Docker response close failure — 2026-12-04
 
