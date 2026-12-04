@@ -2328,7 +2328,7 @@ bash scripts/check-offline-experiments.sh
 ```
 
 Result: exit 0, `offline experiment checks passed: 1 module(s)`. This profile
-covered the root/module checks and vet, current-source helper preparation,
+covered the G01 module test partitions and vet, current-source helper preparation,
 paired collection and replacement, acquire-loss, drain and ACK command
 partitions, the disjoint tagged test ranges, examples/fuzz seeds, terminal and
 storage partitions, and tagged `livecanary` vet. Two strict session test
@@ -2341,3 +2341,32 @@ No GitHub Actions workflow, GitHub API, Scale Set, runner, credential or host
 service was invoked. The result is offline evidence only; it does not close
 the live trust-root, conditional cleanup, runtime/isolation or canary gates.
 Issue #1 remains open and Project #2 In Progress; live status was not refreshed.
+
+### G01 JIT offline profile requalification — 2026-12-04
+
+The separate local `jit` profile passed at source commit
+`7cf51852fb9f7f1a41f7dd254fa4b8a3561fa51b`, using Go 1.27.4, external build
+and module caches, disabled Go proxy/authentication, and an external temporary
+directory. The exact runner command was:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= \
+GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" \
+GOCACHEPROG= GOAUTH=off GOPROXY=off \
+TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP/go-tmp" \
+OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset \
+OFFLINE_EXPERIMENT_PROFILE=jit \
+bash scripts/check-offline-experiments.sh
+```
+
+Result: exit 0, `offline experiment checks passed: 1 module(s)`. All five
+bounded `-race` partitions passed: JIT boundary storage, expiry, admission,
+physical-boundary behavior, and the remaining non-heavy boundary tests. The
+profile intentionally does not repeat the `core` suites or run vet; those are
+recorded in the preceding core result and earlier focused checks.
+
+No GitHub Actions workflow, GitHub API, Scale Set, runner, credential or host
+service was invoked. This remains offline evidence and does not satisfy the
+live authorization, trust-root, conditional cleanup, runtime/isolation or
+canary gates. Issue #1 remains open and Project #2 In Progress; live status was
+not refreshed.
