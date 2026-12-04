@@ -2602,3 +2602,22 @@ export GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACH
 This closes a local offline parsing gap only. Authenticated production
 provenance, conditional cleanup, trusted runtime/isolation/resource
 qualification and the separately authorized live canary remain unresolved.
+
+### G01 full offline profile — source head `d6bbcda7e79091d2d5cab9360c23fdba3a8df02d`
+
+The supported G01 `all` profile passed on this exact source head and printed
+`offline experiment checks passed: 1 module(s)`. This includes the reviewed
+static race partitions, G01 CLI tags, the complete `g01_pair_fixture`
+partitions (including session replacement and JIT/terminal/storage boundaries),
+and their configured `go vet` checks. The run used direct Go 1.27.4 with build,
+module and temporary caches on `/Volumes/worktree`; module proxy and checksum
+access were disabled. No live GitHub API, Scale Set, runner, credential, Docker
+daemon or host service was used. This is offline evidence and does not clear
+any live acceptance gate.
+
+Reproduction from the repository root; `GO1274` points to the direct Go 1.27.4
+binary and `EXTERNAL_*` variables point to directories on the worktree volume:
+
+```sh
+GOWORK=off GO="$GO1274" GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP" OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset OFFLINE_EXPERIMENT_PROFILE=all bash scripts/check-offline-experiments.sh
+```
