@@ -2169,3 +2169,33 @@ qualify provider inventory behavior or close the remaining live recovery,
 trust-root, cleanup, runtime and canary gates. No live GitHub, Scale Set,
 runner, credential, Docker or host-service operation occurred; issue #1 stays
 open and Project #2 stays In progress on the last recorded state.
+
+### Offline strict Scale Set discovery — 2026-12-04
+
+At source commit `26b9bb840fd1c258b3f71473492c1643ea5acf8e`, review of the
+pinned SDK's create-preflight path found `SDKAPI.FindScaleSet` called
+`GetRunnerScaleSet` without raw list validation. The SDK indexes
+`RunnerScaleSets[0]` for `count: 1` without checking slice length, and returns
+nil for `count: 0` without checking whether `value` is empty. Since G01 create
+interprets nil as no existing Scale Set, the latter mismatch could incorrectly
+continue toward creation.
+
+The new loopback regression's RED case returned `{"count":1,"value":[]}` and
+panicked in the pinned SDK at its index operation. The adapter now marks the
+collection GET as `set-discovery`, requires the exact runner-group/name/API
+query, and validates the bounded raw response before SDK decoding. It accepts
+only count/value cardinality 0/empty or 1/single, validates the single Scale
+Set's identity, and requires the SDK object to match the captured facts. Empty
+single, zero-with-row, one-with-two-rows, wrong-name and wrong-group cases now
+return a generic error; valid absence and a valid single Scale Set remain
+accepted.
+
+The focused normal selector covering Scale Set discovery, runner inventory,
+drain ambiguity and pinned-SDK driver barriers passed (1.065s); the same
+selector under `-race` passed (2.296s). Go 1.27.4 used external build/module
+caches with module proxy, checksum database and Go authentication disabled.
+Only these selected offline tests ran; no GitHub Actions workflow or live
+provider operation was invoked. This closes the local create-discovery response
+gap, but does not prove live provider responses or satisfy the remaining G01
+trust, cleanup, runtime and canary gates. Issue #1 remains open and Project #2
+In progress; live state was not refreshed.
