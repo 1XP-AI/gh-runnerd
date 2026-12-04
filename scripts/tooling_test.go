@@ -1323,6 +1323,28 @@ func toolingG01CanaryMappingEntry(line string) (string, string, bool) {
 	return key, strings.TrimSpace(value), true
 }
 
+func toolingG01CanaryHasUnsupportedYAMLMappingSyntax(workflow string) bool {
+	for index, rawLine := range strings.Split(workflow, "\n") {
+		line := toolingG01CanaryActiveYAMLLine(rawLine)
+		if index == 0 {
+			line = strings.TrimPrefix(line, "\uFEFF")
+		}
+		trimmedLine := strings.TrimSpace(line)
+		if trimmedLine == "" {
+			continue
+		}
+		switch trimmedLine[0] {
+		case '*', '&', '!', '?':
+			return true
+		}
+		key, value, found := toolingG01CanaryMappingEntry(line)
+		if found && (key == "<<" || strings.ContainsAny(value, "*&!")) {
+			return true
+		}
+	}
+	return false
+}
+
 func toolingG01CanaryDispatchStart(workflow string) (int, int, bool) {
 	onFound := false
 	onEnded := false
@@ -1343,11 +1365,6 @@ func toolingG01CanaryDispatchStart(workflow string) (int, int, bool) {
 		indent := len(line) - len(strings.TrimLeft(line, " "))
 		key, value, found := toolingG01CanaryMappingEntry(line)
 		if indent == 0 {
-			rootKeyLine := strings.TrimSpace(line)
-			switch rootKeyLine[0] {
-			case '*', '&', '!', '?':
-				return 0, 0, false
-			}
 			if found && key == "on" {
 				if onFound || value != "" {
 					return 0, 0, false
@@ -1388,6 +1405,9 @@ func toolingG01CanaryDispatchStart(workflow string) (int, int, bool) {
 }
 
 func toolingG01CanaryWorkflowPhaseAgnostic(workflow string) bool {
+	if toolingG01CanaryHasUnsupportedYAMLMappingSyntax(workflow) {
+		return false
+	}
 	dispatchStart, dispatchIndent, found := toolingG01CanaryDispatchStart(workflow)
 	if !found {
 		return false
@@ -1433,6 +1453,14 @@ func TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee(t *testin
 	if len(jobBlocks) != 2 || jobBlocks["approval"] == "" || jobBlocks["canary"] == "" {
 		t.Fatalf("G01 caller jobs = %v, want only approval and canary", toolingWorkflowJobNames(jobBlocks))
 	}
+	for _, key := range []string{"on", "permissions", "concurrency", "jobs"} {
+		if count := toolingActiveYAMLMappingKeyCount(workflow, key, 0); count != 1 {
+			t.Errorf("G01 caller has %d top-level %q keys, want exactly one", count, key)
+		}
+	}
+	if count := toolingActiveYAMLMappingKeyCount(workflow, "<<", -1); count != 0 {
+		t.Errorf("G01 caller contains %d YAML merge keys, want none", count)
+	}
 	jobsStart := toolingActiveYAMLLineStart(workflow, "jobs:")
 	if jobsStart < 0 {
 		t.Fatal("G01 caller must define its jobs after workflow-level policy")
@@ -1454,6 +1482,11 @@ func TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee(t *testin
 			t.Errorf("G01 caller concurrency policy missing %q", required)
 		}
 	}
+	for _, key := range []string{"group", "cancel-in-progress"} {
+		if count := toolingActiveYAMLMappingKeyCount(concurrency, key, 2); count != 1 {
+			t.Errorf("G01 caller concurrency has %d %q keys, want exactly one", count, key)
+		}
+	}
 	approvalStart := toolingActiveYAMLLineStart(workflow, "  approval:")
 	canaryStart := toolingActiveYAMLLineStart(workflow, "  canary:")
 	if approvalStart < 0 || canaryStart <= approvalStart {
@@ -1461,6 +1494,19 @@ func TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee(t *testin
 	}
 	approval := jobBlocks["approval"]
 	canary := jobBlocks["canary"]
+	for _, key := range []string{"if", "runs-on", "environment", "permissions", "steps"} {
+		if count := toolingActiveYAMLMappingKeyCount(approval, key, 4); count != 1 {
+			t.Errorf("G01 approval job has %d %q keys, want exactly one", count, key)
+		}
+	}
+	for _, key := range []string{"if", "needs", "uses"} {
+		if count := toolingActiveYAMLMappingKeyCount(canary, key, 4); count != 1 {
+			t.Errorf("G01 canary job has %d %q keys, want exactly one", count, key)
+		}
+	}
+	if count := toolingActiveYAMLMappingKeyCount(canary, "permissions", 4); count != 0 {
+		t.Errorf("G01 canary job has %d explicit permissions keys, want none", count)
+	}
 	guardLines := []string{
 		"    if: >-",
 		"      github.event_name == 'workflow_dispatch' &&",
@@ -1497,10 +1543,10 @@ func TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee(t *testin
 	if !toolingHasActiveYAMLLine(canary, "    uses: OWNER/REPO/.github/workflows/REVIEWED_CALLEE.yml@FULL_SHA") {
 		t.Error("G01 caller must invoke the reviewed callee through a full-SHA placeholder")
 	}
-	if strings.Count(workflow, "uses: ") != 1 {
+	if toolingActiveYAMLMappingKeyCount(workflow, "uses", -1) != 1 {
 		t.Error("G01 caller must contain only its single reusable-workflow call")
 	}
-	if strings.Count(workflow, "run: ") != 1 || !toolingHasActiveYAMLLine(approval, "        run: printf '%s\\n' 'g01_environment_approved=true'") {
+	if toolingActiveYAMLMappingKeyCount(workflow, "run", -1) != 1 || !toolingHasActiveYAMLLine(approval, "        run: printf '%s\\n' 'g01_environment_approved=true'") {
 		t.Error("G01 approval job must not execute additional commands")
 	}
 	for _, forbidden := range []string{"secrets:", "with:", "actions/checkout", "container:", "services:", "docker.sock", "curl ", "wget "} {
@@ -1580,6 +1626,17 @@ jobs:
 	explicitTopLevelOn := "? on\n:\n  push:\non:\n  workflow_dispatch:\n"
 	if toolingG01CanaryWorkflowPhaseAgnostic(explicitTopLevelOn) {
 		t.Error("G01 canary contract accepted an explicit-key automatic trigger")
+	}
+
+	nestedExplicitNeeds := `on:
+  workflow_dispatch:
+jobs:
+  canary:
+    needs: approval
+    ? needs
+    : []`
+	if toolingG01CanaryWorkflowPhaseAgnostic(nestedExplicitNeeds) {
+		t.Error("G01 canary contract accepted an explicit-key duplicate of a protected job field")
 	}
 
 	bomManualOn := "\uFEFFon:\n  workflow_dispatch:\n"
@@ -2715,6 +2772,25 @@ func toolingWorkflowJobs(t *testing.T, workflow string) map[string]string {
 		blocks[name] = strings.Join(lines[start:end], "\n")
 	}
 	return blocks
+}
+
+func toolingActiveYAMLMappingKeyCount(block, wanted string, wantedIndent int) int {
+	count := 0
+	for _, rawLine := range strings.Split(block, "\n") {
+		line := toolingG01CanaryActiveYAMLLine(rawLine)
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		if wantedIndent >= 0 && indent != wantedIndent {
+			continue
+		}
+		key, _, found := toolingG01CanaryMappingEntry(line)
+		if found && key == wanted {
+			count++
+		}
+	}
+	return count
 }
 
 func toolingWorkflowJobNames(jobs map[string]string) []string {

@@ -2066,6 +2066,34 @@ manual `on` mapping. The detector now strips a BOM only for parsing the first
 line while preserving offsets into the original document. Both BOM cases pass
 their expected accept/reject assertions in the focused suite.
 
+The caller test's line-presence checks also allowed duplicate policy fields:
+appending `if: true` and `needs: []` to the canary job left the old test green.
+The contract now counts active mapping keys and requires one each for top-level
+`on`, `permissions`, `concurrency`, and `jobs`; concurrency `group` and
+`cancel-in-progress`; approval `if`, `runs-on`, `environment`, `permissions`,
+and `steps`; and canary `if`, `needs`, and `uses`. It requires one active `run`
+and `uses` key overall and no explicit canary `permissions`. A mutation adding
+duplicate canary `if`/`needs` and top-level `permissions`/`concurrency` failed
+with count 2 for each affected field. The restored template passed the 12-test
+local G01/workflow contract selector.
+
+```sh
+go1.27.4 test -run '^(TestG01Canary.*|TestToolingG01Canary.*|TestToolingPublicWorkflow.*|TestToolingPRWorkflow.*|TestToolingWorkflowSequenceItemsIgnoresCommentedYAML|TestToolingActiveYAMLLineIgnoresComments|TestPublicWorkflow.*|TestPullRequestQuickWorkflowContract|TestG01WorkflowModuleSelectionPredicate)$' -count=1 -v ./scripts
+```
+
+A YAML merge anchor containing `permissions: {contents: write}` and merged into
+the canary job also passed the prior line-presence contract. The caller test
+now forbids active `<<` mapping keys anywhere in the template; the same mutation
+fails with `G01 caller contains 1 YAML merge keys, want none`. Restoring the
+template preserved its recorded SHA-256, and the 12-test local selector passed
+again.
+
+A nested explicit mapping key `? needs` followed by `: []` also bypassed the
+line-count helper while the phase detector accepted the synthetic workflow.
+The detector now rejects explicit, anchored, tagged and aliased mapping syntax
+throughout the workflow text, as well as merge keys. That nested duplicate is a
+permanent negative case in `TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAndComments`.
+
 The initial exactly-one-event fix was committed locally as `534615d`. The
 focused Go 1.27.4 regression command below was rerun on 2026-12-04 with the
 subsequent exact-job, duplicate-key, unsupported-root-key and BOM coverage; it
