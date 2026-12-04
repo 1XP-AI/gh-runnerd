@@ -1325,6 +1325,7 @@ func toolingG01CanaryMappingEntry(line string) (string, string, bool) {
 
 func toolingG01CanaryDispatchStart(workflow string) (int, int, bool) {
 	onFound := false
+	onEnded := false
 	onChildIndent := -1
 	onEventCount := 0
 	dispatchStart := -1
@@ -1332,24 +1333,38 @@ func toolingG01CanaryDispatchStart(workflow string) (int, int, bool) {
 	offset := 0
 	for _, rawLine := range strings.SplitAfter(workflow, "\n") {
 		line := toolingG01CanaryActiveYAMLLine(rawLine)
+		if offset == 0 {
+			line = strings.TrimPrefix(line, "\uFEFF")
+		}
 		if strings.TrimSpace(line) == "" {
 			offset += len(rawLine)
 			continue
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " "))
 		key, value, found := toolingG01CanaryMappingEntry(line)
-		if !onFound {
-			if indent == 0 && found && key == "on" {
-				if value != "" {
+		if indent == 0 {
+			rootKeyLine := strings.TrimSpace(line)
+			switch rootKeyLine[0] {
+			case '*', '&', '!', '?':
+				return 0, 0, false
+			}
+			if found && key == "on" {
+				if onFound || value != "" {
 					return 0, 0, false
 				}
 				onFound = true
+				offset += len(rawLine)
+				continue
+			}
+			if onFound {
+				onEnded = true
 			}
 			offset += len(rawLine)
 			continue
 		}
-		if indent == 0 {
-			break
+		if !onFound || onEnded {
+			offset += len(rawLine)
+			continue
 		}
 		if onChildIndent < 0 {
 			onChildIndent = indent
@@ -1524,6 +1539,57 @@ jobs:
 				t.Error("G01 canary contract accepted an automatic push trigger alongside workflow_dispatch")
 			}
 		})
+	}
+
+	for _, test := range []struct {
+		name     string
+		workflow string
+	}{
+		{
+			name:     "duplicate on mappings adjacent",
+			workflow: "on:\n  workflow_dispatch:\non:\n  push:\n",
+		},
+		{
+			name:     "duplicate on mapping after jobs",
+			workflow: "on:\n  workflow_dispatch:\njobs:\n  canary: {}\non:\n  push:\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if toolingG01CanaryWorkflowPhaseAgnostic(test.workflow) {
+				t.Error("G01 canary contract accepted a duplicate top-level on mapping")
+			}
+		})
+	}
+
+	aliasedTopLevelOn := `name: &event_key on
+on:
+  workflow_dispatch:
+*event_key:
+  push:
+jobs:
+  canary: {}`
+	if toolingG01CanaryWorkflowPhaseAgnostic(aliasedTopLevelOn) {
+		t.Error("G01 canary contract accepted an aliased top-level automatic trigger")
+	}
+
+	anchoredTopLevelOn := "&event_key on:\n  push:\non:\n  workflow_dispatch:\n"
+	if toolingG01CanaryWorkflowPhaseAgnostic(anchoredTopLevelOn) {
+		t.Error("G01 canary contract accepted an anchored top-level automatic trigger")
+	}
+
+	explicitTopLevelOn := "? on\n:\n  push:\non:\n  workflow_dispatch:\n"
+	if toolingG01CanaryWorkflowPhaseAgnostic(explicitTopLevelOn) {
+		t.Error("G01 canary contract accepted an explicit-key automatic trigger")
+	}
+
+	bomManualOn := "\uFEFFon:\n  workflow_dispatch:\n"
+	if !toolingG01CanaryWorkflowPhaseAgnostic(bomManualOn) {
+		t.Error("G01 canary contract rejected a UTF-8 BOM before the manual trigger")
+	}
+
+	bomDuplicateOn := "\uFEFFon:\n  push:\non:\n  workflow_dispatch:\n"
+	if toolingG01CanaryWorkflowPhaseAgnostic(bomDuplicateOn) {
+		t.Error("G01 canary contract accepted an automatic trigger hidden behind a UTF-8 BOM")
 	}
 
 	quotedPhaseInput := `on:

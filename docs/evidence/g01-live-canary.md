@@ -2050,8 +2050,26 @@ the same mutation fails with `workflow has duplicate job identifier "approval"`.
 After restoring the template, all three focused tests passed again. Its SHA-256
 remains `a2368a3d6a20a0145585b8f37ac90696c6d0418726206756f3b29c2f6ba97131`.
 
-The focused Go 1.27.4 regression command passed with the detector fix committed
-locally as `534615d` and this follow-up exact-job assertion present:
+The trigger detector also stopped scanning at the first top-level key after
+`on:`. Regression cases now cover a second top-level `on` both adjacent to the
+first mapping and after `jobs:`, plus aliased, anchored and explicit mapping-key
+forms. RED runs showed the prior detector accepting the adjacent duplicate and
+the alias/anchor/explicit-key variants. It now scans the complete document for a
+second `on` mapping and rejects unsupported root key syntax (`*`, `&`, `!`, `?`)
+instead of treating it as an unrelated field. The focused suite passes with all
+these cases. `actionlint` also identifies the aliased-key specimen as a
+duplicate `on` key; the checked-in caller template remains unchanged.
+
+UTF-8 BOM probes exposed both a false rejection of a valid BOM-prefixed manual
+trigger and acceptance of a BOM-prefixed `push` mapping followed by a second
+manual `on` mapping. The detector now strips a BOM only for parsing the first
+line while preserving offsets into the original document. Both BOM cases pass
+their expected accept/reject assertions in the focused suite.
+
+The initial exactly-one-event fix was committed locally as `534615d`. The
+focused Go 1.27.4 regression command below was rerun on 2026-12-04 with the
+subsequent exact-job, duplicate-key, unsupported-root-key and BOM coverage; it
+passed:
 
 ```sh
 go1.27.4 test -run '^(TestG01CanaryWorkflowIsPhaseAgnostic|TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee|TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAndComments)$' -count=1 ./scripts
