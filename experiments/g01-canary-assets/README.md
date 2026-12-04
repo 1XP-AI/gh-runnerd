@@ -115,7 +115,7 @@ and [official runner image](https://github.com/actions/runner/pkgs/container/act
 See the [2026-12-02 upstream release refresh](../../docs/evidence/g01-runner-release-checkpoint.md#2026-12-02-upstream-runner-release-refresh)
 before selecting any runner for a future canary.
 
-## Last byte-qualified image snapshot — 2026-10-25
+## Last target-offer snapshot — 2026-10-25
 
 On 2026-10-25, the named private target offered runner `2.338.0`. The official
 ARM64 archive,
@@ -125,13 +125,15 @@ layer view. The worker pin selects ARM64 manifest
 `sha256:9644537b29b4799cb752a2f23a45a1e603cf74c3c5998241a1533f0e8c3dc649`.
 See the [single runner checkpoint](../../docs/evidence/g01-runner-release-checkpoint.md#2026-10-25-target-offer-archive-and-image-bytes)
 for exact byte identities, scope and remaining runtime gates. This is the last
-byte-qualified candidate, not a current target-offer observation or the latest
-runner release. Upstream `v2.338.2` metadata is recorded in the 2026-12-02
-refresh, but its archive and image bytes have not been qualified. Recheck the
-target offer and qualify the chosen release before any separately authorized
-canary. No Docker daemon, container or runner was executed; the template remains
-inactive. The following older metadata is historical and is no longer the
-active worker pin.
+observed target offer, not a current availability observation. The 2026-12-02
+refresh byte-qualified the upstream `v2.338.2` ARM64 archive and GHCR image,
+including its layer digests; see the [runner checkpoint](../../docs/evidence/g01-runner-release-checkpoint.md#2026-12-02-upstream-runner-release-refresh).
+Those upstream bytes do not establish that the target offers `v2.338.2` or that
+it is qualified for the target runtime. The active `liveworker.ImageReference`
+therefore remains pinned to the `v2.338.0` manifest until a fresh target offer
+and runtime inputs are checked. No Docker daemon, container or runner was
+executed; the template remains inactive. The following older metadata is
+historical and is no longer the active worker pin.
 
 ## Registry metadata observed on 2026-09-07
 
