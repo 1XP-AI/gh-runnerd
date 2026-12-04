@@ -2010,3 +2010,44 @@ service was changed.
 
 Keep exact App-to-target selection and broker credential provenance unresolved;
 canary execution remains separately authorized.
+
+### Offline caller-policy regression — 2026-12-04
+
+The inactive local caller template has SHA-256
+`a2368a3d6a20a0145585b8f37ac90696c6d0418726206756f3b29c2f6ba97131`.
+`actionlint -no-color experiments/g01-canary-assets/canary.yml.template`
+passed. This checks syntax only; the template still contains the documented
+owner/repository, reviewed-callee, full-SHA and nonce placeholders and is not an
+installable caller artifact.
+
+A review of `scripts/tooling_test.go` found that
+`toolingG01CanaryDispatchStart` returned as soon as it encountered
+`workflow_dispatch`, so it accepted an additional automatic `push` trigger.
+The new mutation case failed before the fix with:
+`G01 canary contract accepted an automatic push trigger alongside workflow_dispatch`.
+The detector now requires exactly one top-level event and that event must be
+`workflow_dispatch`; regression cases put `push` both before and after manual
+dispatch.
+
+The caller contract check also now requires workflow-level `permissions: {}`,
+the fixed concurrency group with `cancel-in-progress: false`, the
+protected-main/path/event guards on both approval and canary jobs, the protected
+approval environment, and a full-SHA reusable-callee placeholder. It rejects
+canary-level token permissions, secret/input forwarding, checkout, extra action
+calls, containers/services, network-fetch commands, and any approval command
+beyond the fixed marker. Each expected render placeholder must occur once.
+
+The focused Go 1.27.4 regression command passed on the source committed locally
+as `534615d`:
+
+```sh
+go1.27.4 test -run '^(TestG01CanaryWorkflowIsPhaseAgnostic|TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee|TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAndComments)$' -count=1 ./scripts
+```
+
+It used the existing `/Volumes/worktree` build/module caches, with module proxy,
+checksum database and Go authentication disabled. `gofmt` and `git diff --check`
+also passed. No workflow body was run, no network or GitHub operation occurred,
+and no caller, runner, Scale Set, credential or host service was changed. Issue
+#1's 2026-12-02 record says to keep it OPEN and Project #2 In progress while the
+gates remain; live state was not refreshed. All external G01 acceptance gates
+remain open.
