@@ -2570,3 +2570,35 @@ export GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACH
 This hardens local response parsing only. It does not qualify a real Docker
 daemon, host capacity, resource enforcement, worker isolation, or live canary
 behavior; all G01 live gates remain open.
+
+### G01 session-open response field ambiguity — 2026-12-04
+
+The RED `TestSessionReplacementOpenRejectsAmbiguousSetEnvelope` showed that a
+session-open response containing both `runnerScaleSet` and case-folded
+`RUNNERSCALESET` was accepted: `encoding/json` selected the later, valid owned
+set after the earlier occurrence. The response interceptor now applies the
+existing recursive folded-key rejection before reading the nested set facts;
+the ambiguous response fails closed before it can establish `p.nested`.
+
+Using direct Go 1.27.4 with build/module/temp caches on `/Volumes/worktree` and
+Go proxy/checksum access disabled, the focused regression passed (0.335s), the
+`TestSessionReplacement*` selector passed (61.291s), the focused race test
+passed (1.485s), and `go vet -tags=g01_pair_fixture ./livecanary` passed. The
+tests use synthetic wire responses; no GitHub API, Scale Set, runner, Docker,
+credential or host service was contacted.
+
+Reproduction from the repository root; `GO1274` points to the direct Go 1.27.4
+binary, and `EXTERNAL_*` variables point to directories on the worktree volume:
+
+```sh
+cd experiments/g01-scaleset
+export GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP"
+"$GO1274" test -tags=g01_pair_fixture ./livecanary -run '^TestSessionReplacementOpenRejectsAmbiguousSetEnvelope$' -count=1
+"$GO1274" test -tags=g01_pair_fixture ./livecanary -run '^TestSessionReplacement' -count=1
+"$GO1274" test -race -tags=g01_pair_fixture ./livecanary -run '^TestSessionReplacementOpenRejectsAmbiguousSetEnvelope$' -count=1
+"$GO1274" vet -tags=g01_pair_fixture ./livecanary
+```
+
+This closes a local offline parsing gap only. Authenticated production
+provenance, conditional cleanup, trusted runtime/isolation/resource
+qualification and the separately authorized live canary remain unresolved.
