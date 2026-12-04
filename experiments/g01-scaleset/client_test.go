@@ -308,7 +308,7 @@ func TestV05JITLossKeepsRecoveryQuarantined(t *testing.T) {
 }
 
 func TestV05RecoveryFailsClosed(t *testing.T) {
-	for _, mode := range []string{"statistics-error", "nil-statistics", "negative-statistics", "inventory-error", "foreign-owner", "absent"} {
+	for _, mode := range []string{"statistics-error", "nil-statistics", "negative-statistics", "inventory-error", "foreign-owner", "malformed-inventory", "absent"} {
 		t.Run(mode, func(t *testing.T) {
 			_, client, _ := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 				switch {
@@ -330,6 +330,10 @@ func TestV05RecoveryFailsClosed(t *testing.T) {
 					if mode == "inventory-error" {
 						w.WriteHeader(http.StatusForbidden)
 						writeJSON(w, map[string]string{"message": "synthetic-private-response-marker"})
+						return
+					}
+					if mode == "malformed-inventory" {
+						_, _ = w.Write([]byte(`{"count":1,"value":[]}`))
 						return
 					}
 					if mode == "absent" {

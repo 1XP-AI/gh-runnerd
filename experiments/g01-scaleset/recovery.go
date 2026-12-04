@@ -4,6 +4,7 @@ package contract
 import (
 	"context"
 	"errors"
+	"runtime"
 
 	"github.com/actions/scaleset"
 )
@@ -13,6 +14,23 @@ type recoveryState struct {
 	Workers         map[string]string
 	References      map[string]int
 	AdmissionPaused bool
+}
+
+// lookupRunnerByName contains a panic in the pinned SDK's response adapter.
+// SDK v0.5.0 indexes value[0] when count==1 without checking the decoded slice;
+// a malformed provider response must leave recovery quarantined, not terminate
+// the process.
+func lookupRunnerByName(ctx context.Context, client *scaleset.Client, name string) (runner *scaleset.RunnerReference, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			if _, ok := recovered.(runtime.Error); !ok {
+				panic(recovered)
+			}
+			runner = nil
+			err = errors.New("runner lookup failed")
+		}
+	}()
+	return client.GetRunnerByName(ctx, name)
 }
 
 // recoverState demonstrates independent reads through supported SDK methods.
@@ -33,7 +51,7 @@ func recoverState(ctx context.Context, client *scaleset.Client, state recoverySt
 	}
 	state.Desired = set.Statistics.TotalAssignedJobs
 	for name := range workers {
-		ref, err := client.GetRunnerByName(ctx, name)
+		ref, err := lookupRunnerByName(ctx, client, name)
 		if err != nil {
 			return state, errors.New("recovery inventory unavailable")
 		}
