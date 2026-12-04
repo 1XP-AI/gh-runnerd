@@ -2273,3 +2273,39 @@ current GitHub policy or installation state and does not close the live trust,
 cleanup, runtime or canary gates. No GitHub Actions workflow or live operation
 was invoked. Issue #1 remains open and Project #2 In progress on the last
 recorded state; live state was not refreshed.
+
+### Offline strict ordinary session response — 2026-12-04
+
+At source commit `5a32575a6a6beb20648a731533e3a00df2d5c6f1`, review found the
+ordinary `SDKAPI.OpenSession` path returned the pinned SDK's decoded session
+without checking the exact response. The separate drain-session path already
+captured and compared strict wire facts, but baseline acquisition could call
+`OpenSession` directly. The RED regression showed that a response with duplicate
+`ownerName` keys was accepted by the SDK as a session.
+
+`OpenSession` now validates its exact single response, HTTP status, request
+origin, runtime path prefix and authorization observation, then compares the
+SDK session with strict wire facts. It rejects ambiguous owners, missing or
+foreign nested Scale Sets, mismatched queue/token/statistics and unapproved
+queue hosts with a generic error. The exact approved nested Scale Set response
+remains accepted. The baseline test fixture now includes that nested provider
+shape and routes its approved synthetic Actions host only to the loopback test
+listener; the fixture's dialer continues to refuse non-fixture destinations.
+
+The focused normal selector passed (5.211s); the same selector under `-race`
+passed (8.020s), using Go 1.27.4, external Go caches and `GOPROXY=off`. No
+GitHub Actions workflow, GitHub API, Scale Set, runner, credential or host
+operation was invoked. Reproduction from the repository root, with
+`EXTERNAL_GO_CACHE` and `EXTERNAL_GO_MODCACHE` set to external Go cache
+directories already containing the pinned toolchain and dependencies:
+
+```sh
+cd experiments/g01-scaleset
+GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOPROXY=off GOTOOLCHAIN=auto go test ./livecanary -run '^(TestExperimentalAcquireLossCommand|TestBaselinePinnedSDKAdmission|TestPairedBaselineActualJournalsExecuteAndCollect|TestControllerHandoff.*|TestCreateContinuation.*|TestJITBoundary.*|TestPinnedSDK.*|TestSDK.*|TestSessionReplacement.*)$'
+GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOPROXY=off GOTOOLCHAIN=auto go test -race ./livecanary -run '^(TestExperimentalAcquireLossCommand|TestBaselinePinnedSDKAdmission|TestPairedBaselineActualJournalsExecuteAndCollect|TestControllerHandoff.*|TestCreateContinuation.*|TestJITBoundary.*|TestPinnedSDK.*|TestSDK.*|TestSessionReplacement.*)$'
+```
+
+This closes a local `OpenSession` response-validation gap; it does not qualify
+live provider responses or close G01's trust-root, cleanup, runtime and canary
+gates. Issue #1 remains open and Project #2 In Progress on the last recorded
+state; live state was not refreshed.
