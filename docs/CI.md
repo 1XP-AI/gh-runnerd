@@ -256,3 +256,23 @@ network boundary: source tests and other gate targets ran with module downloads
 disabled, while the pinned vulnerability tool used its required metadata
 access. The locally owned temporary test directories were removed; shared Go
 caches remain on the external work volume.
+
+## Local-first workflow contract evidence — 2026-12-04
+
+At source commit `0f276641b5f2190c4599f847a6e0120f40ba624a`, the focused
+workflow contract passed with Go 1.27.4. The Go build/module caches and temporary
+files were placed on external storage. The command was:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= go test \
+  -run '^(TestPublicWorkflowCapacityContract|TestPullRequestQuickWorkflowContract|TestToolingPublicWorkflowTriggersRequireManualDispatchOnly|TestG01WorkflowModuleSelectionPredicate|TestToolingPRWorkflowToolchainIsScopedToQuickJob)$' \
+  -count=1 ./scripts
+```
+
+Result: `ok github.com/1XP-AI/gh-runnerd/scripts 0.306s` (exit 0).
+`actionlint .github/workflows/ci.yml .github/workflows/pr-fast.yml` passed;
+`gofmt -d scripts/tooling_test.go` produced no diff; `git diff --check` and
+`git diff --check HEAD^ HEAD` both exited 0. The new trusted-ref contract first
+failed on the prior workflow because the `main` dispatch guard was absent, then
+passed after the guard was added. Both workflow event maps contain only
+`workflow_dispatch`. No GitHub Actions run was dispatched.
