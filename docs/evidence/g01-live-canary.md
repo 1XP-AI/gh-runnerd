@@ -2387,6 +2387,15 @@ the queue-host snapshot is cloned separately. `GroupPolicy` contains scalar
 fields only. No additional caller-owned mutable slice or map was found in
 `Approval`. This was a static source review; no tests were run for this note.
 
+The source-coverage audit compared both recorded profile commits with review
+HEAD `fed3ed85d99a10cf747c30ca5c21adc4eb00d220`. `git diff --name-status`
+reported only `docs/CI.md` and `docs/evidence/g01-live-canary.md` between the
+core source commit `72ff5e7c9935f973c2a24470743c28681c26c397` and HEAD, and
+the same two documentation files between the JIT source commit
+`7cf51852fb9f7f1a41f7dd254fa4b8a3561fa51b` and HEAD. Thus both recorded
+profiles cover the current Go source tree; this is source-scope evidence, not a
+new test run.
+
 This does not establish live provider behavior or close the outstanding
 production trust-root, broker, conditional-cleanup, runtime/isolation,
 repository-policy, or separately authorized canary gates. No GitHub, runner,
