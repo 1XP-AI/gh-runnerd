@@ -223,3 +223,21 @@ only `cmd/g01-live`, `cmd/g01-worker` and the reviewed `livecanary` package; it
 does not discover other opt-in commands or enable the `g02runtime` Keychain probe.
 
 There is no runtime migration or runner cleanup to roll back in G03. If the workflow or toolchain baseline causes a hosted failure, revert the G03 commit or make the focused workflow/module correction under a reviewed follow-up; no runner enrollment, daemon installation or host cleanup is required.
+
+## Local public-gate requalification — 2026-12-04
+
+At candidate `963ac2347f83b1e9000a0db1dc60fd9bfcb8d88e`, the local `make check`
+sequence ran with Go 1.27.4 and external build/module caches and temporary
+storage. Toolchain, formatting, build, vet, root normal/race tests, tooling
+fixture tests, fuzz smoke, dependency verification, license inventory, and all
+three offline experiment modules passed. No GitHub Actions workflow or live
+GitHub, Scale Set, runner, credential or host-service operation was used.
+
+The invocation set `GOPROXY=off` and failed only at `make vuln`: Go
+could not load deprecation metadata for the cached `golang.org/x/vuln` module
+without module lookup. `make vuln` was rerun with the pinned Go proxy enabled;
+it exited 0 and reported `No vulnerabilities found.` This records the exact
+network boundary: source tests and other gate targets ran with module downloads
+disabled, while the pinned vulnerability tool used its required metadata
+access. The locally owned temporary test directories were removed; shared Go
+caches remain on the external work volume.
