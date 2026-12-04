@@ -2370,3 +2370,25 @@ service was invoked. This remains offline evidence and does not satisfy the
 live authorization, trust-root, conditional cleanup, runtime/isolation or
 canary gates. Issue #1 remains open and Project #2 In Progress; live status was
 not refreshed.
+
+### Offline terminal-absence and approval-snapshot review — 2026-12-04
+
+At local HEAD `f6a3641af32fe76e965b7d55da782eee7e0bb587`, a static review
+traced the retained and deleting paired-terminal paths through the pinned SDK
+response capture. `terminal-set-absence` is accepted only when the exact
+Scale Set GET was observed, its captured status is 404, and the response body
+closes successfully; other statuses and capture failures do not establish
+absence. The SDK's expected 404 error is suppressed only for that recorded
+terminal result. This review found no additional offline defect in that path.
+
+The same review checked mutable `Approval` inputs at the SDK boundary.
+`ActionsHosts` and `Phases` are cloned before validation and client setup, and
+the queue-host snapshot is cloned separately. `GroupPolicy` contains scalar
+fields only. No additional caller-owned mutable slice or map was found in
+`Approval`. This was a static source review; no tests were run for this note.
+
+This does not establish live provider behavior or close the outstanding
+production trust-root, broker, conditional-cleanup, runtime/isolation,
+repository-policy, or separately authorized canary gates. No GitHub, runner,
+Scale Set, credential, Docker, or host operation was performed. Issue #1
+remains open and Project #2 In progress.
