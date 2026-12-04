@@ -446,8 +446,24 @@ func (a *SDKAPI) OpenDrainSession(c context.Context, id int, owner string, hook 
 	return session, nil
 }
 func (a *SDKAPI) FindRunner(c context.Context, name string) (*scaleset.RunnerReference, error) {
-	return a.client.GetRunnerByName(c, name)
+	if a == nil || a.client == nil || c == nil || name == "" {
+		return nil, ErrApproval
+	}
+	wire, _ := c.Value(baselineWireKey{}).(*baselineWireCapture)
+	if wire == nil {
+		wire = &baselineWireCapture{stage: "runner-observe", organization: a.approval.Organization, owner: a.approval.setName(), runnerName: name, allowedHosts: baselineWireAllowedHosts(a.approval, a.drainEndpointHost())}
+		c = wire.context(c)
+	} else if wire.stage != "runner-observe" || wire.runnerName != name {
+		return nil, ErrQuarantine
+	}
+	runner, err := a.client.GetRunnerByName(c, name)
+	facts, status := wire.runnerFacts()
+	if err != nil || !wire.observed() || status != http.StatusOK || facts == nil || !facts.matches(runner) {
+		return nil, ErrRemote
+	}
+	return runner, nil
 }
+
 func (a *SDKAPI) GenerateJIT(c context.Context, id int, name string) (*scaleset.RunnerScaleSetJitRunnerConfig, error) {
 	return a.client.GenerateJitRunnerConfig(c, &scaleset.RunnerScaleSetJitRunnerSetting{Name: name, WorkFolder: "_work"}, id)
 }

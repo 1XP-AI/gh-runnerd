@@ -58,7 +58,7 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 			creates, refreshes, replacementACKs := 0, 0, 0
 			set := &scaleset.RunnerScaleSet{ID: 7, Name: a.setName(), RunnerGroupID: a.RunnerGroupID, Labels: []scaleset.Label{{Name: a.setName()}}, Statistics: &scaleset.RunnerScaleSetStatistic{}, RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true}}
 			var server *httptest.Server
-			server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var body any
 				switch {
 				case strings.HasSuffix(r.URL.Path, "/runners/registration-token"):
@@ -121,6 +121,8 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 					body = scaleset.RunnerScaleSetJitRunnerConfig{EncodedJITConfig: "synthetic-secret-jit", Runner: &scaleset.RunnerReference{ID: 8, Name: a.workerName(), RunnerScaleSetID: 7}}
 				case strings.HasSuffix(r.URL.Path, "/runners"):
 					body = map[string]any{"count": 0, "value": []any{}}
+				case strings.HasSuffix(r.URL.Path, "/agents"):
+					body = map[string]any{"count": 0, "value": []any{}}
 				case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/runnerscalesets"):
 					creates++
 					var request struct {
@@ -146,9 +148,11 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(body)
 			}))
 			defer server.Close()
-			retry := &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone()}
-			retry.Timeout = time.Second
-			transport := retry.Transport.(*http.Transport)
+			fixtureTransport, ok := server.Client().Transport.(*http.Transport)
+			if !ok {
+				t.Fatal("TLS fixture transport is not an HTTP transport")
+			}
+			transport := fixtureTransport.Clone()
 			transport.Proxy = nil
 			transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 				if address != server.Listener.Addr().String() {
@@ -157,13 +161,13 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 				return (&net.Dialer{}).DialContext(ctx, network, address)
 			}
 			defer transport.CloseIdleConnections()
-			retry.Transport = withResponseBudget(transport)
+			retry := &http.Client{Transport: withResponseBudget(transport), Timeout: time.Second}
 			options := []scaleset.HTTPOption{scaleset.WithHTTPClient(retry), scaleset.WithRetry(scaleset.RetryConfig{Max: 0})}
 			client, err := scaleset.NewClientWithPersonalAccessToken(scaleset.NewClientWithPersonalAccessTokenConfig{GitHubConfigURL: server.URL + "/fixture-org", PersonalAccessToken: "synthetic-installation"}, options...)
 			if err != nil {
 				t.Fatal("SDK fixture construction failed")
 			}
-			api := fixtureSDK{&SDKAPI{client: client, options: options}}
+			api := fixtureSDK{&SDKAPI{client: client, options: options, approval: a, baseURL: server.URL}}
 			d := Driver{a, j, api}
 			createErr := d.runForTest(context.Background(), "create")
 			if strings.HasPrefix(scenario, "create-") {
@@ -1046,6 +1050,37 @@ func TestPinnedSDKDrainRejectsAmbiguousRunnerSnapshot(t *testing.T) {
 	d := &Driver{Approval: a, Journal: j, API: fixtureSDK{base}}
 	if _, err := d.drainSnapshot(context.Background(), 7, "before"); !errors.Is(err, ErrQuarantine) {
 		t.Fatalf("ambiguous runner snapshot = %v, want quarantine (fixture polls=%d)", err, fixture.polls.Load())
+	}
+}
+
+func TestSDKFindRunnerRejectsMalformedInventory(t *testing.T) {
+	a := approval()
+	_, api, _, _ := newPinnedDrainSessionOptions(t, a, pinnedDrainJobBody(a), pinnedDrainOptions{runnerBody: `{"count":1,"value":[]}`})
+	runner, err := api.FindRunner(context.Background(), a.workerName())
+	if runner != nil || !errors.Is(err, ErrRemote) {
+		t.Fatalf("malformed runner inventory = (%v, %v), want generic remote error", runner, err)
+	}
+}
+
+func TestSDKFindRunnerAcceptsWellFormedInventory(t *testing.T) {
+	a := approval()
+	body := `{"count":1,"value":[{"id":19,"name":"` + a.workerName() + `","runnerScaleSetId":7}]}`
+	_, api, _, _ := newPinnedDrainSessionOptions(t, a, pinnedDrainJobBody(a), pinnedDrainOptions{runnerBody: body})
+	runner, err := api.FindRunner(context.Background(), a.workerName())
+	if err != nil || runner == nil || runner.ID != 19 || runner.Name != a.workerName() || runner.RunnerScaleSetID != 7 {
+		t.Fatalf("well-formed runner inventory = (%+v, %v), want exact reference", runner, err)
+	}
+}
+
+func TestSDKFindRunnerRejectsCountValueMismatch(t *testing.T) {
+	a := approval()
+	first := `{"id":19,"name":"` + a.workerName() + `","runnerScaleSetId":7}`
+	second := `{"id":20,"name":"` + a.workerName() + `","runnerScaleSetId":7}`
+	body := `{"count":1,"value":[` + first + `,` + second + `]}`
+	_, api, _, _ := newPinnedDrainSessionOptions(t, a, pinnedDrainJobBody(a), pinnedDrainOptions{runnerBody: body})
+	runner, err := api.FindRunner(context.Background(), a.workerName())
+	if runner != nil || !errors.Is(err, ErrRemote) {
+		t.Fatalf("count/value mismatch = (%v, %v), want generic remote error", runner, err)
 	}
 }
 
