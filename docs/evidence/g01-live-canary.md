@@ -2628,3 +2628,28 @@ binary and `EXTERNAL_*` variables point to directories on the worktree volume:
 ```sh
 GOWORK=off GO="$GO1274" GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP" OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset OFFLINE_EXPERIMENT_PROFILE=all bash scripts/check-offline-experiments.sh
 ```
+
+### G01 App installation scope recheck — 2026-12-07
+
+After account reauthentication, read-only GitHub Settings inspection confirmed
+that the dedicated organization runner-management App is installed and has
+`Repository access: No repositories`. The organization installation listing via
+`gh` reports only `organization_self_hosted_runners: write`, no subscribed
+events, and `repository_selection: selected`. This matches the preparation
+record: this App is organization-scoped and has no repository permission.
+
+The organization listing also shows a distinct workflow-dispatch App with
+`actions: write`, `metadata: read`, no subscribed events, and
+`repository_selection: selected`. The `gh` response does not identify which
+repositories are selected for that installation, so its inclusion of the
+private canary target remains unverified. No App permission, installation,
+repository selection, workflow, runner, Scale Set, or host setting was changed.
+No App token or private key was created or used, and no workflow or canary was
+dispatched.
+
+This confirms the runner-management App's current organization-only scope; it
+does not establish dispatch-App repository inclusion, broker credential
+provenance, broker-only execution, production trust roots, provider-side
+conditional cleanup, trusted runtime/isolation/resource qualification, or
+live-canary acceptance. Issue #1 remains OPEN and Project #2 remains In
+progress.
