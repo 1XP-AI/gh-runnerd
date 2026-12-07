@@ -2678,3 +2678,18 @@ non-empty exact workflow allowlist, approval environment, dedicated trusted
 runtime, provenance/trust-root authority, broker-only execution,
 provider-side conditional cleanup, and separate concrete canary authorization
 remain unresolved. Issue #1 stays OPEN and Project #2 stays In progress.
+
+### G01 Scale Set release pin recheck — 2026-12-07
+
+The read-only `gh release list --repo actions/scaleset --limit 20` result still
+identifies `v0.5.0` as the latest release; the next release is `v0.4.0`. The
+upstream `v0.5.0` tag resolves to commit
+`af394d86c0d5024225238b0209043c70193bcfe6`, matching the selected ADR source.
+The G01 module remains pinned to Go `1.27.4` and
+`github.com/actions/scaleset v0.5.0`, with both module checksums recorded in
+`go.sum`. The selected high-level listener plus independent reconciliation
+decision is unchanged.
+
+This refreshes release and source-pin evidence only. The SDK's ID-only Scale
+Set deletion still lacks a proven server-side conditional fence; cleanup stays
+quarantined. It does not close the live trust, runtime, or canary gates.
