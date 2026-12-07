@@ -1,6 +1,8 @@
 # Inactive caller template. Render as .github/workflows/canary.yml beside the
 # candidate reusable callee in the private target. Never install in the public repo.
-# Pre-create g01-canary-approval with required reviewers and prevent self-review.
+# The current private Team target cannot enforce required-reviewer protection.
+# This template must remain uninstalled until a separately reviewed, trusted
+# exact-run controller approval path replaces the environment-only gate.
 # A workflow reference auto-creates a missing environment without protections.
 name: G01 private protocol canary
 run-name: G01 __G01_OWNER_NONCE__

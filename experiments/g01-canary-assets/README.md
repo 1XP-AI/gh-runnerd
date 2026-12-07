@@ -25,12 +25,17 @@ private repository and require all five of these bindings:
 4. Verify the **caller** path on protected `main` and its independently reviewed
    commit. Use that caller commit for `workflow_sha` in the controller approval.
    The branch and path checks in the YAML cannot establish its commit identity.
-5. Pre-create `g01-canary-approval` and configure required reviewers, prevent
-   self-review, and restrict deployments to protected `main`. Merely referencing
-   an environment does not configure protection: GitHub creates a missing
-   environment without protection rules. Verify its protection rules through
-   read-only settings inspection before installing the caller. If the repository
-   plan cannot require reviewers for a private environment, keep the caller out
+5. The current target is a private repository in `1XP-Inc` on GitHub Team.
+   Required reviewers are unavailable for private repositories on Free, Pro,
+   and Team plans. The current environment inventory contains only `copilot`,
+   with no protection rules; referencing `g01-canary-approval` would create an
+   unprotected environment, not an approval gate. Do not install this caller on
+   the current target. A usable caller needs a separately reviewed approval
+   path that prevents any Scale Set, runner, or broker credential operation
+   until a trusted controller verifies and approves the exact workflow run,
+   actor, caller commit, callee, and phase under provisioned trust roots. The
+   current offline run-bound approval code does not establish that production
+   trust path. If it is unavailable, keep the caller out
    ([GitHub environment documentation](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)).
 
 After a separately authorized dispatch, verify the observed run ID, expected

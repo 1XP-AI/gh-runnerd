@@ -2693,3 +2693,21 @@ decision is unchanged.
 This refreshes release and source-pin evidence only. The SDK's ID-only Scale
 Set deletion still lacks a proven server-side conditional fence; cleanup stays
 quarantined. It does not close the live trust, runtime, or canary gates.
+
+### G01 private approval environment entitlement recheck — 2026-12-07
+
+Read-only `gh` queries confirm `1XP-Inc` is on GitHub Team and the private
+canary repository's only environment is `copilot`, with no protection rules.
+The inactive caller references `g01-canary-approval`, which is not configured.
+GitHub documents that required-reviewer protection is unavailable for private
+repositories on Free, Pro, and Team plans
+([environment plan rules](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)).
+Creating the referenced environment would therefore not gate the caller.
+
+Keep the caller uninstalled until a separately reviewed, trusted approval path
+prevents Scale Set creation, runner provisioning, and broker credential use
+until it verifies the exact workflow run, actor, caller commit, callee, and
+phase. Existing offline run-bound approval fixtures do not prove production
+trust-root provisioning or this live gate. No repository setting, workflow,
+runner, Scale Set, credential, or host service was changed; no canary was
+dispatched. Issue #1 remains OPEN and Project #2 remains In progress.
