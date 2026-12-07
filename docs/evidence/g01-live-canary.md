@@ -2653,3 +2653,28 @@ provenance, broker-only execution, production trust roots, provider-side
 conditional cleanup, trusted runtime/isolation/resource qualification, or
 live-canary acceptance. Issue #1 remains OPEN and Project #2 remains In
 progress.
+
+### G01 private canary readiness recheck — 2026-12-07
+
+Read-only `gh` CLI checks refreshed the private target state. Runner group #3
+selects only the target repository, blocks public repositories, and has
+`restricted_to_workflows: true` with `selected_workflows: []`; its runner list
+is empty. The protected `main` branch currently points to
+`3b6cbbdf774d095ba5bb1e95842b2c2722869cdc`. Its only file under
+`.github/workflows` is `canary-runner.yml` (`workflow_call` only); the manual
+`workflow_dispatch` caller is absent. The runner-group allowlist therefore
+admits no workflow.
+
+The repository environment list contains only `copilot`, with no protection
+rules. The inactive caller template references a separate
+`g01-canary-approval` environment that is not present; GitHub would not inherit
+the required reviewer protection by creating it implicitly. The current
+workflow-run inventory contains four successful Copilot review runs and no
+G01 canary run.
+
+No workflow, runner-group policy, environment, runner, credential, Scale Set,
+or host setting was changed. No workflow was dispatched. The protected caller,
+non-empty exact workflow allowlist, approval environment, dedicated trusted
+runtime, provenance/trust-root authority, broker-only execution,
+provider-side conditional cleanup, and separate concrete canary authorization
+remain unresolved. Issue #1 stays OPEN and Project #2 stays In progress.
