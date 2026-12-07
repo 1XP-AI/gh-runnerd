@@ -2711,3 +2711,20 @@ phase. Existing offline run-bound approval fixtures do not prove production
 trust-root provisioning or this live gate. No repository setting, workflow,
 runner, Scale Set, credential, or host service was changed; no canary was
 dispatched. Issue #1 remains OPEN and Project #2 remains In progress.
+
+### G01 dispatch App target inclusion — 2026-12-08
+
+The user supplied a screenshot of the `1xp-inc-g01-dispatch` installation
+settings. It shows metadata read and Actions read/write permissions, selected
+repository access, and exactly one selected repository:
+`1XP-Inc/gh-runnerd-canary`. This resolves the target-inclusion question from
+the supplied settings view; the current `gh` credential still cannot enumerate
+the installation's selected repository list independently. No App setting was
+changed by this check.
+
+This confirms only repository selection as shown in the supplied screenshot.
+It does not establish a live dispatch, workflow actor provenance, production
+trust-root provisioning, broker-only authorization, conditional cleanup,
+trusted runtime/isolation/resource qualification, or canary acceptance. No
+workflow was dispatched. Issue #1 remains OPEN and Project #2 remains In
+progress.
