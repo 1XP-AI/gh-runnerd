@@ -2728,3 +2728,22 @@ trust-root provisioning, broker-only authorization, conditional cleanup,
 trusted runtime/isolation/resource qualification, or canary acceptance. No
 workflow was dispatched. Issue #1 remains OPEN and Project #2 remains In
 progress.
+
+### G01 canary execution readiness recheck — 2026-12-08
+
+Read-only `gh` checks confirm issue #1 remains OPEN and Project #2 remains In
+progress. Runner group #3 (`gh-runnerd-canary`) is selected-repository-only,
+blocks public repositories, and requires workflow restrictions, but its
+`selected_workflows` list is empty. The private target currently exposes one
+G01 workflow, `canary-runner.yml`; its source describes a preparation-only
+`workflow_call` callee and says that no manual caller is installed. The only
+other workflow entry is Copilot. The repository has only the `copilot`
+environment, with no protection rules.
+
+The Dispatch App's selected repository resolves only its installation-scope
+question. It does not make the runner group admit a workflow, supply an
+environment approval gate, or provide production controller provenance and
+broker authority. GitHub's current Team-plan limitation for private-repository
+required reviewers is recorded above. No GitHub setting, workflow, runner,
+Scale Set, credential, or host service was changed, and no workflow was
+dispatched. Issue #1 remains OPEN and Project #2 remains In progress.
