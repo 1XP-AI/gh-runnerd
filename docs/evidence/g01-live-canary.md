@@ -2809,8 +2809,11 @@ approved G01 canary boundary (`1XP-AI/gh-runnerd-canary`, see
 [the approved canary boundary](../handoffs/2026-09-12.md)). Therefore the
 screenshot establishes App selection for `1XP-Inc/gh-runnerd-canary` only; it
 does not establish that the Dispatch App installation covers the active runner
-group's target. The installation's repository list could not be independently
-enumerated with the current `gh` user credential.
+group's target. A read-only organization-installation inventory now confirms
+the App slug `1xp-inc-g01-dispatch` is installed in `1XP-Inc` and has no
+installation in `1XP-AI`. The current `gh` user credential could not enumerate
+the installation's selected repository list independently; the screenshot is
+the evidence for its `1XP-Inc/gh-runnerd-canary` selection.
 
 This same-day read supersedes the repository, workflow-selection, and workflow
 inventory details in the earlier “G01 canary execution readiness recheck” above.
