@@ -2766,3 +2766,13 @@ workflow was dispatched. Combined with the user-supplied installation
 screenshot, this closes the App selection and static actor-identity checks
 only. No GitHub setting or host resource was changed. Issue #1 remains OPEN
 and Project #2 remains In progress.
+
+### G01 Scale Set SDK pin freshness — 2026-12-08
+
+Read-only `gh release list --repo actions/scaleset` still identifies `v0.5.0`
+as the latest release. The upstream `v0.5.0` tag resolves directly to commit
+`af394d86c0d5024225238b0209043c70193bcfe6`. The G01 module remains pinned to
+Go `1.27.4` and `github.com/actions/scaleset v0.5.0`; both module checksums are
+present in `go.sum`. This refreshes the supported SDK pin only. The SDK's
+ID-only Scale Set deletion does not establish an atomic provider freshness
+fence, so cleanup remains quarantined and no live execution is authorized.
