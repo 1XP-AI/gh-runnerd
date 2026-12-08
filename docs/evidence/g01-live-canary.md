@@ -2776,3 +2776,17 @@ Go `1.27.4` and `github.com/actions/scaleset v0.5.0`; both module checksums are
 present in `go.sum`. This refreshes the supported SDK pin only. The SDK's
 ID-only Scale Set deletion does not establish an atomic provider freshness
 fence, so cleanup remains quarantined and no live execution is authorized.
+
+### G01 production cleanup escape-hatch audit — 2026-12-08
+
+Static source review found no unguarded production Scale Set deletion path.
+The untagged `SDKAPI` exposes neither an unconditional delete method nor
+`ConditionalScaleSetDeleter`; driver cleanup and paired-terminal admission
+quarantine when the conditional interface is absent. The only implementation
+is in `paired_conditional_delete_fixture.go`, guarded by
+`g01_pair_fixture && !g01_worker`, and its URL validator accepts loopback only.
+The negative SDKAPI surface test is in `sdk_conditional_cleanup_test.go` and is
+excluded from the fixture-tagged build. These checks establish repository
+fail-closed behavior only; the fixture's `If-Match` handling does not prove
+Actions Service atomicity. Provider-side conditional deletion remains
+unverified, so production cleanup remains unavailable.
