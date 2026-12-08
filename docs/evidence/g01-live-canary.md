@@ -2738,7 +2738,8 @@ blocks public repositories, and requires workflow restrictions, but its
 G01 workflow, `canary-runner.yml`; its source describes a preparation-only
 `workflow_call` callee and says that no manual caller is installed. The only
 other workflow entry is Copilot. The repository has only the `copilot`
-environment, with no protection rules.
+environment, with no protection rules. The runner-group runner inventory is
+empty, and the current G01 callee workflow-run inventory is also empty.
 
 The Dispatch App's selected repository resolves only its installation-scope
 question. It does not make the runner group admit a workflow, supply an
