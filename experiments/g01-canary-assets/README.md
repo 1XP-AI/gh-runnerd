@@ -20,8 +20,11 @@ private repository and require all five of these bindings:
    workflow-run response's `actor.id`; the controller approval digest carries
    this expectation into signed provenance. This confirms the observed actor
    matches the approval ([workflow-run API](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run)).
-   It does not establish that the actor is the intended GitHub App or
-   installation.
+   Read-only `gh api` metadata identifies the intended App's public bot account
+   as `1xp-inc-g01-dispatch[bot]`, actor ID `363125080`, matching the current
+   callee predicate at `3b6cbbdf774d095ba5bb1e95842b2c2722869cdc`. This proves
+   the static App-to-account mapping only; no run has yet shown that the
+   installation's token produced the expected REST actor.
 4. Verify the **caller** path on protected `main` and its independently reviewed
    commit. Use that caller commit for `workflow_sha` in the controller approval.
    The branch and path checks in the YAML cannot establish its commit identity.
