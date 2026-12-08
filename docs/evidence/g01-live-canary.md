@@ -2747,3 +2747,21 @@ broker authority. GitHub's current Team-plan limitation for private-repository
 required reviewers is recorded above. No GitHub setting, workflow, runner,
 Scale Set, credential, or host service was changed, and no workflow was
 dispatched. Issue #1 remains OPEN and Project #2 remains In progress.
+
+### G01 dispatch App actor identity cross-check — 2026-12-08
+
+Read-only `gh api` calls resolve the public Dispatch App metadata as App ID
+`5993408`, slug `1xp-inc-g01-dispatch`, owner `1XP-Inc`, with `actions: write`
+and `metadata: read`. The corresponding public bot account is
+`1xp-inc-g01-dispatch[bot]`, user ID `363125080`. The private target's current
+`canary-runner.yml` at main SHA
+`3b6cbbdf774d095ba5bb1e95842b2c2722869cdc` is a `workflow_call` callee whose
+actor predicate pins that same ID.
+
+This resolves the static App-bot-to-actor-ID mapping. It does not show that a
+workflow run was triggered by that installation or that the run REST actor
+matches the predicate; no canary run exists, no App token was minted, and no
+workflow was dispatched. Combined with the user-supplied installation
+screenshot, this closes the App selection and static actor-identity checks
+only. No GitHub setting or host resource was changed. Issue #1 remains OPEN
+and Project #2 remains In progress.
