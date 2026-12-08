@@ -2790,3 +2790,33 @@ excluded from the fixture-tagged build. These checks establish repository
 fail-closed behavior only; the fixture's `If-Match` handling does not prove
 Actions Service atomicity. Provider-side conditional deletion remains
 unverified, so production cleanup remains unavailable.
+
+### G01 canary repository identity reconciliation — 2026-12-08
+
+After GitHub CLI reauthentication, read-only checks confirm the active `gh`
+account is `jjangg96`. Runner group #3 (`gh-runnerd-canary`) currently selects
+only the private `1XP-AI/gh-runnerd-canary` repository, blocks public
+repositories, and restricts jobs to
+`.github/workflows/canary-runner.yml@e9bc03f29f5c69dec5526bb79f87e62f8851cb58`.
+Its runner inventory is empty. The `1XP-AI/gh-runnerd-canary` workflow inventory
+has five active workflows, including `canary-runner.yml`; the queried run
+inventory for that workflow is empty.
+
+The user-supplied Dispatch App installation screenshot shows exactly one
+selected repository, `1XP-Inc/gh-runnerd-canary`. That is a different
+organization and repository from the runner group's selected target and the
+approved G01 canary boundary (`1XP-AI/gh-runnerd-canary`, see
+[the approved canary boundary](../handoffs/2026-09-12.md)). Therefore the
+screenshot establishes App selection for `1XP-Inc/gh-runnerd-canary` only; it
+does not establish that the Dispatch App installation covers the active runner
+group's target. The installation's repository list could not be independently
+enumerated with the current `gh` user credential.
+
+This same-day read supersedes the repository, workflow-selection, and workflow
+inventory details in the earlier “G01 canary execution readiness recheck” above.
+No App or runner-group setting was changed, no workflow was dispatched, and no
+runner, Scale Set, credential, or host service was touched. Issue #1 remains
+OPEN and Project #2 remains In progress. Before a canary can be considered,
+the Dispatch App must have an installation covering only the approved
+`1XP-AI/gh-runnerd-canary` target, and the remaining live trust, runtime, and
+cleanup gates still require evidence and their own concrete authorization.
