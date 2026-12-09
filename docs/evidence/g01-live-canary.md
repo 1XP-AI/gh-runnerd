@@ -2712,21 +2712,15 @@ trust-root provisioning or this live gate. No repository setting, workflow,
 runner, Scale Set, credential, or host service was changed; no canary was
 dispatched. Issue #1 remains OPEN and Project #2 remains In progress.
 
-### G01 dispatch App target inclusion — 2026-12-08
+### Out-of-scope App screenshot — 2026-12-08
 
-The user supplied a screenshot of the `1xp-inc-g01-dispatch` installation
-settings. It shows metadata read and Actions read/write permissions, selected
-repository access, and exactly one selected repository:
-`1XP-Inc/gh-runnerd-canary`. This resolves the target-inclusion question from
-the supplied settings view; the current `gh` credential still cannot enumerate
-the installation's selected repository list independently. No App setting was
-changed by this check.
+The supplied screenshot was for `1xp-inc-g01-dispatch` and
+`1XP-Inc/gh-runnerd-canary`. It is outside G01 scope and is not evidence of
+G01 App or repository access. The user later clarified that G01 work and
+resources are all under `1XP-AI`; do not use or change the `1XP-Inc` App for
+this goal. No App setting was changed by this check.
 
-This confirms only repository selection as shown in the supplied screenshot.
-It does not establish a live dispatch, workflow actor provenance, production
-trust-root provisioning, broker-only authorization, conditional cleanup,
-trusted runtime/isolation/resource qualification, or canary acceptance. No
-workflow was dispatched. Issue #1 remains OPEN and Project #2 remains In
+No workflow was dispatched. Issue #1 remains OPEN and Project #2 remains In
 progress.
 
 ### G01 canary execution readiness recheck — 2026-12-08
@@ -2749,23 +2743,16 @@ required reviewers is recorded above. No GitHub setting, workflow, runner,
 Scale Set, credential, or host service was changed, and no workflow was
 dispatched. Issue #1 remains OPEN and Project #2 remains In progress.
 
-### G01 dispatch App actor identity cross-check — 2026-12-08
+### Out-of-scope App actor identity lookup — 2026-12-08
 
-Read-only `gh api` calls resolve the public Dispatch App metadata as App ID
-`5993408`, slug `1xp-inc-g01-dispatch`, owner `1XP-Inc`, with `actions: write`
-and `metadata: read`. The corresponding public bot account is
-`1xp-inc-g01-dispatch[bot]`, user ID `363125080`. The private target's current
-`canary-runner.yml` at main SHA
-`3b6cbbdf774d095ba5bb1e95842b2c2722869cdc` is a `workflow_call` callee whose
-actor predicate pins that same ID.
+The prior `gh api` lookup resolved metadata for the out-of-scope
+`1xp-inc-g01-dispatch` App owned by `1XP-Inc` and its bot account. These facts
+do not identify or authorize the G01 runner-management App in `1XP-AI` and are
+not acceptance evidence for this goal.
 
-This resolves the static App-bot-to-actor-ID mapping. It does not show that a
-workflow run was triggered by that installation or that the run REST actor
-matches the predicate; no canary run exists, no App token was minted, and no
-workflow was dispatched. Combined with the user-supplied installation
-screenshot, this closes the App selection and static actor-identity checks
-only. No GitHub setting or host resource was changed. Issue #1 remains OPEN
-and Project #2 remains In progress.
+No App token was minted and no workflow was dispatched. No GitHub setting or
+host resource was changed. Issue #1 remains OPEN and Project #2 remains In
+progress.
 
 ### G01 Scale Set SDK pin freshness — 2026-12-08
 
@@ -2791,7 +2778,7 @@ fail-closed behavior only; the fixture's `If-Match` handling does not prove
 Actions Service atomicity. Provider-side conditional deletion remains
 unverified, so production cleanup remains unavailable.
 
-### G01 canary repository identity reconciliation — 2026-12-08
+### G01 canary repository and App identity reconciliation — 2026-12-09
 
 After GitHub CLI reauthentication, read-only checks confirm the active `gh`
 account is `jjangg96`. Runner group #3 (`gh-runnerd-canary`) currently selects
@@ -2802,18 +2789,30 @@ Its runner inventory is empty. The `1XP-AI/gh-runnerd-canary` workflow inventory
 has five active workflows, including `canary-runner.yml`; the queried run
 inventory for that workflow is empty.
 
-The user-supplied Dispatch App installation screenshot shows exactly one
-selected repository, `1XP-Inc/gh-runnerd-canary`. That is a different
-organization and repository from the runner group's selected target and the
-approved G01 canary boundary (`1XP-AI/gh-runnerd-canary`, see
-[the approved canary boundary](../handoffs/2026-09-12.md)). Therefore the
-screenshot establishes App selection for `1XP-Inc/gh-runnerd-canary` only; it
-does not establish that the Dispatch App installation covers the active runner
-group's target. A read-only organization-installation inventory now confirms
-the App slug `1xp-inc-g01-dispatch` is installed in `1XP-Inc` and has no
-installation in `1XP-AI`. The current `gh` user credential could not enumerate
-the installation's selected repository list independently; the screenshot is
-the evidence for its `1XP-Inc/gh-runnerd-canary` selection.
+The user clarified that all G01 resources belong to `1XP-AI`; `1XP-Inc` is
+unrelated. The supplied link identifies `1xp-gh-runnerd-test`. Read-only `gh`
+metadata reports that App is owned by `1XP-AI` and has only
+`organization_self_hosted_runners: write`. The `1XP-AI` installation inventory
+confirms that this App is installed in the target organization with selected
+repository mode.
+
+This is the G01 runner-management App and matches the documented
+`organization-only` management scope in
+[`g01-organization-management-scope.md`](g01-organization-management-scope.md):
+the token requests only runner-management write, omits repository selectors
+and metadata permission, and relies on the exact runner-group and
+group-repository checks to bind it to the private target. Do not add a
+repository permission or use the unrelated `1XP-Inc` App. The installation's
+selected-mode label does not disclose its repository list, but the
+organization-only flow does not enumerate installation repositories.
+
+This corrects the earlier interpretation that the `1XP-Inc` App was required
+in `1XP-AI`. No App setting was changed, no workflow was dispatched, and no
+runner, Scale Set, credential, or host service was touched. The runner group
+still has zero registered runners and the selected workflow has no run. Issue
+#1 remains OPEN and Project #2 remains In progress; production trust-root,
+runtime/isolation, provider-conditional-cleanup, and live-canary acceptance
+gates remain unresolved.
 
 This same-day read supersedes the repository, workflow-selection, and workflow
 inventory details in the earlier “G01 canary execution readiness recheck” above.
