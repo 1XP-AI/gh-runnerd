@@ -70,6 +70,32 @@ caller/callee remains inactive until the branch-protection dependency is
 resolved through a separately reviewed, plan-compatible authorization design
 and all live trust, runtime, cleanup and experiment-authorization gates pass.
 
+### Plan-compatible dispatch candidate — not selected or authorized
+
+The installed `1xp-gh-runnerd-test` App is the runner-management identity only;
+keep its `organization_self_hosted_runners: write` permission unchanged. One
+candidate for the private Free-plan target is a separate App owned by `1XP-AI`
+and installed only on `1XP-AI/gh-runnerd-canary`, with `Actions: write` as its
+only requested repository permission and no organization-level permissions.
+GitHub requires that permission for the workflow-dispatch API.
+The controller could mint an installation token narrowed to that repository
+and permission, and use it only after an explicit experiment approval. The
+token and App key must stay on the trusted controller and never enter a job.
+([dispatch permission](https://docs.github.com/en/rest/actions/workflows),
+[installation-token narrowing](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app))
+
+This would replace the current protected-ref assumption with a new caller
+authorization design. The caller and callee would need to bind the dispatch
+App's verified bot actor, exact repository/path/ref and first attempt; the
+controller must independently approve the exact run ID and caller commit
+before any Scale Set or JIT operation. The App actor must be confirmed against
+the workflow-run `actor.id`; it must not be inferred from the existing
+runner-management App. A previous review rejected simply deleting
+`github.ref_protected`, because the pinned callee alone does not bind the
+mutable caller. This candidate is not implemented or reviewed, and does not
+authorize App creation, installation, dispatch, or canary execution. Keep the
+existing fail-closed workflow unchanged until a concrete design is reviewed.
+
 The workflow is phase-agnostic: it keeps `workflow_dispatch` but defines no
 dispatch inputs at all, and its run name contains no phase. Do not infer a
 controller phase from the run name or workflow inputs. The offline contract
