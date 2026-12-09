@@ -2837,3 +2837,32 @@ is already installed in `1XP-AI`; no App installation or operation in another
 organization is part of this goal. Production trust-root, runtime/isolation,
 provider-conditional-cleanup, and the exact authorized live-canary gates still
 require evidence.
+
+### 1XP-AI dispatch-App caller proposal — offline contract — 2026-12-09
+
+The private Free-plan target cannot satisfy the current `github.ref_protected`
+guard, and the existing `1xp-gh-runnerd-test` App in `1XP-AI` has only
+`organization_self_hosted_runners: write`. An inactive alternative is recorded
+in `experiments/g01-canary-assets/canary-dispatch-app.proposal.yml.template`
+and `canary-runner-dispatch-app.proposal.yml.template`. Both require the
+`1XP-AI/gh-runnerd-canary` repository, `workflow_dispatch` on `main`, the exact
+caller path, a rendered dispatch-App bot ID, and `run_attempt == 1`; the caller
+requires a reviewed full-SHA callee reference and grants no `GITHUB_TOKEN`
+permissions.
+The callee retains the selected runner group, fixed label, bounded inline
+checks, and heartbeat. The existing protected-ref templates and remote
+workflow remain unchanged.
+
+TDD: an initial focused test attempt failed to compile because of an unused
+test variable; after correcting the test, the behavioral regression failed for
+the missing actor binding and then for the missing first-attempt guard. The
+focused `scripts` selection now passes with Go 1.27.4. `actionlint` passes with
+only the expected private custom-label diagnostic ignored. The exact commands
+and local candidate limits are recorded in the asset README. This evidence is
+static only: no dispatch App has been created or installed, its bot identity is
+unknown, no App-backed dispatch implementation exists, and no independent
+review has approved replacing branch protection. No workflow, runner, Scale
+Set, credential, or host service was changed or operated. Do not install or use
+the proposal until the exact caller authorization design is independently
+reviewed and separately authorized. G01 and its issue/Project state remain open
+and In progress pending all live acceptance criteria.

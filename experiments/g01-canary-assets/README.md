@@ -87,14 +87,31 @@ token and App key must stay on the trusted controller and never enter a job.
 This would replace the current protected-ref assumption with a new caller
 authorization design. The caller and callee would need to bind the dispatch
 App's verified bot actor, exact repository/path/ref and first attempt; the
-controller must independently approve the exact run ID and caller commit
-before any Scale Set or JIT operation. The App actor must be confirmed against
-the workflow-run `actor.id`; it must not be inferred from the existing
+controller must preapprove the caller SHA, then independently bind the returned
+run ID and observed caller commit before any Scale Set or JIT operation. The App
+actor must be known from its App metadata and confirmed against the exact
+workflow-run `actor.id`; it must not be inferred from the existing
 runner-management App. A previous review rejected simply deleting
 `github.ref_protected`, because the pinned callee alone does not bind the
-mutable caller. This candidate is not implemented or reviewed, and does not
-authorize App creation, installation, dispatch, or canary execution. Keep the
-existing fail-closed workflow unchanged until a concrete design is reviewed.
+mutable caller. The offline proposal templates and focused contract test now
+encode repository/path/ref, dispatch-App actor and first-attempt guards. They do
+not implement App-backed dispatch, verify an actual App actor, or establish
+production trust roots. The exact templates have not received independent
+review and do not authorize App creation, installation, dispatch, or canary
+execution. Keep the existing fail-closed workflow unchanged until the design
+and exact candidate are reviewed.
+
+The focused test first failed on the missing actor and first-attempt guards;
+after they were added to both proposal templates, the selected `scripts` tests
+passed. `actionlint` also passed after ignoring only the expected unknown
+private self-hosted runner label. These results validate the local YAML
+contract, not App installation, actor identity, controller dispatch, or runtime
+behavior. Commands used:
+
+```sh
+GOTOOLCHAIN=go1.27.4 go test ./scripts -run '^(TestG01CanaryWorkflowIsPhaseAgnostic|TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee|TestG01DispatchAppProposalPinsCallerIdentityAndCallee)$' -count=1
+actionlint -no-color -ignore 'label "g01-0a91314103f04c8384fb6d82cb2273f7" is unknown' experiments/g01-canary-assets/canary-dispatch-app.proposal.yml.template experiments/g01-canary-assets/canary-runner-dispatch-app.proposal.yml.template
+```
 
 The workflow is phase-agnostic: it keeps `workflow_dispatch` but defines no
 dispatch inputs at all, and its run name contains no phase. Do not infer a
