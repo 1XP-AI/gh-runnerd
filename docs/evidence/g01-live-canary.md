@@ -2789,6 +2789,18 @@ Its runner inventory is empty. The `1XP-AI/gh-runnerd-canary` workflow inventory
 has five active workflows, including `canary-runner.yml`; the queried run
 inventory for that workflow is empty.
 
+The private repository's `main` commit is
+`3b555b3398fbb2b989df51b031681f95b13a6e33` and reports `protected: false`.
+The `canary.yml` caller at `main` invokes the selected callee by full SHA. That
+callee requires `github.ref_protected == true` and the exact caller path/ref, so
+the current caller cannot satisfy its job guard. The repository has no Actions
+environments. Read-only branch-protection and repository-ruleset checks report
+that the current private plan does not support those controls; organization
+rulesets require Team. The organization remains on Free, and the user has
+directed that its plan not be upgraded and this repository stay private. Do not
+remove the fail-closed guard or dispatch this caller as a workaround; a
+plan-compatible, independently reviewed caller-authorization path is required.
+
 The user clarified that all G01 resources belong to `1XP-AI`; `1XP-Inc` is
 unrelated. The supplied link identifies `1xp-gh-runnerd-test`. Read-only `gh`
 metadata reports that App is owned by `1XP-AI` and has only

@@ -5,8 +5,14 @@ It does not install or dispatch a workflow, create a runner group, launch a
 worker, or authorize any live operation. G01 remains open until actual approved
 server/runtime evidence is collected.
 
-Before installing the caller, check the rendered file against the approved
-private repository and require all five of these bindings:
+The only G01 target is private `1XP-AI/gh-runnerd-canary`. Its runner-management
+App is `1xp-gh-runnerd-test`, owned and installed in `1XP-AI` with only
+`organization_self_hosted_runners: write`. It is not an Actions dispatcher.
+Do not use or modify resources in another organization for this goal.
+
+Before treating this template as installable or authorizing any caller run,
+check the rendered file against the approved private repository and require all
+five of these bindings:
 
 1. Replace the entire sample `uses` value with the same repository's reviewed
    reusable-workflow path at its full 40-character commit SHA. Match that
@@ -20,26 +26,23 @@ private repository and require all five of these bindings:
    workflow-run response's `actor.id`; the controller approval digest carries
    this expectation into signed provenance. This confirms the observed actor
    matches the approval ([workflow-run API](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run)).
-   Read-only `gh api` metadata identifies the intended App's public bot account
-   as `1xp-inc-g01-dispatch[bot]`, actor ID `363125080`, matching the current
-   callee predicate at `3b6cbbdf774d095ba5bb1e95842b2c2722869cdc`. This proves
-   the static App-to-account mapping only; no run has yet shown that the
-   installation's token produced the expected REST actor.
-4. Verify the **caller** path on protected `main` and its independently reviewed
-   commit. Use that caller commit for `workflow_sha` in the controller approval.
-   The branch and path checks in the YAML cannot establish its commit identity.
-5. The current target is a private repository in `1XP-Inc` on GitHub Team.
-   Required reviewers are unavailable for private repositories on Free, Pro,
-   and Team plans. The current environment inventory contains only `copilot`,
-   with no protection rules; referencing `g01-canary-approval` would create an
-   unprotected environment, not an approval gate. Do not install this caller on
-   the current target. A usable caller needs a separately reviewed approval
-   path that prevents any Scale Set, runner, or broker credential operation
-   until a trusted controller verifies and approves the exact workflow run,
-   actor, caller commit, callee, and phase under provisioned trust roots. The
-   current offline run-bound approval code does not establish that production
-   trust path. If it is unavailable, keep the caller out
-   ([GitHub environment documentation](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)).
+   Bind the approval to the exact actor from the observed workflow run. Do not
+   infer that actor from `1xp-gh-runnerd-test`: that App manages organization
+   runners and has no Actions permission.
+4. Verify the **caller** workflow commit and path, then bind the exact commit as
+   `workflow_sha` in the controller approval. A branch/ref check alone does not
+   establish immutable caller identity.
+5. The current `1XP-AI` target is private on the Free plan. Its `main` reports
+   `protected: false`, it has no Actions environments, and the allowed callee
+   requires `github.ref_protected == true`. GitHub's private branch-protection
+   endpoint requires Pro, while organization rulesets require Team. The user
+   has directed that `1XP-AI` not be upgraded and the repository remain private.
+   Referencing `g01-canary-approval` would not create a protection gate. Keep
+   this caller template inactive until a separately reviewed, plan-compatible
+   caller-approval path binds the exact workflow run, actor, caller commit,
+   callee, and phase under provisioned trust roots. The offline run-bound
+   approval code alone does not establish that production trust path. Do not
+   remove the current fail-closed guard to make dispatch pass.
 
 After a separately authorized dispatch, verify the observed run ID, expected
 actor ID, caller commit and path, referenced callee and first attempt before
@@ -47,31 +50,25 @@ controller admission. Reject a canceled or superseded run and any rerun
 (`run_attempt != 1`). A replacement pending run has its own ID and cannot use
 the previous run's approval.
 
-At private-target merge commit
-`3b6cbbdf774d095ba5bb1e95842b2c2722869cdc`, the only workflow is the reusable
-`.github/workflows/canary-runner.yml`; use this full commit SHA for step 1. The
-callee checks the target repository, dispatch event, protected `main`, caller
-path/ref, a fixed actor ID, and run number/attempt 1. The offline controller and
-broker now compare the observed REST `actor.id` with `workflow_actor_id` from
-the exact hash-bound controller approval before provenance admission. This
-matches the actor value but does not prove that it represents the intended App
-installation. The path/ref still does not identify an immutable caller commit,
-and the run-number/attempt checks are one-shot filters rather than
-authorization. The controller must still validate the observed caller commit
-and run before broker admission.
+## Current target recheck — 2026-12-09
 
-The 2026-12-02 read-only inventory is recorded in
+The current read-only `gh` evidence is recorded in
 [`docs/evidence/g01-live-canary.md`](../../docs/evidence/g01-live-canary.md).
-The target has no installed caller: `canary-runner.yml` is its only workflow
-and is a reusable `workflow_call` callee. Runner group #3 selects only this
-private repository, blocks public repositories, and restricts workflows. Its
-group response explicitly reports `selected_workflows: []`, confirming the
-allowlist is empty; `selected_workflows_url` is `null` and the queried
-workflow-list endpoint returns 404. The group has zero runners. The target's
-only Actions environment, `copilot`, has no protection rules. The reusable
-callee remains
-inactive until those external gates and the separate execution authorization
-are satisfied.
+The active runner group #3 selects only `1XP-AI/gh-runnerd-canary`, blocks
+public repositories, and allows exactly
+`.github/workflows/canary-runner.yml@e9bc03f29f5c69dec5526bb79f87e62f8851cb58`.
+The `main` caller invokes that full-SHA callee, but `main` is not protected and
+the callee's `github.ref_protected` guard therefore fails closed. The target
+has no Actions environments, no registered runners, and no run of the selected
+`canary-runner.yml` workflow. A successful 2026-09-16 macOS ARM64 baseline run
+belongs to an older workflow and does not qualify the current Linux ARM64
+Scale Set canary.
+
+The workflow-run actor must be verified from the exact observed run and bound
+to its authorization. It is not the runner-management App identity. The
+caller/callee remains inactive until the branch-protection dependency is
+resolved through a separately reviewed, plan-compatible authorization design
+and all live trust, runtime, cleanup and experiment-authorization gates pass.
 
 The workflow is phase-agnostic: it keeps `workflow_dispatch` but defines no
 dispatch inputs at all, and its run name contains no phase. Do not infer a
