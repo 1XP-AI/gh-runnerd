@@ -2809,16 +2809,19 @@ organization-only flow does not enumerate installation repositories.
 This corrects the earlier interpretation that the `1XP-Inc` App was required
 in `1XP-AI`. No App setting was changed, no workflow was dispatched, and no
 runner, Scale Set, credential, or host service was touched. The runner group
-still has zero registered runners and the selected workflow has no run. Issue
-#1 remains OPEN and Project #2 remains In progress; production trust-root,
-runtime/isolation, provider-conditional-cleanup, and live-canary acceptance
-gates remain unresolved.
+still has zero registered runners. The currently selected
+`canary-runner.yml` workflow has no run. The Actions history also contains a
+historical `G01 private protocol canary` run (#35095628204) from 2026-09-16;
+its successful `runner-baseline` job used a self-hosted macOS ARM64 runner and
+does not qualify the currently selected Linux ARM64 workflow or Scale Set
+delivery/acquisition/drain acceptance.
 
 This same-day read supersedes the repository, workflow-selection, and workflow
 inventory details in the earlier “G01 canary execution readiness recheck” above.
 No App or runner-group setting was changed, no workflow was dispatched, and no
 runner, Scale Set, credential, or host service was touched. Issue #1 remains
-OPEN and Project #2 remains In progress. Before a canary can be considered,
-the Dispatch App must have an installation covering only the approved
-`1XP-AI/gh-runnerd-canary` target, and the remaining live trust, runtime, and
-cleanup gates still require evidence and their own concrete authorization.
+OPEN and Project #2 remains In progress. The correct G01 runner-management App
+is already installed in `1XP-AI`; no App installation or operation in another
+organization is part of this goal. Production trust-root, runtime/isolation,
+provider-conditional-cleanup, and the exact authorized live-canary gates still
+require evidence.
