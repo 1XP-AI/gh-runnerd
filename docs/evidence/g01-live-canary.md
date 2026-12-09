@@ -2866,3 +2866,29 @@ Set, credential, or host service was changed or operated. Do not install or use
 the proposal until the exact caller authorization design is independently
 reviewed and separately authorized. G01 and its issue/Project state remain open
 and In progress pending all live acceptance criteria.
+
+### G01 1XP-AI Project scope synchronization — 2026-12-09
+
+Read-only `gh` checks reconfirmed issue #1 is OPEN and Project #2 is In progress.
+The Project Goal field contained a stale `1XP-Inc` runner reference, so it was
+replaced with the current G01 scope and evidence summary. All active G01
+resources are under `1XP-AI`; `1XP-Inc` is unrelated and out of scope.
+
+The private `1XP-AI/gh-runnerd-canary` `main` remains unprotected at
+`3b555b3398fbb2b989df51b031681f95b13a6e33`. Runner group #3 selects only that
+repository, blocks public repositories, and permits only
+`canary-runner.yml@e9bc03f29f5c69dec5526bb79f87e62f8851cb58`; its runner
+inventory is empty. The target's `canary-runner.yml` run inventory is empty.
+The installed `1xp-gh-runnerd-test` App in `1XP-AI` has only
+`organization_self_hosted_runners: write`. No dispatch App or App-backed
+dispatcher exists; the local dispatch templates remain inactive and
+unreviewed.
+
+Only the Project Goal text was updated. No issue state, App, repository, runner
+group, workflow, runner, Scale Set, credential, or host service was changed or
+used. The current supported offline pin remains Go `1.27.4` and
+`github.com/actions/scaleset v0.5.0`, using a high-level listener with
+independent reconciliation. Production provenance/trust-root authority,
+broker-only execution, provider-atomic cleanup, trusted Linux ARM64
+runtime/isolation/resource/JIT qualification, and separate exact-canary
+authorization remain open. The issue stays OPEN and Project #2 stays In progress.
