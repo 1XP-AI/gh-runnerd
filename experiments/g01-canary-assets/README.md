@@ -128,10 +128,21 @@ runner-management App. The independent review rejected simply deleting
 mutable caller. The offline proposal templates and focused contract test now
 encode repository/path/ref, dispatch-App actor and first-attempt guards. They do
 not implement App-backed dispatch, verify an actual App actor, or establish
-production trust roots. The exact templates have not received independent
-review and do not authorize dispatch or canary execution. Keep the existing
-fail-closed workflow unchanged until the caller is immutably bound and the
-design and exact candidate are reviewed.
+production trust roots. The templates do not authorize dispatch or canary
+execution. Both proposal job guards retain `github.ref_protected == true`; the
+current private Free-plan `main` is unprotected, so they fail closed on this
+target. Do not remove this guard to make them run.
+
+Independent Luna Max review on 2026-12-16 returned HOLD for this private-target
+route. A public caller cannot invoke this private reusable callee, and
+actor/path/ref checks do not bind an immutable caller commit. A possible
+Free-plan alternative would move both caller and callee to public workflow
+code, add a separate runner group that explicitly allows public repositories
+with a one-entry full-SHA workflow allowlist, and extend the controller's run
+policy to admit a public repository only under exact preapproved caller-SHA and
+run binding. That changes the trust boundary and is not implemented or
+authorized. Keep the existing workflow fail-closed until a reviewed caller
+design and exact candidate are approved.
 
 The focused test first failed on the missing actor and first-attempt guards;
 after they were added to both proposal templates, the selected `scripts` tests
@@ -144,6 +155,14 @@ behavior. Commands used:
 GOTOOLCHAIN=go1.27.4 go test ./scripts -run '^(TestG01CanaryWorkflowIsPhaseAgnostic|TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee|TestG01DispatchAppProposalPinsCallerIdentityAndCallee)$' -count=1
 actionlint -no-color -ignore 'label "g01-0a91314103f04c8384fb6d82cb2273f7" is unknown' experiments/g01-canary-assets/canary-dispatch-app.proposal.yml.template experiments/g01-canary-assets/canary-runner-dispatch-app.proposal.yml.template
 ```
+
+On 2026-12-16, the contract test was strengthened to require the protected-ref
+guard in both App proposal workflows. Before the template change it failed on
+both missing guards; after restoring the guards, the focused test passed with
+Go 1.27.4. `actionlint` and `git diff --check` passed. Go build and module
+caches were kept outside the project workspace. This is static fail-closed
+evidence only; no GitHub setting, App, credential, workflow run, runner, Scale
+Set, or host service was changed or used.
 
 The workflow is phase-agnostic: it keeps `workflow_dispatch` but defines no
 dispatch inputs at all, and its run name contains no phase. Do not infer a

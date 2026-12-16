@@ -13,6 +13,7 @@ jobs:
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
       github.workflow_ref == '1XP-AI/gh-runnerd-canary/.github/workflows/canary.yml@refs/heads/main' &&
+      github.ref_protected == true &&
       github.actor_id == 'G01_DISPATCH_APP_BOT_ID' &&
       github.run_attempt == '1'
     runs-on:
