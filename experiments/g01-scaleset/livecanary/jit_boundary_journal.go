@@ -233,9 +233,10 @@ func (j *FileJournal) replayJITBoundary(events []Event) error {
 		case r.Stage == "start" || r.Stage == "jit" && r.Outcome == "intent":
 			expected.Retained = &yes
 		case r.Stage == "preflight" && r.Outcome == "result":
-			count := 2
+			// Include the repository-visible runner-group lookup in the replayed read count.
+			count := 3
 			if j.approval.ManagementScope == "" {
-				count = 4
+				count = 5
 			}
 			expected.PreflightReads = &count
 		case r.Stage == "set-before" && r.Outcome == "result":

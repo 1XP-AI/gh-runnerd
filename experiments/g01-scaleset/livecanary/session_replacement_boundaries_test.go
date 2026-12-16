@@ -171,7 +171,7 @@ func TestSessionReplacementPhysicalDuplicateAndBootstrapRetry(t *testing.T) {
 			}
 			return before(w, r)
 		}
-		if f.run(t, context.Background()) == nil || connections != 1 || len(f.trace.snapshot()) != 0 || f.base.requests.Load() != 6 || f.base.forbidden.Load() != 0 {
+		if f.run(t, context.Background()) == nil || connections != 1 || len(f.trace.snapshot()) != 0 || f.base.requests.Load() != 7 || f.base.forbidden.Load() != 0 {
 			t.Fatal("bootstrap retry crossed physical budget", connections, f.base.requests.Load(), f.trace.snapshot())
 		}
 	})

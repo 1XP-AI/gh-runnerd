@@ -265,7 +265,7 @@ func (s *replacementScope) preflight() error {
 	}
 	a := s.approval
 	group := "/orgs/" + a.Organization + "/actions/runner-groups/" + strconv.Itoa(a.RunnerGroupID)
-	paths := []string{group, group + "/repositories?per_page=100"}
+	paths := []string{visibleRunnerGroupsPath(a), group, group + "/repositories?per_page=100"}
 	if a.ManagementScope == "" {
 		paths = append(paths, "/installation/repositories?per_page=100", "/repos/"+a.Organization+"/"+a.Repository)
 	}
