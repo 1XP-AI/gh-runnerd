@@ -124,7 +124,7 @@ func (c *baselineWireCapture) runtimeRequestPrefix(r *http.Request) (string, boo
 	)
 	if c.stage == "runner-observe" {
 		prefix, ok = baselineRuntimeRunnerPrefix(r.URL.Path)
-	} else if c.stage == "set-discovery" {
+	} else if c.stage == "set-discovery" || c.stage == "set-create" {
 		prefix, ok = baselineRuntimeScaleSetCollectionPrefix(r.URL.Path)
 	} else {
 		tail := ""
@@ -180,6 +180,9 @@ func (c *baselineWireCapture) target(r *http.Request) bool {
 		}
 		u.Path += "/" + strconv.Itoa(c.cursor)
 		return r.Method == http.MethodDelete && r.URL.String() == u.String()
+	}
+	if c.stage == "set-create" {
+		return c.snapshotOriginAllowed(r) && r.Method == http.MethodPost && c.runtimeRequestTarget(r, "") && baselineExactAPIVersionQuery(r.URL.RawQuery)
 	}
 	if c.stage == "set-observe" || c.stage == "terminal-set" || c.stage == "terminal-set-recheck" || c.stage == "terminal-set-absence" || c.stage == "terminal-set-delete" {
 		if !c.snapshotOriginAllowed(r) {
@@ -250,7 +253,7 @@ func (c *baselineWireCapture) runtimeRequestTarget(r *http.Request, tail string)
 		prefix, ok := baselineRuntimeRunnerPrefix(r.URL.Path)
 		return ok && c.runtimePrefixMatches(prefix) && r.URL.Path == baselineRuntimeRunnerPath(prefix)
 	}
-	if c.stage == "set-discovery" {
+	if c.stage == "set-discovery" || c.stage == "set-create" {
 		prefix, ok := baselineRuntimeScaleSetCollectionPrefix(r.URL.Path)
 		return ok && c.runtimePrefixMatches(prefix) && r.URL.Path == baselineRuntimeScaleSetCollectionPath(prefix)
 	}
@@ -584,6 +587,38 @@ func (c *baselineWireCapture) captureRequest(req *http.Request) error {
 		}
 		return c.reserveOneShot(req)
 	}
+	if c.stage == "set-create" {
+		if !c.target(req) {
+			if c.sessionOpenBootstrapTarget(req) {
+				return nil
+			}
+			return c.rejectRequest(req)
+		}
+		if err := c.reserveOneShot(req); err != nil {
+			return err
+		}
+		data, err := readBaselineRequestBody(req.Body)
+		req.Body = nil
+		if err != nil || !validBaselineScaleSetCreateRequest(data, c.owner, c.runnerGroupID) {
+			clear(data)
+			return c.rejectReservedRequest(req)
+		}
+		installBaselineRequestBody(req, data)
+		origin, ok := baselineRequestOrigin(req.URL)
+		if !ok {
+			return c.rejectReservedRequest(req)
+		}
+		prefix, ok := c.runtimeRequestPrefix(req)
+		if !ok {
+			return c.rejectReservedRequest(req)
+		}
+		c.mu.Lock()
+		c.origin = origin
+		c.runtimePathPrefix = prefix
+		c.runtimePathPrefixSet = true
+		c.mu.Unlock()
+		return nil
+	}
 	if c.stage == "session-open" {
 		if !c.target(req) {
 			if c.sessionOpenBootstrapTarget(req) {
@@ -869,7 +904,7 @@ func guardBaselineResponse(req *http.Request, response *http.Response) (*http.Re
 		return nil, ErrRemote
 	}
 	switch c.stage {
-	case "set-observe", "terminal-set", "terminal-set-recheck", "terminal-set-absence":
+	case "set-create", "set-observe", "terminal-set", "terminal-set-recheck", "terminal-set-absence":
 		c.set, err = decodeBaselineSet(data)
 	case "set-discovery":
 		c.setList, err = decodeBaselineScaleSetList(data)

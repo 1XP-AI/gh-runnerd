@@ -2968,3 +2968,34 @@ dispatch around it. Review did not change GitHub settings, credentials,
 workflows, runners or Scale Sets. Issue #1 remains OPEN and Project #2 remains
 In progress; a concrete live experiment still needs its separate authorization
 after the design and trust, runtime, provenance and cleanup gates are ready.
+
+### Full-candidate independent review — 2026-12-16
+
+Independent Luna Max reviewed candidate
+`7da4f264fb8f22812b97e83ea333cb33cacbd2fb` against
+`origin/main` `e4aa99ba01ea4e2cb54b7c8f483affc57176adda` (61 commits). Verdict:
+**HOLD for G01 live acceptance**; no P0/P1 source exploit was reproduced
+offline. The caller/App provenance, conditional cleanup, and worker
+isolation/credential qualification remain live P1 gates and are described
+above. Keep the workflow fail-closed and the goal OPEN / In progress.
+
+The review also raised a P2: `SDKAPI.CreateScaleSet` returned the pinned SDK
+DTO without checking the exact create response. A later strict owned read
+quarantined before session/JIT, limiting the impact to possible orphaned
+resources, so this did not block offline PR readiness by itself. The local
+follow-up now captures the single approved create request, validates its
+bounded body, strictly rejects duplicate/case-folded response keys, and checks
+the captured identity against the SDK DTO before returning it. The new
+regression test reproduced the gap: duplicate `id` and case-folded `ID` both
+returned SDK ID 8 before the fix; the focused selector passed after the fix.
+The full `experiments/g01-scaleset` module suite (`go test ./... -count=1`)
+also passed with Go 1.27.4; both Go caches were directed under
+`/Volumes/worktree`. These checks are offline only; exact-head independent
+review, PR quick checks, and all live gates remain outstanding.
+
+The P3 source-text YAML test limitation is recorded, not treated as provider
+execution evidence. The reviewer also confirmed that the other previously
+reported discovery, owned-ID, session-envelope, Docker aliasing, and recovery
+reference cases have focused coverage. No full suite, GitHub write, credential,
+workflow dispatch, Scale Set, runner, or host operation was performed by that
+review. This record does not satisfy live acceptance.

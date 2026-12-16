@@ -201,6 +201,22 @@ func decodeBaselineSet(data []byte) (*baselineSetFacts, error) {
 	}
 	return &baselineSetFacts{w.ID, w.Name, w.Group, w.Labels, w.Setting.Disabled, s}, nil
 }
+
+func validBaselineScaleSetCreateInput(a Approval, set *scaleset.RunnerScaleSet) bool {
+	if set == nil || set.ID != 0 || set.Name != a.setName() || set.RunnerGroupID != a.RunnerGroupID || set.RunnerGroupName != "" || !set.CreatedOn.IsZero() || set.RunnerJitConfigURL != "" || set.Statistics != nil || !set.RunnerSetting.DisableUpdate || len(set.Labels) != 1 {
+		return false
+	}
+	return set.Labels[0] == (scaleset.Label{Name: a.setName(), Type: "System"})
+}
+
+func validBaselineScaleSetCreateRequest(data []byte, owner string, groupID int) bool {
+	var request scaleset.RunnerScaleSet
+	if !uniqueKeys(json.NewDecoder(bytes.NewReader(data))) || DecodeStrict(data, &request) != nil {
+		return false
+	}
+	return request.ID == 0 && request.Name == owner && request.RunnerGroupID == groupID && request.RunnerGroupName == "" && slices.Equal(request.Labels, []scaleset.Label{{Name: owner, Type: "System"}}) && request.RunnerSetting.DisableUpdate && request.CreatedOn.IsZero() && request.RunnerJitConfigURL == "" && request.Statistics == nil
+}
+
 func (s *baselineSetFacts) eligible(a Approval, id int) bool {
 	return s.eligibleWithStats(a, id, false)
 }

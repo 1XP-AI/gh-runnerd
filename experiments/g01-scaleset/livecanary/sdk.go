@@ -446,7 +446,22 @@ func (a *SDKAPI) sessionQueueHosts() []string {
 }
 
 func (a *SDKAPI) CreateScaleSet(c context.Context, s *scaleset.RunnerScaleSet) (*scaleset.RunnerScaleSet, error) {
-	return a.client.CreateRunnerScaleSet(c, s)
+	if a == nil || a.client == nil || c == nil || !validBaselineScaleSetCreateInput(a.approval, s) {
+		return nil, ErrApproval
+	}
+	wire := &baselineWireCapture{
+		stage:         "set-create",
+		runnerGroupID: a.approval.RunnerGroupID,
+		organization:  a.approval.Organization,
+		owner:         a.approval.setName(),
+		allowedHosts:  baselineWireAllowedHosts(a.approval, a.drainEndpointHost()),
+	}
+	created, err := a.client.CreateRunnerScaleSet(wire.context(c), s)
+	facts, status := wire.setFacts()
+	if err != nil || !wire.observed() || status != http.StatusOK || facts == nil || facts.ID <= 0 || !facts.matchesOwner(a.approval, facts.ID) || !facts.matches(created) {
+		return nil, ErrRemote
+	}
+	return created, nil
 }
 
 // The pinned SDK's DeleteRunnerScaleSet accepts only an ID and exposes no
