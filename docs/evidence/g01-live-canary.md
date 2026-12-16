@@ -3013,25 +3013,29 @@ workflow allowlist, and the workflow-run REST response example exposes
 `referenced_workflows` entries with path and SHA. These facts make the route
 technically plausible; they do not qualify it for G01.
 
-Independent Luna Max review returned **HOLD**. The current G01 contract and
-source reject or fail to verify the cross-repository callee:
+Independent Luna Max review returned **HOLD**. The current G01 contract does
+not accept the proposed cross-repository callee:
 
-- `experiments/g02-auth/handoff/handoff.go` requires the callee repository to
-  equal the caller repository. `handoff/group_policy.go` also requires the
+- `experiments/g02-auth/handoff/handoff.go` requires the v2 callee repository
+  to equal the caller repository. `handoff/group_policy.go` also requires the
   allowlisted workflow to be under the caller repository, and
   `handoff/policy.go` selects only that same-repository relationship.
-- `experiments/g01-scaleset/livecanary/sdk.go` and `observer_http.go` validate
-  the private caller run identity but do not decode or compare
-  `referenced_workflows` against the exact reviewed public callee path and SHA.
-- In `livecanary/driver.go`, the create phase preflights the repository/group,
-  inventories resources and then creates the Scale Set; it does not call
-  `VerifyRun` before that create effect. `livecanary/probe.go` verifies the
-  associated run when a `JobAvailable` message is observed, before ACK and
-  acquisition. The controller entry does validate a signed handoff before
-  invoking the create driver, so this is not an absent source-level approval
-  gate. Production trust-root custody and evidence that the handoff issuer
-  binds the actual run's `referenced_workflows` to the approved callee remain
-  unqualified.
+- The current same-repository v2 broker path does bind the invoked callee in
+  offline source: `broker_workflow_observer.go` requires exactly one
+  `referenced_workflows` entry matching the compiled callee path and SHA, and
+  `broker_workflow_provenance.go` signs that selected callee into the receipt.
+  The controller independently selects its compiled grant and verifies the
+  signed handoff before invoking the create driver. This proves the current
+  source contract for the same-repository case; it does not authorize a
+  cross-repository callee or qualify production trust-root custody and live
+  GitHub behavior for that proposed route.
+- The lower-level `experiments/g01-scaleset/livecanary/sdk.go` and
+  `observer_http.go` verify caller run fields but do not themselves decode or
+  compare `referenced_workflows`. The create driver does not call that REST
+  `VerifyRun` method before its create effect; the signed broker handoff is the
+  source-level approval gate in the selected experiment path. The separate
+  `livecanary/probe.go` verifies the associated run when a `JobAvailable`
+  message is observed, before ACK and acquisition.
 - Runner group #3 currently selects only the private canary and blocks public
   repositories, but its exact workflow allowlist was not independently
   enumerated. No public `workflow_call` callee or exact candidate SHA has been
@@ -3041,11 +3045,11 @@ The caller context means `github.ref_protected` remains false for the current
 unprotected private `main`, even when the called workflow is pinned. Keep the
 existing fail-closed guard. Do not dispatch or configure the group as an
 experiment to discover provider behavior without separate concrete
-authorization. Before reconsidering this route, the implementation and
-independent review must bind the private caller and exact reusable callee,
-validate the observed callee provenance in the approval path, and qualify
-production trust-root custody and issuer behavior before Scale Set/runner
-effects. Exact runner-group behavior, runner allocation ordering,
+authorization. Before reconsidering this route, the reviewed contract must
+explicitly bind the private caller to the exact cross-repository callee and
+preserve the observed path/SHA check through the broker receipt and controller
+grant. Production trust-root custody, live provider behavior, exact
+runner-group behavior, runner allocation ordering,
 runtime/isolation/resources, conditional cleanup and separate live-canary
 authorization remain open.
 
