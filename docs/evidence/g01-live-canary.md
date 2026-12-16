@@ -2999,3 +2999,66 @@ reported discovery, owned-ID, session-envelope, Docker aliasing, and recovery
 reference cases have focused coverage. No full suite, GitHub write, credential,
 workflow dispatch, Scale Set, runner, or host operation was performed by that
 review. This record does not satisfy live acceptance.
+
+### Private caller to public reusable callee alternative — 2026-12-16
+
+Read-only review considered keeping the private Free-plan
+`1XP-AI/gh-runnerd-canary` caller while calling a public reusable workflow in
+`1XP-AI/gh-runnerd` at a full commit SHA. GitHub documents private callers using
+public reusable workflows when repository and organization Actions policy
+allows it; the reusable-workflow reference can use a full SHA. The `github`
+context in a called workflow still describes the caller. Organization runner
+groups can restrict repository access and pin reusable workflows in their
+workflow allowlist, and the workflow-run REST response example exposes
+`referenced_workflows` entries with path and SHA. These facts make the route
+technically plausible; they do not qualify it for G01.
+
+Independent Luna Max review returned **HOLD**. The current G01 contract does
+not accept the proposed cross-repository callee:
+
+- `experiments/g02-auth/handoff/handoff.go` requires the v2 callee repository
+  to equal the caller repository. `handoff/group_policy.go` also requires the
+  allowlisted workflow to be under the caller repository, and
+  `handoff/policy.go` selects only that same-repository relationship.
+- The current same-repository v2 broker path does bind the invoked callee in
+  offline source: `broker_workflow_observer.go` requires exactly one
+  `referenced_workflows` entry matching the compiled callee path and SHA, and
+  `broker_workflow_provenance.go` signs that selected callee into the receipt.
+  The controller independently selects its compiled grant and verifies the
+  signed handoff before invoking the create driver. This proves the current
+  source contract for the same-repository case; it does not authorize a
+  cross-repository callee or qualify production trust-root custody and live
+  GitHub behavior for that proposed route.
+- The lower-level `experiments/g01-scaleset/livecanary/sdk.go` and
+  `observer_http.go` verify caller run fields but do not themselves decode or
+  compare `referenced_workflows`. The create driver does not call that REST
+  `VerifyRun` method before its create effect; the signed broker handoff is the
+  source-level approval gate in the selected experiment path. The separate
+  `livecanary/probe.go` verifies the associated run when a `JobAvailable`
+  message is observed, before ACK and acquisition.
+- Runner group #3 currently selects only the private canary and blocks public
+  repositories, but its exact workflow allowlist was not independently
+  enumerated. No public `workflow_call` callee or exact candidate SHA has been
+  reviewed for this route.
+
+The caller context means `github.ref_protected` remains false for the current
+unprotected private `main`, even when the called workflow is pinned. Keep the
+existing fail-closed guard. Do not dispatch or configure the group as an
+experiment to discover provider behavior without separate concrete
+authorization. Before reconsidering this route, the reviewed contract must
+explicitly bind the private caller to the exact cross-repository callee and
+preserve the observed path/SHA check through the broker receipt and controller
+grant. Production trust-root custody, live provider behavior, exact
+runner-group behavior, runner allocation ordering,
+runtime/isolation/resources, conditional cleanup and separate live-canary
+authorization remain open.
+
+References: [reusable workflow access and caller context](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations),
+[workflow contexts](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts),
+[runner-group workflow restrictions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),
+and the [workflow-run REST response](https://docs.github.com/en/rest/actions/workflow-runs).
+
+This was documentation-only evidence work. It changed no App, permission,
+repository policy, workflow, runner group, credential, Scale Set, runner or
+host service; no workflow was dispatched. G01 remains OPEN / Project In
+progress.
