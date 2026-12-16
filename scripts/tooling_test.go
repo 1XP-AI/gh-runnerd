@@ -1323,46 +1323,91 @@ func toolingG01CanaryMappingEntry(line string) (string, string, bool) {
 	return key, strings.TrimSpace(value), true
 }
 
+func toolingG01CanaryHasUnsupportedYAMLMappingSyntax(workflow string) bool {
+	for index, rawLine := range strings.Split(workflow, "\n") {
+		line := toolingG01CanaryActiveYAMLLine(rawLine)
+		if index == 0 {
+			line = strings.TrimPrefix(line, "\uFEFF")
+		}
+		trimmedLine := strings.TrimSpace(line)
+		if trimmedLine == "" {
+			continue
+		}
+		switch trimmedLine[0] {
+		case '*', '&', '!', '?':
+			return true
+		}
+		key, value, found := toolingG01CanaryMappingEntry(line)
+		if found && (key == "<<" || strings.ContainsAny(value, "*&!")) {
+			return true
+		}
+	}
+	return false
+}
+
 func toolingG01CanaryDispatchStart(workflow string) (int, int, bool) {
 	onFound := false
+	onEnded := false
 	onChildIndent := -1
+	onEventCount := 0
+	dispatchStart := -1
+	dispatchIndent := -1
 	offset := 0
 	for _, rawLine := range strings.SplitAfter(workflow, "\n") {
 		line := toolingG01CanaryActiveYAMLLine(rawLine)
+		if offset == 0 {
+			line = strings.TrimPrefix(line, "\uFEFF")
+		}
 		if strings.TrimSpace(line) == "" {
 			offset += len(rawLine)
 			continue
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " "))
 		key, value, found := toolingG01CanaryMappingEntry(line)
-		if !onFound {
-			if indent == 0 && found && key == "on" {
-				if value != "" {
+		if indent == 0 {
+			if found && key == "on" {
+				if onFound || value != "" {
 					return 0, 0, false
 				}
 				onFound = true
+				offset += len(rawLine)
+				continue
+			}
+			if onFound {
+				onEnded = true
 			}
 			offset += len(rawLine)
 			continue
 		}
-		if indent == 0 {
-			return 0, 0, false
+		if !onFound || onEnded {
+			offset += len(rawLine)
+			continue
 		}
 		if onChildIndent < 0 {
 			onChildIndent = indent
 		}
-		if indent == onChildIndent && found && key == "workflow_dispatch" {
-			if value != "" {
-				return 0, 0, false
+		if indent == onChildIndent && found {
+			onEventCount++
+			if key == "workflow_dispatch" {
+				if value != "" {
+					return 0, 0, false
+				}
+				dispatchStart = offset
+				dispatchIndent = indent
 			}
-			return offset, indent, true
 		}
 		offset += len(rawLine)
 	}
-	return 0, 0, false
+	if onEventCount != 1 || dispatchStart < 0 {
+		return 0, 0, false
+	}
+	return dispatchStart, dispatchIndent, true
 }
 
 func toolingG01CanaryWorkflowPhaseAgnostic(workflow string) bool {
+	if toolingG01CanaryHasUnsupportedYAMLMappingSyntax(workflow) {
+		return false
+	}
 	dispatchStart, dispatchIndent, found := toolingG01CanaryDispatchStart(workflow)
 	if !found {
 		return false
@@ -1404,32 +1449,223 @@ func TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee(t *testin
 		t.Fatal(err)
 	}
 	workflow := string(workflowData)
-	approvalStart := strings.Index(workflow, "  approval:\n")
-	canaryStart := strings.Index(workflow, "  canary:\n")
+	jobBlocks := toolingWorkflowJobs(t, workflow)
+	if len(jobBlocks) != 2 || jobBlocks["approval"] == "" || jobBlocks["canary"] == "" {
+		t.Fatalf("G01 caller jobs = %v, want only approval and canary", toolingWorkflowJobNames(jobBlocks))
+	}
+	for _, key := range []string{"on", "permissions", "concurrency", "jobs"} {
+		if count := toolingActiveYAMLMappingKeyCount(workflow, key, 0); count != 1 {
+			t.Errorf("G01 caller has %d top-level %q keys, want exactly one", count, key)
+		}
+	}
+	if count := toolingActiveYAMLMappingKeyCount(workflow, "<<", -1); count != 0 {
+		t.Errorf("G01 caller contains %d YAML merge keys, want none", count)
+	}
+	jobsStart := toolingActiveYAMLLineStart(workflow, "jobs:")
+	if jobsStart < 0 {
+		t.Fatal("G01 caller must define its jobs after workflow-level policy")
+	}
+	workflowPolicy := workflow[:jobsStart]
+	if !toolingHasActiveYAMLLine(workflowPolicy, "permissions: {}") {
+		t.Error("G01 caller must grant no workflow-level token permissions")
+	}
+	concurrencyStart := toolingActiveYAMLLineStart(workflowPolicy, "concurrency:")
+	if concurrencyStart < 0 {
+		t.Fatal("G01 caller must bound concurrent canary runs")
+	}
+	concurrency := workflowPolicy[concurrencyStart:]
+	for _, required := range []string{
+		"  group: g01-private-canary",
+		"  cancel-in-progress: false",
+	} {
+		if !toolingHasActiveYAMLLine(concurrency, required) {
+			t.Errorf("G01 caller concurrency policy missing %q", required)
+		}
+	}
+	for _, key := range []string{"group", "cancel-in-progress"} {
+		if count := toolingActiveYAMLMappingKeyCount(concurrency, key, 2); count != 1 {
+			t.Errorf("G01 caller concurrency has %d %q keys, want exactly one", count, key)
+		}
+	}
+	approvalStart := toolingActiveYAMLLineStart(workflow, "  approval:")
+	canaryStart := toolingActiveYAMLLineStart(workflow, "  canary:")
 	if approvalStart < 0 || canaryStart <= approvalStart {
 		t.Fatal("G01 caller must put the protected approval job before the canary job")
 	}
-	approval := workflow[approvalStart:canaryStart]
-	canary := workflow[canaryStart:]
-	for _, required := range []string{
+	approval := jobBlocks["approval"]
+	canary := jobBlocks["canary"]
+	for _, key := range []string{"if", "runs-on", "environment", "permissions", "steps"} {
+		if count := toolingActiveYAMLMappingKeyCount(approval, key, 4); count != 1 {
+			t.Errorf("G01 approval job has %d %q keys, want exactly one", count, key)
+		}
+	}
+	for _, key := range []string{"if", "needs", "uses"} {
+		if count := toolingActiveYAMLMappingKeyCount(canary, key, 4); count != 1 {
+			t.Errorf("G01 canary job has %d %q keys, want exactly one", count, key)
+		}
+	}
+	if count := toolingActiveYAMLMappingKeyCount(canary, "permissions", 4); count != 0 {
+		t.Errorf("G01 canary job has %d explicit permissions keys, want none", count)
+	}
+	guardLines := []string{
 		"    if: >-",
-		"github.event_name == 'workflow_dispatch'",
-		"github.ref_protected == true",
-		"github.ref == 'refs/heads/main'",
-		"github.workflow_ref ==",
+		"      github.event_name == 'workflow_dispatch' &&",
+		"      github.ref_protected == true &&",
+		"      github.ref == 'refs/heads/main' &&",
+		"      github.workflow_ref ==",
+		"      format('{0}/.github/workflows/canary.yml@refs/heads/main', github.repository)",
+	}
+	for _, required := range guardLines {
+		if !toolingHasActiveYAMLLine(approval, required) {
+			t.Errorf("G01 approval job missing %q", required)
+		}
+	}
+	for _, required := range []string{
 		"    runs-on: ubuntu-latest",
 		"    environment: g01-canary-approval",
 		"    permissions: {}",
 	} {
-		if !strings.Contains(approval, required) {
+		if !toolingHasActiveYAMLLine(approval, required) {
 			t.Errorf("G01 approval job missing %q", required)
 		}
 	}
-	if !strings.Contains(canary, "    needs: approval\n") {
+	for _, required := range guardLines {
+		if !toolingHasActiveYAMLLine(canary, required) {
+			t.Errorf("G01 canary job missing protected caller condition %q", required)
+		}
+	}
+	if !toolingHasActiveYAMLLine(canary, "    needs: approval") {
 		t.Error("G01 canary job must wait for the protected approval job")
 	}
-	if !strings.Contains(canary, "    uses: OWNER/REPO/.github/workflows/REVIEWED_CALLEE.yml@FULL_SHA\n") {
+	if toolingHasActiveYAMLLine(canary, "    permissions:") {
+		t.Error("G01 canary job must inherit no token permissions from the caller")
+	}
+	if !toolingHasActiveYAMLLine(canary, "    uses: OWNER/REPO/.github/workflows/REVIEWED_CALLEE.yml@FULL_SHA") {
 		t.Error("G01 caller must invoke the reviewed callee through a full-SHA placeholder")
+	}
+	if toolingActiveYAMLMappingKeyCount(workflow, "uses", -1) != 1 {
+		t.Error("G01 caller must contain only its single reusable-workflow call")
+	}
+	if toolingActiveYAMLMappingKeyCount(workflow, "run", -1) != 1 || !toolingHasActiveYAMLLine(approval, "        run: printf '%s\\n' 'g01_environment_approved=true'") {
+		t.Error("G01 approval job must not execute additional commands")
+	}
+	for _, forbidden := range []string{"secrets:", "with:", "actions/checkout", "container:", "services:", "docker.sock", "curl ", "wget "} {
+		if strings.Contains(workflow, forbidden) {
+			t.Errorf("G01 caller must not include %q", forbidden)
+		}
+	}
+	for _, placeholder := range []string{"__G01_OWNER_NONCE__", "OWNER/REPO", "REVIEWED_CALLEE", "FULL_SHA"} {
+		if strings.Count(workflow, placeholder) != 1 {
+			t.Errorf("G01 caller placeholder %q must occur exactly once", placeholder)
+		}
+	}
+}
+
+func TestG01DispatchAppProposalPinsCallerIdentityAndCallee(t *testing.T) {
+	read := func(name string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join("..", "experiments", "g01-canary-assets", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	caller := read("canary-dispatch-app.proposal.yml.template")
+	callee := read("canary-runner-dispatch-app.proposal.yml.template")
+	if !toolingG01CanaryWorkflowPhaseAgnostic(caller) {
+		t.Error("dispatch proposal must allow exactly one input-free workflow_dispatch trigger")
+	}
+	for _, key := range []string{"on", "permissions", "concurrency", "jobs"} {
+		if count := toolingActiveYAMLMappingKeyCount(caller, key, 0); count != 1 {
+			t.Errorf("proposed caller has %d top-level %q keys, want exactly one", count, key)
+		}
+	}
+
+	callerJobs := toolingWorkflowJobs(t, caller)
+	if len(callerJobs) != 1 || callerJobs["canary"] == "" {
+		t.Fatalf("proposed caller jobs = %v, want only canary", toolingWorkflowJobNames(callerJobs))
+	}
+	callerJob := callerJobs["canary"]
+	concurrencyStart := toolingActiveYAMLLineStart(caller, "concurrency:")
+	if concurrencyStart < 0 {
+		t.Error("proposed caller must serialize canary dispatches")
+	} else {
+		concurrency := caller[concurrencyStart:]
+		for _, required := range []string{"  group: g01-private-canary", "  cancel-in-progress: false"} {
+			if !toolingHasActiveYAMLLine(concurrency, required) {
+				t.Errorf("proposed caller concurrency policy missing %q", required)
+			}
+		}
+	}
+	for _, required := range []string{
+		"on:",
+		"  workflow_dispatch:",
+		"permissions: {}",
+		"    if: >-",
+		"      github.event_name == 'workflow_dispatch' &&",
+		"      github.repository == '1XP-AI/gh-runnerd-canary' &&",
+		"      github.ref == 'refs/heads/main' &&",
+		"      github.workflow_ref == '1XP-AI/gh-runnerd-canary/.github/workflows/canary.yml@refs/heads/main' &&",
+		"      github.actor_id == 'G01_DISPATCH_APP_BOT_ID' &&",
+		"      github.run_attempt == '1'",
+		"    uses: 1XP-AI/gh-runnerd-canary/.github/workflows/canary-runner.yml@REVIEWED_CALLEE_SHA",
+	} {
+		if !toolingHasActiveYAMLLine(caller, required) {
+			t.Errorf("proposed caller is missing required policy %q", required)
+		}
+	}
+	if strings.Contains(caller, "github.ref_protected") || toolingActiveYAMLMappingKeyCount(caller, "uses", -1) != 1 ||
+		toolingActiveYAMLMappingKeyCount(caller, "run", -1) != 0 || toolingActiveYAMLLineStart(callerJob, "    environment:") >= 0 {
+		t.Error("proposed caller must use only the actor-bound pinned callee, without an unsupported environment gate or local commands")
+	}
+	for _, placeholder := range []string{"__G01_OWNER_NONCE__", "G01_DISPATCH_APP_BOT_ID", "REVIEWED_CALLEE_SHA"} {
+		if strings.Count(caller, placeholder) != 1 {
+			t.Errorf("proposed caller placeholder %q must occur exactly once", placeholder)
+		}
+	}
+
+	calleeJobs := toolingWorkflowJobs(t, callee)
+	if len(calleeJobs) != 1 || calleeJobs["canary"] == "" {
+		t.Fatalf("proposed callee jobs = %v, want only canary", toolingWorkflowJobNames(calleeJobs))
+	}
+	calleeJob := calleeJobs["canary"]
+	for _, key := range []string{"if", "runs-on", "timeout-minutes", "steps"} {
+		if count := toolingActiveYAMLMappingKeyCount(calleeJob, key, 4); count != 1 {
+			t.Errorf("proposed callee has %d %q keys, want exactly one", count, key)
+		}
+	}
+	if toolingActiveYAMLMappingKeyCount(callee, "on", 0) != 1 || toolingActiveYAMLMappingKeyCount(callee, "workflow_call", 2) != 1 {
+		t.Error("proposed callee must declare one top-level reusable workflow trigger")
+	}
+	for _, required := range []string{
+		"on:",
+		"  workflow_call:",
+		"permissions: {}",
+		"      github.repository == '1XP-AI/gh-runnerd-canary' &&",
+		"      github.event_name == 'workflow_dispatch' &&",
+		"      github.ref == 'refs/heads/main' &&",
+		"      github.workflow_ref == '1XP-AI/gh-runnerd-canary/.github/workflows/canary.yml@refs/heads/main' &&",
+		"      github.actor_id == 'G01_DISPATCH_APP_BOT_ID' &&",
+		"      github.run_attempt == '1'",
+		"      group: gh-runnerd-canary",
+		"      labels: g01-0a91314103f04c8384fb6d82cb2273f7",
+		"    timeout-minutes: 10",
+	} {
+		if !toolingHasActiveYAMLLine(callee, required) {
+			t.Errorf("proposed callee is missing required policy %q", required)
+		}
+	}
+	if strings.Contains(callee, "github.ref_protected") || toolingActiveYAMLMappingKeyCount(callee, "uses", -1) != 0 ||
+		toolingActiveYAMLMappingKeyCount(callee, "run", -1) != 2 {
+		t.Error("proposed callee must retain its bounded inline checks without a third-party action or protected-ref requirement")
+	}
+	if strings.Count(callee, "G01_DISPATCH_APP_BOT_ID") != 1 {
+		t.Error("proposed callee must bind exactly one verified dispatch-App actor placeholder")
+	}
+	for _, forbidden := range []string{"secrets:", "with:", "actions/checkout", "container:", "services:", "docker.sock", "curl ", "wget "} {
+		if strings.Contains(caller, forbidden) || strings.Contains(callee, forbidden) {
+			t.Errorf("dispatch proposal must not include %q", forbidden)
+		}
 	}
 }
 
@@ -1442,6 +1678,83 @@ jobs:
     steps: []`
 	if toolingG01CanaryWorkflowPhaseAgnostic(workflowDispatchJobWithoutTrigger) {
 		t.Error("G01 canary contract accepted a job identifier as a workflow_dispatch trigger")
+	}
+
+	for _, test := range []struct {
+		name     string
+		triggers string
+	}{
+		{name: "push before dispatch", triggers: "  push:\n  workflow_dispatch:\n"},
+		{name: "push after dispatch", triggers: "  workflow_dispatch:\n  push:\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			workflow := "on:\n" + test.triggers + "jobs:\n  canary:\n    runs-on: ubuntu-latest"
+			if toolingG01CanaryWorkflowPhaseAgnostic(workflow) {
+				t.Error("G01 canary contract accepted an automatic push trigger alongside workflow_dispatch")
+			}
+		})
+	}
+
+	for _, test := range []struct {
+		name     string
+		workflow string
+	}{
+		{
+			name:     "duplicate on mappings adjacent",
+			workflow: "on:\n  workflow_dispatch:\non:\n  push:\n",
+		},
+		{
+			name:     "duplicate on mapping after jobs",
+			workflow: "on:\n  workflow_dispatch:\njobs:\n  canary: {}\non:\n  push:\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if toolingG01CanaryWorkflowPhaseAgnostic(test.workflow) {
+				t.Error("G01 canary contract accepted a duplicate top-level on mapping")
+			}
+		})
+	}
+
+	aliasedTopLevelOn := `name: &event_key on
+on:
+  workflow_dispatch:
+*event_key:
+  push:
+jobs:
+  canary: {}`
+	if toolingG01CanaryWorkflowPhaseAgnostic(aliasedTopLevelOn) {
+		t.Error("G01 canary contract accepted an aliased top-level automatic trigger")
+	}
+
+	anchoredTopLevelOn := "&event_key on:\n  push:\non:\n  workflow_dispatch:\n"
+	if toolingG01CanaryWorkflowPhaseAgnostic(anchoredTopLevelOn) {
+		t.Error("G01 canary contract accepted an anchored top-level automatic trigger")
+	}
+
+	explicitTopLevelOn := "? on\n:\n  push:\non:\n  workflow_dispatch:\n"
+	if toolingG01CanaryWorkflowPhaseAgnostic(explicitTopLevelOn) {
+		t.Error("G01 canary contract accepted an explicit-key automatic trigger")
+	}
+
+	nestedExplicitNeeds := `on:
+  workflow_dispatch:
+jobs:
+  canary:
+    needs: approval
+    ? needs
+    : []`
+	if toolingG01CanaryWorkflowPhaseAgnostic(nestedExplicitNeeds) {
+		t.Error("G01 canary contract accepted an explicit-key duplicate of a protected job field")
+	}
+
+	bomManualOn := "\uFEFFon:\n  workflow_dispatch:\n"
+	if !toolingG01CanaryWorkflowPhaseAgnostic(bomManualOn) {
+		t.Error("G01 canary contract rejected a UTF-8 BOM before the manual trigger")
+	}
+
+	bomDuplicateOn := "\uFEFFon:\n  push:\non:\n  workflow_dispatch:\n"
+	if toolingG01CanaryWorkflowPhaseAgnostic(bomDuplicateOn) {
+		t.Error("G01 canary contract accepted an automatic trigger hidden behind a UTF-8 BOM")
 	}
 
 	quotedPhaseInput := `on:
@@ -2548,6 +2861,9 @@ func toolingWorkflowJobs(t *testing.T, workflow string) map[string]string {
 			continue
 		}
 		name = strings.TrimSuffix(name, ":")
+		if _, exists := starts[name]; exists {
+			t.Fatalf("workflow has duplicate job identifier %q", name)
+		}
 		starts[name] = index
 		names = append(names, name)
 	}
@@ -2564,6 +2880,25 @@ func toolingWorkflowJobs(t *testing.T, workflow string) map[string]string {
 		blocks[name] = strings.Join(lines[start:end], "\n")
 	}
 	return blocks
+}
+
+func toolingActiveYAMLMappingKeyCount(block, wanted string, wantedIndent int) int {
+	count := 0
+	for _, rawLine := range strings.Split(block, "\n") {
+		line := toolingG01CanaryActiveYAMLLine(rawLine)
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		if wantedIndent >= 0 && indent != wantedIndent {
+			continue
+		}
+		key, _, found := toolingG01CanaryMappingEntry(line)
+		if found && key == wanted {
+			count++
+		}
+	}
+	return count
 }
 
 func toolingWorkflowJobNames(jobs map[string]string) []string {

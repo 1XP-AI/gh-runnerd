@@ -3,6 +3,7 @@
 package livecanary
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -41,12 +42,18 @@ func (a *SDKAPI) PrepareScaleSetDeletion(ctx context.Context, expected ScaleSetD
 	if err != nil {
 		return ScaleSetDeletionFence{}, ErrQuarantine
 	}
-	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
+		_ = response.Body.Close()
 		return ScaleSetDeletionFence{}, ErrQuarantine
 	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, (1<<20)+1))
-	if err != nil || len(data) > 1<<20 {
+	data, readErr := io.ReadAll(io.LimitReader(response.Body, (1<<20)+1))
+	closeErr := response.Body.Close()
+	if readErr != nil || closeErr != nil || len(data) > 1<<20 {
+		return ScaleSetDeletionFence{}, ErrQuarantine
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if !uniqueKeys(decoder) {
 		return ScaleSetDeletionFence{}, ErrQuarantine
 	}
 	var set scaleset.RunnerScaleSet
@@ -89,8 +96,11 @@ func (a *SDKAPI) DeleteScaleSetIfOwned(ctx context.Context, fence ScaleSetDeleti
 	if err != nil {
 		return ErrQuarantine
 	}
-	defer response.Body.Close()
 	if response.StatusCode != http.StatusNoContent {
+		_ = response.Body.Close()
+		return ErrQuarantine
+	}
+	if err := response.Body.Close(); err != nil {
 		return ErrQuarantine
 	}
 	return nil

@@ -81,6 +81,7 @@ func (d *Driver) runJITBoundary(ctx context.Context, phase string, proof *contro
 		return err
 	}
 	s := &jitBoundaryScope{ctx: bounded, deadline: deadline, driver: d, approval: d.Approval, phase: phase, raw: slices.Clone(raw), journal: j, identity: id, proof: proof, api: api, captured: *api, credentials: api.credentials, setID: j.Events()[6].ID, hosts: baselineWireAllowedHosts(d.Approval, api.drainEndpointHost())}
+	s.captured.queueHosts = slices.Clone(api.sessionQueueHosts())
 	s.approval.Phases = slices.Clone(s.approval.Phases)
 	s.approval.ActionsHosts = slices.Clone(s.approval.ActionsHosts)
 	if api.baseURL == "https://api.github.com" {
@@ -145,7 +146,7 @@ func (d *Driver) runJITBoundary(ctx context.Context, phase string, proof *contro
 }
 func (s *jitBoundaryScope) checkAuthority() error {
 	now := time.Now()
-	if s == nil || s.invalid.Load() || s.ctx.Err() != nil || !s.deadline.After(now) || !s.credentials.ExpiresAt.After(now) || (s.management != "" && !s.managementExpires.After(now.Add(time.Minute))) || !s.proof.validAt(s.ctx, s.approval, s.journal, now) || s.driver.Journal != s.journal || s.driver.API != s.api || approvalDigest(s.driver.Approval) != approvalDigest(s.approval) || approvalDigest(s.api.approval) != approvalDigest(s.approval) || s.api.client != s.captured.client || s.api.rest != s.captured.rest || s.api.physical != s.captured.physical || s.api.baseURL != s.captured.baseURL || s.api.credentials != s.credentials || handoff.Digest(s.raw) != s.proof.RawApprovalSHA256 {
+	if s == nil || s.invalid.Load() || s.ctx.Err() != nil || !s.deadline.After(now) || !s.credentials.ExpiresAt.After(now) || (s.management != "" && !s.managementExpires.After(now.Add(time.Minute))) || !s.proof.validAt(s.ctx, s.approval, s.journal, now) || s.driver.Journal != s.journal || s.driver.API != s.api || approvalDigest(s.driver.Approval) != approvalDigest(s.approval) || approvalDigest(s.api.approval) != approvalDigest(s.approval) || s.api.client != s.captured.client || s.api.rest != s.captured.rest || s.api.physical != s.captured.physical || s.api.baseURL != s.captured.baseURL || !slices.Equal(s.api.sessionQueueHosts(), s.captured.sessionQueueHosts()) || s.api.credentials != s.credentials || handoff.Digest(s.raw) != s.proof.RawApprovalSHA256 {
 		return ErrQuarantine
 	}
 	if s.network == nil || s.network.client != s.networkCaptured.client || s.network.rest != s.networkCaptured.rest || s.network.physical != s.networkCaptured.physical || s.network.baseURL != s.networkCaptured.baseURL || s.network.credentials != s.credentials || approvalDigest(s.network.approval) != approvalDigest(s.approval) || s.network.rest.Transport != s.outer || s.network.rest.Timeout != operationTimeout || s.network.rest.CheckRedirect == nil || !s.network.physical.DisableKeepAlives || s.network.physical.MaxConnsPerHost != 1 || s.network.physical.Proxy != nil || s.network.physical.Protocols == nil || !s.network.physical.Protocols.HTTP1() || s.network.physical.Protocols.HTTP2() {

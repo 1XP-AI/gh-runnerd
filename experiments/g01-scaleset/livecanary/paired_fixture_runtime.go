@@ -129,7 +129,7 @@ func newSDKAPIForPairedFixture(a Approval, c Credentials, baseURL string, caPEM 
 	if err != nil {
 		return nil, ErrApproval
 	}
-	api := &SDKAPI{physical: transport, client: client, rest: httpClient, baseURL: baseURL, approval: a, credentials: c, options: options}
+	api := &SDKAPI{physical: transport, client: client, rest: httpClient, baseURL: baseURL, approval: a, credentials: c, options: options, queueHosts: []string{u.Host}}
 	if hook == nil {
 		ca := append([]byte(nil), caPEM...)
 		api.drainClientFactory = func(h *drainPollHook) (*SDKAPI, error) {

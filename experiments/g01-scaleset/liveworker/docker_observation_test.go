@@ -380,6 +380,38 @@ func TestDockerInspectMapsPreserveCaseSensitiveKeysAndProfile(t *testing.T) {
 	}
 }
 
+func TestDockerImageJSONRejectsStructAliasesAndPreservesMapKeys(t *testing.T) {
+	valid := `{"Id":"sha256:` + strings.Repeat("a", 64) + `","Os":"linux","Architecture":"arm64","RepoDigests":[],"Config":{"Env":[],"Labels":{"Owner":"one","owner":"two","S":"three","ſ":"four"},"Volumes":{},"ExposedPorts":{}}}`
+	if !validDockerJSON([]byte(valid), dockerImageObject) {
+		t.Fatal("case-sensitive image label keys were rejected")
+	}
+	ambiguous := strings.Replace(valid, `"Config":`, `"Config":{},"CONFIG":`, 1)
+	if validDockerJSON([]byte(ambiguous), dockerImageObject) {
+		t.Fatal("case-folded image Config alias was accepted")
+	}
+}
+
+func TestDockerObjectSchemasRejectEveryFoldedFieldAlias(t *testing.T) {
+	for _, shape := range []dockerJSONObject{
+		dockerCreateObject,
+		dockerVersionObject,
+		dockerInfoObject,
+		dockerImageObject,
+		dockerImageConfigObject,
+	} {
+		for _, field := range dockerStructNames(shape) {
+			alias := strings.ToLower(field)
+			if alias == field {
+				t.Fatalf("schema %d has no case variant for field %q", shape, field)
+			}
+			body := `{"` + field + `":null,"` + alias + `":null}`
+			if validDockerJSON([]byte(body), shape) {
+				t.Errorf("schema %d accepted folded aliases %q and %q", shape, field, alias)
+			}
+		}
+	}
+}
+
 func TestDockerInspectExactNotFoundReportsOnlyTheExactGET(t *testing.T) {
 	f := unixFixture(t)
 	client := f.driver.Runtime.(*Docker)

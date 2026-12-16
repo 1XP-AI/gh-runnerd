@@ -1,6 +1,7 @@
 package livecanary
 
 import (
+	"bytes"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -141,6 +142,40 @@ type baselineSetFacts struct {
 	Statistics    *baselineStatistics `json:"statistics"`
 }
 
+type baselineScaleSetListFacts struct {
+	Count int
+	Set   *baselineSetFacts
+}
+
+func decodeBaselineScaleSetList(data []byte) (*baselineScaleSetListFacts, error) {
+	var wire struct {
+		Count *int               `json:"count"`
+		Value *[]json.RawMessage `json:"value"`
+	}
+	if !uniqueKeys(json.NewDecoder(bytes.NewReader(data))) || json.Unmarshal(data, &wire) != nil || wire.Count == nil || wire.Value == nil || *wire.Count < 0 || *wire.Count > 1 || *wire.Count != len(*wire.Value) {
+		return nil, ErrRemote
+	}
+	facts := &baselineScaleSetListFacts{Count: *wire.Count}
+	if facts.Count == 1 {
+		set, err := decodeBaselineSet((*wire.Value)[0])
+		if err != nil || set == nil || set.ID <= 0 {
+			return nil, ErrRemote
+		}
+		facts.Set = set
+	}
+	return facts, nil
+}
+
+func (f *baselineScaleSetListFacts) matches(set *scaleset.RunnerScaleSet) bool {
+	if f == nil {
+		return false
+	}
+	if f.Count == 0 {
+		return set == nil
+	}
+	return f.Count == 1 && f.Set != nil && f.Set.matches(set)
+}
+
 func decodeBaselineSet(data []byte) (*baselineSetFacts, error) {
 	var w struct {
 		ID      int              `json:"id"`
@@ -166,6 +201,22 @@ func decodeBaselineSet(data []byte) (*baselineSetFacts, error) {
 	}
 	return &baselineSetFacts{w.ID, w.Name, w.Group, w.Labels, w.Setting.Disabled, s}, nil
 }
+
+func validBaselineScaleSetCreateInput(a Approval, set *scaleset.RunnerScaleSet) bool {
+	if set == nil || set.ID != 0 || set.Name != a.setName() || set.RunnerGroupID != a.RunnerGroupID || set.RunnerGroupName != "" || !set.CreatedOn.IsZero() || set.RunnerJitConfigURL != "" || set.Statistics != nil || !set.RunnerSetting.DisableUpdate || len(set.Labels) != 1 {
+		return false
+	}
+	return set.Labels[0] == (scaleset.Label{Name: a.setName(), Type: "System"})
+}
+
+func validBaselineScaleSetCreateRequest(data []byte, owner string, groupID int) bool {
+	var request scaleset.RunnerScaleSet
+	if !uniqueKeys(json.NewDecoder(bytes.NewReader(data))) || DecodeStrict(data, &request) != nil {
+		return false
+	}
+	return request.ID == 0 && request.Name == owner && request.RunnerGroupID == groupID && request.RunnerGroupName == "" && slices.Equal(request.Labels, []scaleset.Label{{Name: owner, Type: "System"}}) && request.RunnerSetting.DisableUpdate && request.CreatedOn.IsZero() && request.RunnerJitConfigURL == "" && request.Statistics == nil
+}
+
 func (s *baselineSetFacts) eligible(a Approval, id int) bool {
 	return s.eligibleWithStats(a, id, false)
 }

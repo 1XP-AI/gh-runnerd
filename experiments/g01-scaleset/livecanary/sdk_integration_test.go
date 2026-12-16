@@ -54,11 +54,11 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 			}
 			a := approval()
 			j := &memoryJournal{}
-			acks, acquires, jits, closes := 0, 0, 0, 0
+			polls, sessionOpens, acks, acquires, jits, closes := 0, 0, 0, 0, 0, 0
 			creates, refreshes, replacementACKs := 0, 0, 0
 			set := &scaleset.RunnerScaleSet{ID: 7, Name: a.setName(), RunnerGroupID: a.RunnerGroupID, Labels: []scaleset.Label{{Name: a.setName()}}, Statistics: &scaleset.RunnerScaleSetStatistic{}, RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true}}
 			var server *httptest.Server
-			server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var body any
 				switch {
 				case strings.HasSuffix(r.URL.Path, "/runners/registration-token"):
@@ -69,7 +69,8 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 					w.WriteHeader(http.StatusCreated)
 					body = map[string]string{"url": server.URL + "/tenant/", "token": "eyJhbGciOiJub25lIn0." + base64.RawURLEncoding.EncodeToString(claims) + "."}
 				case strings.HasSuffix(r.URL.Path, "/sessions"):
-					body = scaleset.RunnerScaleSetSession{SessionID: uuid.MustParse("00000000-0000-4000-8000-000000000001"), OwnerName: a.setName(), MessageQueueURL: server.URL + "/queue", MessageQueueAccessToken: "synthetic-queue", Statistics: &scaleset.RunnerScaleSetStatistic{}}
+					sessionOpens++
+					body = scaleset.RunnerScaleSetSession{SessionID: uuid.MustParse("00000000-0000-4000-8000-000000000001"), OwnerName: a.setName(), RunnerScaleSet: set, MessageQueueURL: server.URL + "/queue", MessageQueueAccessToken: "synthetic-queue", Statistics: &scaleset.RunnerScaleSetStatistic{}}
 				case strings.Contains(r.URL.Path, "/sessions/") && r.Method == http.MethodPatch:
 					refreshes++
 					body = scaleset.RunnerScaleSetSession{SessionID: uuid.MustParse("00000000-0000-4000-8000-000000000002"), OwnerName: a.setName(), MessageQueueURL: server.URL + "/replacement", MessageQueueAccessToken: "synthetic-replacement", Statistics: &scaleset.RunnerScaleSetStatistic{}}
@@ -82,6 +83,7 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 					w.WriteHeader(http.StatusNoContent)
 					return
 				case r.URL.Path == "/queue":
+					polls++
 					if r.Header.Get(scaleset.HeaderScaleSetMaxCapacity) != "1" {
 						t.Error("capacity not bounded")
 					}
@@ -121,6 +123,8 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 					body = scaleset.RunnerScaleSetJitRunnerConfig{EncodedJITConfig: "synthetic-secret-jit", Runner: &scaleset.RunnerReference{ID: 8, Name: a.workerName(), RunnerScaleSetID: 7}}
 				case strings.HasSuffix(r.URL.Path, "/runners"):
 					body = map[string]any{"count": 0, "value": []any{}}
+				case strings.HasSuffix(r.URL.Path, "/agents"):
+					body = map[string]any{"count": 0, "value": []any{}}
 				case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/runnerscalesets"):
 					creates++
 					var request struct {
@@ -146,9 +150,11 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(body)
 			}))
 			defer server.Close()
-			retry := &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone()}
-			retry.Timeout = time.Second
-			transport := retry.Transport.(*http.Transport)
+			fixtureTransport, ok := server.Client().Transport.(*http.Transport)
+			if !ok {
+				t.Fatal("TLS fixture transport is not an HTTP transport")
+			}
+			transport := fixtureTransport.Clone()
 			transport.Proxy = nil
 			transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 				if address != server.Listener.Addr().String() {
@@ -157,13 +163,15 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 				return (&net.Dialer{}).DialContext(ctx, network, address)
 			}
 			defer transport.CloseIdleConnections()
-			retry.Transport = withResponseBudget(transport)
+			retry := &http.Client{Transport: withResponseBudget(transport), Timeout: time.Second}
 			options := []scaleset.HTTPOption{scaleset.WithHTTPClient(retry), scaleset.WithRetry(scaleset.RetryConfig{Max: 0})}
 			client, err := scaleset.NewClientWithPersonalAccessToken(scaleset.NewClientWithPersonalAccessTokenConfig{GitHubConfigURL: server.URL + "/fixture-org", PersonalAccessToken: "synthetic-installation"}, options...)
 			if err != nil {
 				t.Fatal("SDK fixture construction failed")
 			}
-			api := fixtureSDK{&SDKAPI{client: client, options: options}}
+			apiApproval := a
+			apiApproval.ActionsHosts = []string{server.Listener.Addr().String()}
+			api := fixtureSDK{&SDKAPI{client: client, options: options, approval: apiApproval, baseURL: server.URL}}
 			d := Driver{a, j, api}
 			createErr := d.runForTest(context.Background(), "create")
 			if strings.HasPrefix(scenario, "create-") {
@@ -191,18 +199,18 @@ func TestDriverBarriersThroughPinnedSDK(t *testing.T) {
 			}
 			if scenario == "ack-refresh" {
 				if !errors.Is(err, ErrQuarantine) || acks != 1 || refreshes != 0 || replacementACKs != 0 || closes != 0 || !replay(j.Events()).uncertain {
-					t.Fatal("SDK refreshed and acknowledged through a replaced session")
+					t.Fatalf("SDK refreshed and acknowledged through a replaced session: err=%v polls=%d acks=%d refreshes=%d replacement_acks=%d closes=%d", err, polls, acks, refreshes, replacementACKs, closes)
 				}
 				return
 			}
 			switch phase {
 			case "after-ack":
 				if err != nil || acks != 1 || acquires != 0 || closes != 1 {
-					t.Fatal("ACK barrier failed through SDK")
+					t.Fatalf("ACK barrier failed through SDK: err=%v session_opens=%d polls=%d acks=%d acquires=%d closes=%d", err, sessionOpens, polls, acks, acquires, closes)
 				}
 			case "acquire-loss":
 				if !errors.Is(err, ErrQuarantine) || acks != 1 || acquires != 1 || closes != 0 {
-					t.Fatal("acquisition barrier failed through SDK")
+					t.Fatalf("acquisition barrier failed through SDK: err=%v polls=%d acks=%d acquires=%d closes=%d", err, polls, acks, acquires, closes)
 				}
 			case "jit-loss":
 				if !errors.Is(err, ErrQuarantine) || jits != 1 {
@@ -1046,6 +1054,243 @@ func TestPinnedSDKDrainRejectsAmbiguousRunnerSnapshot(t *testing.T) {
 	d := &Driver{Approval: a, Journal: j, API: fixtureSDK{base}}
 	if _, err := d.drainSnapshot(context.Background(), 7, "before"); !errors.Is(err, ErrQuarantine) {
 		t.Fatalf("ambiguous runner snapshot = %v, want quarantine (fixture polls=%d)", err, fixture.polls.Load())
+	}
+}
+
+func TestSDKFindRunnerRejectsMalformedInventory(t *testing.T) {
+	a := approval()
+	_, api, _, _ := newPinnedDrainSessionOptions(t, a, pinnedDrainJobBody(a), pinnedDrainOptions{runnerBody: `{"count":1,"value":[]}`})
+	runner, err := api.FindRunner(context.Background(), a.workerName())
+	if runner != nil || !errors.Is(err, ErrRemote) {
+		t.Fatalf("malformed runner inventory = (%v, %v), want generic remote error", runner, err)
+	}
+}
+
+func TestSDKFindRunnerAcceptsWellFormedInventory(t *testing.T) {
+	a := approval()
+	body := `{"count":1,"value":[{"id":19,"name":"` + a.workerName() + `","runnerScaleSetId":7}]}`
+	_, api, _, _ := newPinnedDrainSessionOptions(t, a, pinnedDrainJobBody(a), pinnedDrainOptions{runnerBody: body})
+	runner, err := api.FindRunner(context.Background(), a.workerName())
+	if err != nil || runner == nil || runner.ID != 19 || runner.Name != a.workerName() || runner.RunnerScaleSetID != 7 {
+		t.Fatalf("well-formed runner inventory = (%+v, %v), want exact reference", runner, err)
+	}
+}
+
+func TestSDKFindRunnerRejectsCountValueMismatch(t *testing.T) {
+	a := approval()
+	first := `{"id":19,"name":"` + a.workerName() + `","runnerScaleSetId":7}`
+	second := `{"id":20,"name":"` + a.workerName() + `","runnerScaleSetId":7}`
+	body := `{"count":1,"value":[` + first + `,` + second + `]}`
+	_, api, _, _ := newPinnedDrainSessionOptions(t, a, pinnedDrainJobBody(a), pinnedDrainOptions{runnerBody: body})
+	runner, err := api.FindRunner(context.Background(), a.workerName())
+	if runner != nil || !errors.Is(err, ErrRemote) {
+		t.Fatalf("count/value mismatch = (%v, %v), want generic remote error", runner, err)
+	}
+}
+
+func newScaleSetLookupFixture(t *testing.T, a Approval, body string) *SDKAPI {
+	t.Helper()
+	f := newBaselineFixtureWithApproval(t, nil, "", a)
+	f.extra = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/runnerscalesets") {
+			return false
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+		return true
+	}
+	return f.api
+}
+
+func TestSDKFindScaleSetRejectsMalformedCardinality(t *testing.T) {
+	a := approval()
+	set := `{"id":7,"name":"fixture-set","runnerGroupId":3}`
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "one-empty", body: `{"count":1,"value":[]}`},
+		{name: "zero-one", body: `{"count":0,"value":[` + set + `]}`},
+		{name: "one-two", body: `{"count":1,"value":[` + set + `,` + set + `]}`},
+		{name: "wrong-name", body: `{"count":1,"value":[{"id":7,"name":"foreign-set","runnerGroupId":3,"RunnerSetting":{"disableUpdate":false}}]}`},
+		{name: "wrong-group", body: `{"count":1,"value":[{"id":7,"name":"` + a.setName() + `","runnerGroupId":4,"RunnerSetting":{"disableUpdate":false}}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := newScaleSetLookupFixture(t, a, tc.body)
+			found, err := api.FindScaleSet(context.Background(), a.setName(), a.RunnerGroupID)
+			if found != nil || !errors.Is(err, ErrRemote) {
+				t.Fatalf("malformed Scale Set inventory = (%+v, %v), want generic remote error", found, err)
+			}
+		})
+	}
+}
+
+func TestSDKFindScaleSetAcceptsWellFormedCardinality(t *testing.T) {
+	a := approval()
+	single, err := json.Marshal(map[string]any{
+		"count": 1,
+		"value": []any{map[string]any{
+			"id": 7, "name": a.setName(), "runnerGroupId": a.RunnerGroupID,
+			"labels":        []map[string]string{{"name": a.setName(), "type": "System"}},
+			"RunnerSetting": map[string]bool{"disableUpdate": true},
+			"statistics":    map[string]int{"totalAvailableJobs": 0, "totalAcquiredJobs": 0, "totalAssignedJobs": 0, "totalRunningJobs": 0, "totalRegisteredRunners": 0, "totalBusyRunners": 0, "totalIdleRunners": 0},
+		}},
+	})
+	if err != nil {
+		t.Fatal("marshal valid Scale Set fixture")
+	}
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "empty", body: `{"count":0,"value":[]}`},
+		{name: "single", body: string(single)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := newScaleSetLookupFixture(t, a, tc.body)
+			found, err := api.FindScaleSet(context.Background(), a.setName(), a.RunnerGroupID)
+			if err != nil {
+				t.Fatalf("well-formed inventory rejected: %v", err)
+			}
+			if tc.name == "empty" && found != nil {
+				t.Fatalf("empty inventory returned a Scale Set: %+v", found)
+			}
+			if tc.name == "single" && (found == nil || found.ID != 7 || found.Name != a.setName() || found.RunnerGroupID != a.RunnerGroupID || !found.RunnerSetting.DisableUpdate) {
+				t.Fatalf("single inventory returned unexpected Scale Set: %+v", found)
+			}
+		})
+	}
+}
+
+func newScaleSetByIDLookupFixture(t *testing.T, a Approval, body string) *SDKAPI {
+	t.Helper()
+	f := newBaselineFixtureWithApproval(t, nil, "", a)
+	f.beforeRequest = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/runnerscalesets/7") {
+			return false
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+		return true
+	}
+	return f.api
+}
+
+func TestSDKGetScaleSetRejectsDuplicateWireIdentity(t *testing.T) {
+	a := approval()
+	body := `{"id":7,"id":7,"name":"` + a.setName() + `","runnerGroupId":` + strconv.Itoa(a.RunnerGroupID) + `,"labels":[{"name":"` + a.setName() + `","type":"System"}],"RunnerSetting":{"disableUpdate":true},"statistics":{}}`
+	api := newScaleSetByIDLookupFixture(t, a, body)
+	set, err := api.GetScaleSet(context.Background(), 7)
+	if set != nil || !errors.Is(err, ErrRemote) {
+		t.Fatalf("duplicate Scale Set identity = (%+v, %v), want generic remote error", set, err)
+	}
+}
+
+func TestSDKGetScaleSetAcceptsExactWireIdentity(t *testing.T) {
+	a := approval()
+	body := `{"id":7,"name":"` + a.setName() + `","runnerGroupId":` + strconv.Itoa(a.RunnerGroupID) + `,"labels":[{"name":"` + a.setName() + `","type":"System"}],"RunnerSetting":{"disableUpdate":true},"statistics":{}}`
+	api := newScaleSetByIDLookupFixture(t, a, body)
+	set, err := api.GetScaleSet(context.Background(), 7)
+	if err != nil || set == nil || set.ID != 7 || set.Name != a.setName() || set.RunnerGroupID != a.RunnerGroupID || !set.RunnerSetting.DisableUpdate {
+		t.Fatalf("exact Scale Set response = (%+v, %v), want approved identity", set, err)
+	}
+}
+
+func TestSDKGetScaleSetRejectsUnownedWireIdentity(t *testing.T) {
+	a := approval()
+	valid := `{"id":7,"name":"` + a.setName() + `","runnerGroupId":` + strconv.Itoa(a.RunnerGroupID) + `,"labels":[{"name":"` + a.setName() + `","type":"System"}],"RunnerSetting":{"disableUpdate":true},"statistics":{}}`
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "wrong response id", body: strings.Replace(valid, `"id":7`, `"id":8`, 1)},
+		{name: "foreign name", body: strings.ReplaceAll(valid, a.setName(), "foreign-set")},
+		{name: "wrong runner group", body: strings.Replace(valid, `"runnerGroupId":`+strconv.Itoa(a.RunnerGroupID), `"runnerGroupId":`+strconv.Itoa(a.RunnerGroupID+1), 1)},
+		{name: "updates enabled", body: strings.Replace(valid, `"disableUpdate":true`, `"disableUpdate":false`, 1)},
+		{name: "missing ownership label", body: strings.Replace(valid, `[{"name":"`+a.setName()+`","type":"System"}]`, `[]`, 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := newScaleSetByIDLookupFixture(t, a, tc.body)
+			set, err := api.GetScaleSet(context.Background(), 7)
+			if set != nil || !errors.Is(err, ErrRemote) {
+				t.Fatalf("unowned Scale Set response = (%+v, %v), want generic remote error", set, err)
+			}
+		})
+	}
+}
+
+func TestSDKOpenSessionRejectsDuplicateOwnerResponse(t *testing.T) {
+	a := approval()
+	body := strings.Replace(
+		pinnedDrainSessionBody(a, "QUEUE_URL"),
+		`"ownerName":"`+a.setName()+`"`,
+		`"ownerName":"foreign-owner","ownerName":"`+a.setName()+`"`,
+		1,
+	)
+	_, api, _, _ := newPinnedDrainSessionOptions(t, a, pinnedDrainJobBody(a), pinnedDrainOptions{sessionBody: body, allowOpenError: true})
+	session, err := api.OpenSession(context.Background(), 7, a.setName())
+	if session != nil || !errors.Is(err, ErrRemote) {
+		t.Fatalf("duplicate session owner = (%v, %v), want generic remote error", session, err)
+	}
+}
+
+func TestSDKOpenSessionRejectsUnownedNestedScaleSet(t *testing.T) {
+	a := approval()
+	validBody := pinnedDrainSessionBody(a, "QUEUE_URL")
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]json.RawMessage) error
+	}{
+		{
+			name: "missing nested set",
+			mutate: func(body map[string]json.RawMessage) error {
+				delete(body, "runnerScaleSet")
+				return nil
+			},
+		},
+		{
+			name: "foreign nested set id",
+			mutate: func(body map[string]json.RawMessage) error {
+				var set map[string]json.RawMessage
+				if err := json.Unmarshal(body["runnerScaleSet"], &set); err != nil {
+					return err
+				}
+				set["id"] = json.RawMessage("8")
+				encoded, err := json.Marshal(set)
+				if err == nil {
+					body["runnerScaleSet"] = encoded
+				}
+				return err
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(validBody), &body); err != nil {
+				t.Fatal("decode valid fixture")
+			}
+			if err := tc.mutate(body); err != nil {
+				t.Fatal("mutate session fixture")
+			}
+			encoded, err := json.Marshal(body)
+			if err != nil {
+				t.Fatal("encode session fixture")
+			}
+			_, api, _, _ := newPinnedDrainSessionOptions(t, a, pinnedDrainJobBody(a), pinnedDrainOptions{sessionBody: string(encoded), allowOpenError: true})
+			session, err := api.OpenSession(context.Background(), 7, a.setName())
+			if session != nil || !errors.Is(err, ErrRemote) {
+				t.Fatalf("unowned nested set response = (%v, %v), want generic remote error", session, err)
+			}
+		})
+	}
+}
+
+func TestSDKOpenSessionAcceptsExactResponse(t *testing.T) {
+	a := approval()
+	_, api, _, _ := newPinnedDrainSession(t, a, pinnedDrainJobBody(a))
+	session, err := api.OpenSession(context.Background(), 7, a.setName())
+	if err != nil || session == nil || session.Session().OwnerName != a.setName() {
+		t.Fatalf("exact session response = (%v, %v), want approved session", session, err)
 	}
 }
 

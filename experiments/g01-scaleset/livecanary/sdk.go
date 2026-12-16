@@ -1,6 +1,7 @@
 package livecanary
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -63,6 +64,10 @@ type SDKAPI struct {
 	approval    Approval
 	credentials Credentials
 	options     []scaleset.HTTPOption
+	// queueHosts is frozen from Approval.ActionsHosts. It deliberately excludes
+	// the API endpoint host, which baselineWireAllowedHosts also permits for
+	// runtime API requests but must not authorize for server-provided queues.
+	queueHosts []string
 	// drainClientFactory is nil in production. Tests use it only to bind the
 	// pinned SDK client to an offline loopback transport while still exercising
 	// OpenDrainSession and MessageSessionClient together.
@@ -77,6 +82,8 @@ func NewSDKAPI(a Approval, c Credentials) (*SDKAPI, error) {
 }
 
 func newSDKAPIWithPollHook(a Approval, c Credentials, hook *drainPollHook) (*SDKAPI, error) {
+	a.ActionsHosts = slices.Clone(a.ActionsHosts)
+	a.Phases = slices.Clone(a.Phases)
 	if a.Validate(time.Now()) != nil || c.validate(a, time.Now()) != nil {
 		return nil, ErrApproval
 	}
@@ -95,7 +102,7 @@ func newSDKAPIWithPollHook(a Approval, c Credentials, hook *drainPollHook) (*SDK
 	if err != nil {
 		return nil, ErrApproval
 	}
-	return &SDKAPI{physical: transport, client: client, rest: retry, baseURL: "https://api.github.com", approval: a, credentials: c, options: options}, nil
+	return &SDKAPI{physical: transport, client: client, rest: retry, baseURL: "https://api.github.com", approval: a, credentials: c, options: options, queueHosts: slices.Clone(a.ActionsHosts)}, nil
 }
 
 // Keep the production transport construction separate so its TLS protocol and
@@ -149,7 +156,9 @@ func (a *SDKAPI) get(ctx context.Context, path, token string, target any) error 
 	}
 	data, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20+1))
 	closeErr := resp.Body.Close()
-	if readErr != nil || closeErr != nil || len(data) > 1<<20 || json.Unmarshal(data, target) != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if readErr != nil || closeErr != nil || len(data) > 1<<20 || !uniqueKeys(decoder) || json.Unmarshal(data, target) != nil {
 		return ErrRemote
 	}
 	return nil
@@ -298,10 +307,52 @@ func (a *SDKAPI) enumerateRoster(ctx context.Context, guard func() error) (strin
 }
 
 func (a *SDKAPI) FindScaleSet(c context.Context, name string, group int) (*scaleset.RunnerScaleSet, error) {
-	return a.client.GetRunnerScaleSet(c, group, name)
+	if a == nil || a.client == nil || c == nil || name == "" || group <= 0 {
+		return nil, ErrApproval
+	}
+	wire, _ := c.Value(baselineWireKey{}).(*baselineWireCapture)
+	if wire == nil {
+		wire = &baselineWireCapture{stage: "set-discovery", runnerGroupID: group, organization: a.approval.Organization, owner: name, allowedHosts: baselineWireAllowedHosts(a.approval, a.drainEndpointHost())}
+		c = wire.context(c)
+	} else if wire.stage != "set-discovery" || wire.owner != name || wire.runnerGroupID != group {
+		return nil, ErrQuarantine
+	}
+	set, err := a.client.GetRunnerScaleSet(c, group, name)
+	facts, status := wire.setListFacts()
+	if err != nil || !wire.observed() || status != http.StatusOK || facts == nil || !facts.matches(set) {
+		return nil, ErrRemote
+	}
+	if set != nil && (set.ID <= 0 || set.Name != name || set.RunnerGroupID != group) {
+		return nil, ErrRemote
+	}
+	return set, nil
 }
 func (a *SDKAPI) GetScaleSet(c context.Context, id int) (*scaleset.RunnerScaleSet, error) {
-	return a.client.GetRunnerScaleSetByID(c, id)
+	if a == nil || a.client == nil || c == nil || id <= 0 {
+		return nil, ErrApproval
+	}
+	wire, _ := c.Value(baselineWireKey{}).(*baselineWireCapture)
+	if wire == nil {
+		wire = &baselineWireCapture{stage: "set-observe", setID: id, organization: a.approval.Organization, allowedHosts: baselineWireAllowedHosts(a.approval, a.drainEndpointHost())}
+		c = wire.context(c)
+	} else if wire.setID != id || !scaleSetReadStage(wire.stage) {
+		return nil, ErrQuarantine
+	}
+	set, err := a.client.GetRunnerScaleSetByID(c, id)
+	facts, status := wire.setFacts()
+	if err != nil || !wire.observed() || status != http.StatusOK || facts == nil || facts.ID != id || !facts.matchesOwner(a.approval, id) || !facts.matches(set) {
+		return nil, ErrRemote
+	}
+	return set, nil
+}
+
+func scaleSetReadStage(stage string) bool {
+	switch stage {
+	case "set-observe", "terminal-set", "terminal-set-recheck", "terminal-set-absence":
+		return true
+	default:
+		return false
+	}
 }
 
 func (a *SDKAPI) drainEndpointHost() string {
@@ -373,8 +424,8 @@ func drainApprovedHostPort(value string) (string, string, bool) {
 	return host, port, true
 }
 
-func validDrainSessionWire(a Approval, id int, owner string, wire *baselineSessionFacts, session scaleset.RunnerScaleSetSession) bool {
-	if wire == nil || session.SessionID == [16]byte{} || wire.SessionID != session.SessionID.String() || wire.Owner != owner || session.OwnerName != owner || !validDrainQueueURL(wire.queueURL, a.ActionsHosts) || wire.queueURL != session.MessageQueueURL || !validDrainAuthorizationToken(wire.authorization) || wire.authorization != session.MessageQueueAccessToken || !wire.Statistics.completeDrain() || !wire.NestedSet || wire.SetID != id || wire.SetName != owner || wire.GroupID != a.RunnerGroupID || !wire.NestedStatistics.completeDrain() || !wire.Statistics.matches(session.Statistics) {
+func validDrainSessionWire(a Approval, queueHosts []string, id int, owner string, wire *baselineSessionFacts, session scaleset.RunnerScaleSetSession) bool {
+	if wire == nil || session.SessionID == [16]byte{} || wire.SessionID != session.SessionID.String() || wire.Owner != owner || session.OwnerName != owner || !validDrainQueueURL(wire.queueURL, queueHosts) || wire.queueURL != session.MessageQueueURL || !validDrainAuthorizationToken(wire.authorization) || wire.authorization != session.MessageQueueAccessToken || !wire.Statistics.completeDrain() || !wire.NestedSet || wire.SetID != id || wire.SetName != owner || wire.GroupID != a.RunnerGroupID || !wire.NestedStatistics.completeDrain() || !wire.Statistics.matches(session.Statistics) {
 		return false
 	}
 	set := session.RunnerScaleSet
@@ -384,8 +435,33 @@ func validDrainSessionWire(a Approval, id int, owner string, wire *baselineSessi
 	return true
 }
 
+func (a *SDKAPI) sessionQueueHosts() []string {
+	if a == nil {
+		return nil
+	}
+	if a.queueHosts != nil {
+		return a.queueHosts
+	}
+	return a.approval.ActionsHosts
+}
+
 func (a *SDKAPI) CreateScaleSet(c context.Context, s *scaleset.RunnerScaleSet) (*scaleset.RunnerScaleSet, error) {
-	return a.client.CreateRunnerScaleSet(c, s)
+	if a == nil || a.client == nil || c == nil || !validBaselineScaleSetCreateInput(a.approval, s) {
+		return nil, ErrApproval
+	}
+	wire := &baselineWireCapture{
+		stage:         "set-create",
+		runnerGroupID: a.approval.RunnerGroupID,
+		organization:  a.approval.Organization,
+		owner:         a.approval.setName(),
+		allowedHosts:  baselineWireAllowedHosts(a.approval, a.drainEndpointHost()),
+	}
+	created, err := a.client.CreateRunnerScaleSet(wire.context(c), s)
+	facts, status := wire.setFacts()
+	if err != nil || !wire.observed() || status != http.StatusOK || facts == nil || facts.ID <= 0 || !facts.matchesOwner(a.approval, facts.ID) || !facts.matches(created) {
+		return nil, ErrRemote
+	}
+	return created, nil
 }
 
 // The pinned SDK's DeleteRunnerScaleSet accepts only an ID and exposes no
@@ -393,7 +469,25 @@ func (a *SDKAPI) CreateScaleSet(c context.Context, s *scaleset.RunnerScaleSet) (
 // expose that deletion method. Cleanup requires ConditionalScaleSetDeleter.
 
 func (a *SDKAPI) OpenSession(c context.Context, id int, owner string) (Session, error) {
-	return a.client.MessageSessionClient(c, id, owner, a.options...)
+	if a == nil || a.client == nil || c == nil || id <= 0 || owner == "" || owner != a.approval.setName() {
+		return nil, ErrApproval
+	}
+	wire, _ := c.Value(baselineWireKey{}).(*baselineWireCapture)
+	if wire == nil {
+		wire = &baselineWireCapture{stage: "session-open", setID: id, organization: a.approval.Organization, owner: owner, allowedHosts: baselineWireAllowedHosts(a.approval, a.drainEndpointHost())}
+		c = wire.context(c)
+	} else if wire.stage != "session-open" || wire.setID != id || wire.owner != owner {
+		return nil, ErrQuarantine
+	}
+	session, err := a.client.MessageSessionClient(c, id, owner, a.options...)
+	facts, _, _, status := wire.facts()
+	origin := wire.requestOrigin()
+	_, prefixKnown := wire.requestRuntimePathPrefix()
+	_, authorizationKnown := wire.requestAuthorizationValue()
+	if err != nil || session == nil || !wire.observed() || status != http.StatusOK || origin == "" || !prefixKnown || !authorizationKnown || !validDrainSessionWire(a.approval, a.sessionQueueHosts(), id, owner, facts, session.Session()) {
+		return nil, ErrRemote
+	}
+	return session, nil
 }
 
 func (a *SDKAPI) OpenDrainSession(c context.Context, id int, owner string, hook *drainPollHook) (Session, error) {
@@ -427,7 +521,7 @@ func (a *SDKAPI) OpenDrainSession(c context.Context, id int, owner string, hook 
 	sessionOrigin := wire.requestOrigin()
 	sessionRuntimePathPrefix, prefixKnown := wire.requestRuntimePathPrefix()
 	sessionAuthorization, authorizationKnown := wire.requestAuthorizationValue()
-	if session == nil || !wire.observed() || status != http.StatusOK || sessionOrigin == "" || !prefixKnown || !authorizationKnown || !validDrainSessionWire(configured.approval, id, owner, sessionFacts, session.Session()) {
+	if session == nil || !wire.observed() || status != http.StatusOK || sessionOrigin == "" || !prefixKnown || !authorizationKnown || !validDrainSessionWire(configured.approval, configured.sessionQueueHosts(), id, owner, sessionFacts, session.Session()) {
 		return nil, ErrQuarantine
 	}
 	hook.mu.Lock()
@@ -446,8 +540,24 @@ func (a *SDKAPI) OpenDrainSession(c context.Context, id int, owner string, hook 
 	return session, nil
 }
 func (a *SDKAPI) FindRunner(c context.Context, name string) (*scaleset.RunnerReference, error) {
-	return a.client.GetRunnerByName(c, name)
+	if a == nil || a.client == nil || c == nil || name == "" {
+		return nil, ErrApproval
+	}
+	wire, _ := c.Value(baselineWireKey{}).(*baselineWireCapture)
+	if wire == nil {
+		wire = &baselineWireCapture{stage: "runner-observe", organization: a.approval.Organization, owner: a.approval.setName(), runnerName: name, allowedHosts: baselineWireAllowedHosts(a.approval, a.drainEndpointHost())}
+		c = wire.context(c)
+	} else if wire.stage != "runner-observe" || wire.runnerName != name {
+		return nil, ErrQuarantine
+	}
+	runner, err := a.client.GetRunnerByName(c, name)
+	facts, status := wire.runnerFacts()
+	if err != nil || !wire.observed() || status != http.StatusOK || facts == nil || !facts.matches(runner) {
+		return nil, ErrRemote
+	}
+	return runner, nil
 }
+
 func (a *SDKAPI) GenerateJIT(c context.Context, id int, name string) (*scaleset.RunnerScaleSetJitRunnerConfig, error) {
 	return a.client.GenerateJitRunnerConfig(c, &scaleset.RunnerScaleSetJitRunnerSetting{Name: name, WorkFolder: "_work"}, id)
 }

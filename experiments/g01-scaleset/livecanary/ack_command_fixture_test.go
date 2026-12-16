@@ -213,7 +213,7 @@ func (f *ackCommandFixture) serve(w http.ResponseWriter, r *http.Request) bool {
 		if !bytes.Equal(data, want) {
 			t.Error("ACK exact SDK session-open body differs")
 		}
-		reply(200, scaleset.RunnerScaleSetSession{SessionID: mustACKSession(), OwnerName: a.setName(), MessageQueueURL: f.base.api.baseURL + "/queue", MessageQueueAccessToken: "synthetic-secret-queue", Statistics: &scaleset.RunnerScaleSetStatistic{}})
+		reply(200, scaleset.RunnerScaleSetSession{SessionID: mustACKSession(), OwnerName: a.setName(), RunnerScaleSet: &set, MessageQueueURL: f.base.api.baseURL + "/queue", MessageQueueAccessToken: "synthetic-secret-queue", Statistics: set.Statistics})
 	case "GET /queue":
 		f.checkpoint("poll", 14)
 		query("")

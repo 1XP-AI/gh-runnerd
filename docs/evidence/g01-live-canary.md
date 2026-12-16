@@ -2010,3 +2010,992 @@ service was changed.
 
 Keep exact App-to-target selection and broker credential provenance unresolved;
 canary execution remains separately authorized.
+
+### Offline caller-policy regression — 2026-12-04
+
+The inactive local caller template has SHA-256
+`a2368a3d6a20a0145585b8f37ac90696c6d0418726206756f3b29c2f6ba97131`.
+`actionlint -no-color experiments/g01-canary-assets/canary.yml.template`
+passed. This checks syntax only; the template still contains the documented
+owner/repository, reviewed-callee, full-SHA and nonce placeholders and is not an
+installable caller artifact.
+
+A review of `scripts/tooling_test.go` found that
+`toolingG01CanaryDispatchStart` returned as soon as it encountered
+`workflow_dispatch`, so it accepted an additional automatic `push` trigger.
+The new mutation case failed before the fix with:
+`G01 canary contract accepted an automatic push trigger alongside workflow_dispatch`.
+The detector now requires exactly one top-level event and that event must be
+`workflow_dispatch`; regression cases put `push` both before and after manual
+dispatch.
+
+The caller contract check also now requires workflow-level `permissions: {}`,
+the fixed concurrency group with `cancel-in-progress: false`, the
+protected-main/path/event guards on both approval and canary jobs, the protected
+approval environment, and a full-SHA reusable-callee placeholder. It rejects
+canary-level token permissions, secret/input forwarding, checkout, extra action
+calls, containers/services, network-fetch commands, and any approval command
+beyond the fixed marker. It also requires that the complete job set is exactly
+`approval` and `canary`, and checks each policy against its named job block. An
+inert `unexpected` job injected into the template made the focused contract test
+fail with `G01 caller jobs = [unexpected approval canary]`; after restoring the
+inactive template, the focused tests passed. Each expected render placeholder
+must occur once.
+
+A deeper self-review found that `toolingWorkflowJobs` stored identifiers in a
+map without rejecting duplicate YAML job keys. An empty duplicate `approval:`
+inserted before the valid approval block was accepted by the exact-job
+assertion. The helper now fails on a duplicate identifier before map insertion;
+the same mutation fails with `workflow has duplicate job identifier "approval"`.
+After restoring the template, all three focused tests passed again. Its SHA-256
+remains `a2368a3d6a20a0145585b8f37ac90696c6d0418726206756f3b29c2f6ba97131`.
+
+The trigger detector also stopped scanning at the first top-level key after
+`on:`. Regression cases now cover a second top-level `on` both adjacent to the
+first mapping and after `jobs:`, plus aliased, anchored and explicit mapping-key
+forms. RED runs showed the prior detector accepting the adjacent duplicate and
+the alias/anchor/explicit-key variants. It now scans the complete document for a
+second `on` mapping and rejects unsupported root key syntax (`*`, `&`, `!`, `?`)
+instead of treating it as an unrelated field. The focused suite passes with all
+these cases. `actionlint` also identifies the aliased-key specimen as a
+duplicate `on` key; the checked-in caller template remains unchanged.
+
+UTF-8 BOM probes exposed both a false rejection of a valid BOM-prefixed manual
+trigger and acceptance of a BOM-prefixed `push` mapping followed by a second
+manual `on` mapping. The detector now strips a BOM only for parsing the first
+line while preserving offsets into the original document. Both BOM cases pass
+their expected accept/reject assertions in the focused suite.
+
+The caller test's line-presence checks also allowed duplicate policy fields:
+appending `if: true` and `needs: []` to the canary job left the old test green.
+The contract now counts active mapping keys and requires one each for top-level
+`on`, `permissions`, `concurrency`, and `jobs`; concurrency `group` and
+`cancel-in-progress`; approval `if`, `runs-on`, `environment`, `permissions`,
+and `steps`; and canary `if`, `needs`, and `uses`. It requires one active `run`
+and `uses` key overall and no explicit canary `permissions`. A mutation adding
+duplicate canary `if`/`needs` and top-level `permissions`/`concurrency` failed
+with count 2 for each affected field. The restored template passed the 12-test
+local G01/workflow contract selector.
+
+```sh
+go1.27.4 test -run '^(TestG01Canary.*|TestToolingG01Canary.*|TestToolingPublicWorkflow.*|TestToolingPRWorkflow.*|TestToolingWorkflowSequenceItemsIgnoresCommentedYAML|TestToolingActiveYAMLLineIgnoresComments|TestPublicWorkflow.*|TestPullRequestQuickWorkflowContract|TestG01WorkflowModuleSelectionPredicate)$' -count=1 -v ./scripts
+```
+
+A YAML merge anchor containing `permissions: {contents: write}` and merged into
+the canary job also passed the prior line-presence contract. The caller test
+now forbids active `<<` mapping keys anywhere in the template; the same mutation
+fails with `G01 caller contains 1 YAML merge keys, want none`. Restoring the
+template preserved its recorded SHA-256, and the 12-test local selector passed
+again.
+
+A nested explicit mapping key `? needs` followed by `: []` also bypassed the
+line-count helper while the phase detector accepted the synthetic workflow.
+The detector now rejects explicit, anchored, tagged and aliased mapping syntax
+throughout the workflow text, as well as merge keys. That nested duplicate is a
+permanent negative case in `TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAndComments`.
+
+The initial exactly-one-event fix was committed locally as `534615d`. The
+focused Go 1.27.4 regression command below was rerun on 2026-12-04 with the
+subsequent exact-job, duplicate-key, unsupported-root-key and BOM coverage; it
+passed against the source subsequently committed as `42a7131`. The 12-test
+selector above passed against the same source.
+
+```sh
+go1.27.4 test -run '^(TestG01CanaryWorkflowIsPhaseAgnostic|TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee|TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAndComments)$' -count=1 ./scripts
+```
+
+It used the existing external build/module caches, with module proxy, checksum
+database and Go authentication disabled. `gofmt` and `git diff --check` also
+passed. No workflow body was run, no network or GitHub operation occurred,
+and no caller, runner, Scale Set, credential or host service was changed. Issue
+#1's 2026-12-02 record says to keep it OPEN and Project #2 In progress while the
+gates remain; live state was not refreshed. All external G01 acceptance gates
+remain open.
+
+### Offline SDK runner-lookup panic containment — 2026-12-04
+
+At source commit `6204762377091425ebdf3e367d156c2c42e216a7`, the pinned
+`github.com/actions/scaleset` v0.5.0 `GetRunnerByName` method still indexes
+`value[0]` whenever the decoded response says `count: 1`. A new loopback-only
+mutation returned `{"count":1,"value":[]}`. Before the fix,
+`TestV05RecoveryFailsClosed/malformed-inventory` failed with
+`index out of range [0] with length 0` in the pinned SDK.
+
+The recovery contract now contains runtime panics from that SDK lookup and
+converts them to a generic inventory error. `recoverState` returns with
+admission paused, the worker quarantined, references empty, and caller-owned
+input unchanged. It only contains `runtime.Error` panics; other panic values
+continue to propagate. After the fix,
+`go test -run '^TestV05RecoveryFailsClosed$' -count=1 -v .` passed all seven
+statistics, inventory, ownership, malformed-response and absence cases under
+Go 1.27.4. Go build/module caches remained on the external work volume; module
+proxy, checksum database and Go authentication were disabled.
+
+This is offline SDK contract evidence for the in-memory recovery example. It
+does not add durable production recovery or establish provider behavior. No
+GitHub, Scale Set, runner, credential, Docker or host-service operation was
+performed. Keep G01 open and Project #2 In progress pending the remaining live
+acceptance gates; live status was not refreshed.
+
+### Offline strict runner inventory observation — 2026-12-04
+
+At source commit `d1fa449597354255b7e01013e0bcca902881a939`, review of the
+actual `SDKAPI.FindRunner` path found that it called the pinned SDK directly,
+without the strict response capture already used by the JIT, replacement and
+drain observations. SDK v0.5.0 returns the first row for `count: 1` even when
+`value` contains two rows, and panics when it contains none. The offline RED
+probes reproduced both: the empty list panicked at the SDK index, while the
+two-row mismatch returned runner ID 19 with no error.
+
+`FindRunner` now attaches or reuses the exact `runner-observe` wire capture and
+requires one observed HTTP 200 response whose strictly decoded inventory facts
+match the SDK result. The decoder rejects missing/duplicate keys, count/value
+cardinality mismatches and incomplete runner identities before SDK decoding;
+malformed observations return a generic remote error. A valid single-row case
+and the valid empty-list case remain accepted. The older untagged SDK driver
+fixture now uses a loopback TLS server and emits the documented empty inventory
+shape rather than returning a Scale Set object for `/agents`.
+
+The focused normal selector for malformed, mismatched and valid runner lookup,
+drain ambiguity, and pinned-SDK driver barriers passed (0.497s). The corresponding
+race selector passed (1.704s). With `g01_pair_fixture`,
+`TestJITBoundaryStrictWireObservations` and `TestSessionReplacementProtocol`
+passed (3.278s). Go 1.27.4 and existing external build/module caches were used;
+module proxy, checksum database and Go authentication were disabled. These are
+focused offline checks, not a full module suite or hosted Actions run.
+
+This closes a local response-shape gap in the pinned SDK adapter. It does not
+qualify provider inventory behavior or close the remaining live recovery,
+trust-root, cleanup, runtime and canary gates. No live GitHub, Scale Set,
+runner, credential, Docker or host-service operation occurred; issue #1 stays
+open and Project #2 stays In progress on the last recorded state.
+
+### Offline strict Scale Set discovery — 2026-12-04
+
+At source commit `26b9bb840fd1c258b3f71473492c1643ea5acf8e`, review of the
+pinned SDK's create-preflight path found `SDKAPI.FindScaleSet` called
+`GetRunnerScaleSet` without raw list validation. The SDK indexes
+`RunnerScaleSets[0]` for `count: 1` without checking slice length, and returns
+nil for `count: 0` without checking whether `value` is empty. Since G01 create
+interprets nil as no existing Scale Set, the latter mismatch could incorrectly
+continue toward creation.
+
+The new loopback regression's RED case returned `{"count":1,"value":[]}` and
+panicked in the pinned SDK at its index operation. The adapter now marks the
+collection GET as `set-discovery`, requires the exact runner-group/name/API
+query, and validates the bounded raw response before SDK decoding. It accepts
+only count/value cardinality 0/empty or 1/single, validates the single Scale
+Set's identity, and requires the SDK object to match the captured facts. Empty
+single, zero-with-row, one-with-two-rows, wrong-name and wrong-group cases now
+return a generic error; valid absence and a valid single Scale Set remain
+accepted.
+
+The focused normal selector covering Scale Set discovery, runner inventory,
+drain ambiguity and pinned-SDK driver barriers passed (1.065s); the same
+selector under `-race` passed (2.296s). Go 1.27.4 used external build/module
+caches with module proxy, checksum database and Go authentication disabled.
+Only these selected offline tests ran; no GitHub Actions workflow or live
+provider operation was invoked. This closes the local create-discovery response
+gap, but does not prove live provider responses or satisfy the remaining G01
+trust, cleanup, runtime and canary gates. Issue #1 remains open and Project #2
+In progress; live state was not refreshed.
+
+### Offline strict Scale Set ID observation — 2026-12-04
+
+At source commit `78bbc9591f3b1ed004ef04ecd43836673dcfb208`, review of the
+actual `SDKAPI.GetScaleSet` callers found that the pinned SDK's ID lookup was
+used directly by owned-set and protocol observations. Unlike collection
+discovery, this path did not compare the decoded SDK object with a strict raw
+response. The RED regression returned a Scale Set containing duplicate `id`
+keys; SDK v0.5.0 accepted it and returned ID 7 without an error.
+
+`GetScaleSet` now attaches or reuses the exact single-request Scale Set wire
+capture, validates the response through the existing strict decoder, and binds
+the captured Scale Set to the requested ID, approved name/group/ownership label,
+and disabled-update setting. The captured fields must also match the SDK DTO.
+Invalid input/context fails before the request, and malformed, unowned or
+ambiguous responses return a generic error. A valid exact response remains
+accepted. RED/GREEN cases cover duplicate identity, wrong returned ID, foreign
+name, wrong group, update-enabled state, missing ownership label and valid
+identity.
+
+The focused normal selector covering Scale Set lookup/discovery, owned-set
+readback, pinned SDK driver barriers, drain snapshot validation, session
+replacement, JIT-boundary and paired-terminal paths passed (1.736s); the same
+selector under `-race` passed (3.423s). Go 1.27.4 used the existing external
+build/module caches with module proxy, checksum database and Go authentication
+disabled. `gofmt` and `git diff --check` passed. Only these local tests ran; no
+GitHub Actions workflow or live provider operation was invoked.
+
+Reproduction from the repository root:
+
+```sh
+cd experiments/g01-scaleset
+go test ./livecanary -run '^(TestSDKGetScaleSet.*|TestSDKFindScaleSet.*|TestBaselinePinnedSDKAdmission|TestBaselineOwnedSetReadback|TestSessionReplacementProtocol|TestJITBoundaryProtocol|TestJITBoundaryStrictWireObservations|TestPairedTerminalActualJournalsFinalize|TestPinnedSDKDrainSnapshotsRequireStrictWireFacts)$' -count=1
+go test -race ./livecanary -run '^(TestSDKGetScaleSet.*|TestSDKFindScaleSet.*|TestBaselinePinnedSDKAdmission|TestBaselineOwnedSetReadback|TestSessionReplacementProtocol|TestJITBoundaryProtocol|TestJITBoundaryStrictWireObservations|TestPairedTerminalActualJournalsFinalize|TestPinnedSDKDrainSnapshotsRequireStrictWireFacts)$' -count=1
+```
+
+This closes the local Scale Set ID response-shape gap; it does not qualify live
+provider behavior or close G01's remaining trust-root, cleanup, runtime and
+canary gates. Issue #1 remains open and Project #2 In progress on the last
+recorded state; live state was not refreshed.
+
+### Offline strict preflight authority responses — 2026-12-04
+
+At source commit `5b9a446603146e561fd8d7aba462ff4ec61688de`, review found
+that the shared `SDKAPI.get` reader used by preflight repository membership
+and runner-group policy checks relied only on `json.Unmarshal`. Duplicate JSON
+keys were accepted at all four authorization reads: installation repositories,
+repository details, runner-group policy and runner-group repository membership.
+The RED fixture reproduced acceptance for each response and showed that
+preflight proceeded beyond the ambiguous response.
+
+The generic read now rejects duplicate keys case-insensitively before decoding,
+while `UseNumber` keeps unrelated large numeric metadata forward-compatible.
+The regression verifies each ambiguous response stops preflight at that exact
+read, without issuing later authority requests. Existing valid policy,
+organization-only, and response-body-close failure cases remain accepted or
+rejected as specified.
+
+The focused normal selector passed (0.356s); the same selector under `-race`
+passed (1.485s), using Go 1.27.4 and external build/module caches with module
+proxy, checksum database and Go authentication disabled. `gofmt` and
+`git diff --check` passed. Reproduction from the repository root:
+
+```sh
+cd experiments/g01-scaleset
+go test ./livecanary -run '^(TestPreflightRejectsDuplicateKeysAtEachAuthorityRead|TestAuthoritySplitAndPolicyRejection|TestPreflightRejectsCompleteResponseWhenBodyCloseFailsBeforeDrain|TestControllerExactGroupPolicyPreflight|TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy)$' -count=1
+go test -race ./livecanary -run '^(TestPreflightRejectsDuplicateKeysAtEachAuthorityRead|TestAuthoritySplitAndPolicyRejection|TestPreflightRejectsCompleteResponseWhenBodyCloseFailsBeforeDrain|TestControllerExactGroupPolicyPreflight|TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy)$' -count=1
+```
+
+This closes an offline response-shape gap in G01 preflight. It does not prove
+current GitHub policy or installation state and does not close the live trust,
+cleanup, runtime or canary gates. No GitHub Actions workflow or live operation
+was invoked. Issue #1 remains open and Project #2 In progress on the last
+recorded state; live state was not refreshed.
+
+### Offline strict ordinary session response — 2026-12-04
+
+At source commit `5a32575a6a6beb20648a731533e3a00df2d5c6f1`, review found the
+ordinary `SDKAPI.OpenSession` path returned the pinned SDK's decoded session
+without checking the exact response. The separate drain-session path already
+captured and compared strict wire facts, but baseline acquisition could call
+`OpenSession` directly. The RED regression showed that a response with duplicate
+`ownerName` keys was accepted by the SDK as a session.
+
+`OpenSession` now validates its exact single response, HTTP status, request
+origin, runtime path prefix and authorization observation, then compares the
+SDK session with strict wire facts. It rejects ambiguous owners, missing or
+foreign nested Scale Sets, mismatched queue/token/statistics and unapproved
+queue hosts with a generic error. The exact approved nested Scale Set response
+remains accepted. The baseline test fixture now includes that nested provider
+shape and routes its approved synthetic Actions host only to the loopback test
+listener; the fixture's dialer continues to refuse non-fixture destinations.
+
+The focused normal selector passed (5.211s); the same selector under `-race`
+passed (8.020s), using Go 1.27.4, external Go caches and `GOPROXY=off`. No
+GitHub Actions workflow, GitHub API, Scale Set, runner, credential or host
+operation was invoked. Reproduction from the repository root, with
+`EXTERNAL_GO_CACHE` and `EXTERNAL_GO_MODCACHE` set to external Go cache
+directories already containing the pinned toolchain and dependencies:
+
+```sh
+cd experiments/g01-scaleset
+GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOPROXY=off GOTOOLCHAIN=auto go test ./livecanary -run '^(TestExperimentalAcquireLossCommand|TestBaselinePinnedSDKAdmission|TestPairedBaselineActualJournalsExecuteAndCollect|TestControllerHandoff.*|TestCreateContinuation.*|TestJITBoundary.*|TestPinnedSDK.*|TestSDK.*|TestSessionReplacement.*)$'
+GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOPROXY=off GOTOOLCHAIN=auto go test -race ./livecanary -run '^(TestExperimentalAcquireLossCommand|TestBaselinePinnedSDKAdmission|TestPairedBaselineActualJournalsExecuteAndCollect|TestControllerHandoff.*|TestCreateContinuation.*|TestJITBoundary.*|TestPinnedSDK.*|TestSDK.*|TestSessionReplacement.*)$'
+```
+
+This closes a local `OpenSession` response-validation gap; it does not qualify
+live provider responses or close G01's trust-root, cleanup, runtime and canary
+gates. Issue #1 remains open and Project #2 In Progress on the last recorded
+state; live state was not refreshed.
+
+### G01 offline core requalification — 2026-12-04
+
+The complete local `core` profile passed at source commit
+`72ff5e7c9935f973c2a24470743c28681c26c397`, using Go 1.27.4, external build
+and module caches, disabled Go proxy/authentication, and an external temporary
+directory. The exact runner command was:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= \
+GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" \
+GOCACHEPROG= GOAUTH=off GOPROXY=off \
+TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP/go-tmp" \
+OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset \
+OFFLINE_EXPERIMENT_PROFILE=core \
+bash scripts/check-offline-experiments.sh
+```
+
+Result: exit 0, `offline experiment checks passed: 1 module(s)`. This profile
+covered the G01 module test partitions and vet, current-source helper preparation,
+paired collection and replacement, acquire-loss, drain and ACK command
+partitions, the disjoint tagged test ranges, examples/fuzz seeds, terminal and
+storage partitions, and tagged `livecanary` vet. Two strict session test
+fixtures were corrected after this profile first exposed their missing
+loopback queue allowlist and nested runner Scale Set response; the final run
+passed those partitions as well. The separate `jit` profile was not part of
+this run.
+
+No GitHub Actions workflow, GitHub API, Scale Set, runner, credential or host
+service was invoked. The result is offline evidence only; it does not close
+the live trust-root, conditional cleanup, runtime/isolation or canary gates.
+Issue #1 remains open and Project #2 In Progress; live status was not refreshed.
+
+### G01 JIT offline profile requalification — 2026-12-04
+
+The separate local `jit` profile passed at source commit
+`7cf51852fb9f7f1a41f7dd254fa4b8a3561fa51b`, using Go 1.27.4, external build
+and module caches, disabled Go proxy/authentication, and an external temporary
+directory. The exact runner command was:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= \
+GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" \
+GOCACHEPROG= GOAUTH=off GOPROXY=off \
+TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP/go-tmp" \
+OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset \
+OFFLINE_EXPERIMENT_PROFILE=jit \
+bash scripts/check-offline-experiments.sh
+```
+
+Result: exit 0, `offline experiment checks passed: 1 module(s)`. All five
+bounded `-race` partitions passed: JIT boundary storage, expiry, admission,
+physical-boundary behavior, and the remaining non-heavy boundary tests. The
+profile intentionally does not repeat the `core` suites or run vet; those are
+recorded in the preceding core result and earlier focused checks.
+
+No GitHub Actions workflow, GitHub API, Scale Set, runner, credential or host
+service was invoked. This remains offline evidence and does not satisfy the
+live authorization, trust-root, conditional cleanup, runtime/isolation or
+canary gates. Issue #1 remains open and Project #2 In Progress; live status was
+not refreshed.
+
+### Offline terminal-absence and approval-snapshot review — 2026-12-04
+
+At local HEAD `f6a3641af32fe76e965b7d55da782eee7e0bb587`, a static review
+traced the retained and deleting paired-terminal paths through the pinned SDK
+response capture. `terminal-set-absence` is accepted only when the exact
+Scale Set GET was observed, its captured status is 404, and the response body
+closes successfully; other statuses and capture failures do not establish
+absence. The SDK's expected 404 error is suppressed only for that recorded
+terminal result. This review found no additional offline defect in that path.
+
+The same review checked mutable `Approval` inputs at the SDK boundary.
+`ActionsHosts` and `Phases` are cloned before validation and client setup, and
+the queue-host snapshot is cloned separately. `GroupPolicy` contains scalar
+fields only. No additional caller-owned mutable slice or map was found in
+`Approval`. This was a static source review; no tests were run for this note.
+
+The source-coverage audit compared both recorded profile commits with review
+HEAD `fed3ed85d99a10cf747c30ca5c21adc4eb00d220`. `git diff --name-status`
+reported only `docs/CI.md` and `docs/evidence/g01-live-canary.md` between the
+core source commit `72ff5e7c9935f973c2a24470743c28681c26c397` and HEAD, and
+the same two documentation files between the JIT source commit
+`7cf51852fb9f7f1a41f7dd254fa4b8a3561fa51b` and HEAD. Thus both recorded
+profiles cover the current Go source tree; this is source-scope evidence, not a
+new test run.
+
+This does not establish live provider behavior or close the outstanding
+production trust-root, broker, conditional-cleanup, runtime/isolation,
+repository-policy, or separately authorized canary gates. No GitHub, runner,
+Scale Set, credential, Docker, or host operation was performed. Issue #1
+remains open and Project #2 In progress.
+
+### Offline recovery partial-reference correction — 2026-12-04
+
+The independent exact-head review at `c5ab9447b9c9df4ff7ee57b0ba4340328dd00a52`
+identified a nonblocking P2 state-hygiene defect: if a later runner lookup
+returned a malformed response and the pinned SDK panicked, recovery could
+return an error while retaining a reference collected from an earlier worker.
+`TestV05RecoveryDiscardsPartialReferencesOnLaterLookupPanic` reproduced the
+failure before the fix. Commit `e8d5cbf121ac7adbf2ac634c42fa280eebfe023b`
+collects references in a temporary map and publishes it only after every lookup
+and ownership check succeeds. The targeted `TestV05Recovery` set passed 20
+normal repetitions and one race run; `go vet ./...` passed in the G01 module.
+A fresh independent Luna Max review of exact HEAD `e8d5cbf121ac7adbf2ac634c42fa280eebfe023b`
+returned **APPROVE for offline recovery**. No broad profile was rerun.
+
+With Go 1.27.4, external module/build caches, and proxy/checksum access disabled,
+the focused commands were run from `experiments/g01-scaleset`:
+
+```sh
+go test -count=1 -run '^TestV05RecoveryDiscardsPartialReferencesOnLaterLookupPanic$' . # failed before the fix
+go test -count=20 -run '^TestV05Recovery' .
+go test -race -count=1 -run '^TestV05Recovery' .
+go vet ./...
+```
+
+The companion finding at `paired_conditional_delete_fixture.go:31-65` and
+`baseline_terminal.go:182-217` remains a provider-evidence limitation. The
+fixture adapter reads the runner inventory before reading the Scale Set ETag,
+then sends `If-Match` on delete. Its loopback test checks the Scale Set ETag,
+but does not establish that a real provider revision changes atomically when
+the runner roster changes between those operations; this race was not exercised
+against a real provider. The untagged pinned SDK
+still has no `ConditionalScaleSetDeleter`; the production path therefore
+quarantines instead of falling back to observe-then-delete. This was triaged as
+a fixture/provider limitation, not resolved by assuming ETag coverage or adding
+a non-atomic fallback. Provider-side atomic cleanup remains a live gate.
+
+The checked-in Actions cadence already keeps the full Public CI matrix to
+source-affecting `main` pushes or explicit dispatch, with a bounded secret-free
+PR quick check; no workflow was run or changed for this correction. No GitHub
+API, runner, Scale Set, credential, Docker, or host-service operation occurred,
+and live issue/Project state was not refreshed. Issue #1 remains open and
+Project #2 In progress.
+
+### G01 core requalification after recovery fix — 2026-12-04
+
+The full local G01 `core` profile passed at source commit
+`6f14bee62ce619187d094cbfb1cafd597906d6c5`, after the partial-reference
+recovery correction. The exact checked-in profile command was run with the
+Go 1.27.4 toolchain binary selected directly, and with build, module and
+temporary caches on the external worktree volume. Go proxy and checksum
+database access were disabled.
+
+Result: exit 0, `offline experiment checks passed: 1 module(s)`. This reran the
+G01 core partitions and vet against the recovery change, including the
+recovery regression, tagged command fixtures, paired and terminal fixtures,
+and the finite race-test partitions. The earlier focused recovery run also
+passed 20 normal repetitions, one race run, and `go vet ./...`; this full core
+run provides the broader affected-profile evidence. The separate `jit` profile
+was not rerun because this change only affects core recovery.
+
+No GitHub Actions workflow, GitHub API, Scale Set, runner, credential or host
+service was invoked. This remains offline evidence and does not satisfy the
+live trust-root, broker, provider-side conditional cleanup, runtime/isolation
+or separately authorized canary gates. Issue #1 remains OPEN and Project #2
+In progress.
+
+### G01 conditional-cleanup fixture rejects ambiguous identity — 2026-12-04
+
+The tagged loopback cleanup adapter's `PrepareScaleSetDeletion` decoded the
+provider Scale Set with `json.Unmarshal` alone. The RED regression sent both
+an exact duplicate `id` and a case-folded `ID`/`id`; the decoder accepted each
+ambiguous response and returned a deletion fence. The adapter now applies the
+shared recursive duplicate-key check before typed decoding. Unknown SDK fields
+remain forward compatible, while ambiguous ownership identity fails closed.
+The same read also ignored a `Body.Close()` error after receiving otherwise
+valid JSON and an ETag. A second RED fixture reproduced that acceptance; the
+adapter now rejects read and close errors before issuing any deletion fence.
+The conditional DELETE similarly treated an HTTP 204 as complete despite a
+body-close error. Its RED fixture returned nil; the adapter now reports
+quarantine unless the acknowledged response also closes cleanly.
+
+With the pinned Go 1.27.4 binary selected directly and build/module/temp caches
+on the external worktree volume, with Go proxy and checksum access disabled,
+the focused normal selector passed (2.074s), its race run passed (11.074s),
+and `go vet -tags=g01_pair_fixture ./livecanary` passed. The normal and race
+selectors covered all three new regressions, the valid conditional delete
+path, and stale-ETag quarantine. The full core profile was not repeated; only
+the changed tagged cleanup boundary was rerun.
+
+Reproduction from the repository root; `GO1274` points to the direct Go 1.27.4
+binary, and the `EXTERNAL_*` variables point to directories on the worktree
+volume:
+
+```sh
+cd experiments/g01-scaleset
+export GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP"
+"$GO1274" test -tags=g01_pair_fixture ./livecanary -run '^(TestPairedConditionalDeleteRejectsDuplicateScaleSetIdentity|TestPairedConditionalDeleteQuarantinesScaleSetBodyCloseFailure|TestPairedConditionalDeleteQuarantinesDeleteResponseCloseFailure|TestPairedTerminalFixtureUsesConditionalSetDelete|TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete)$' -count=1
+"$GO1274" test -race -tags=g01_pair_fixture ./livecanary -run '^(TestPairedConditionalDeleteRejectsDuplicateScaleSetIdentity|TestPairedConditionalDeleteQuarantinesScaleSetBodyCloseFailure|TestPairedConditionalDeleteQuarantinesDeleteResponseCloseFailure|TestPairedTerminalFixtureUsesConditionalSetDelete|TestPairedTerminalFixtureRejectsReplacementBeforeConditionalSetDelete)$' -count=1
+"$GO1274" vet -tags=g01_pair_fixture ./livecanary
+```
+
+The pinned [`actions/scaleset` v0.5.0 API reference](https://pkg.go.dev/github.com/actions/scaleset@v0.5.0#Client.DeleteRunnerScaleSet)
+documents `DeleteRunnerScaleSet(ctx, runnerScaleSetID int)`, an ID-only delete
+method with no revision or ETag argument. This confirms that the SDK does not
+provide a conditional-delete method; it does not establish whether the Actions
+service honors `If-Match` on its underlying endpoint. The tagged adapter and
+fixture prove only the loopback fixture's conditional behavior, not the
+provider's atomicity. Do not enable production cleanup from this evidence.
+
+No GitHub API, Scale Set, runner, credential, Docker, host service, or workflow
+was invoked. Provider-side conditional cleanup and the separate live canary
+gate remain unresolved.
+
+### G01 worker Docker response close failure — 2026-12-04
+
+The shared `liveworker.Docker.response` reader accepted a valid HTTP response
+after its body returned an error from `Close()`. The RED `TestDockerResponseQuarantinesBodyCloseFailure`
+returned data and status 200 with no error. The reader now treats a body-close
+error like a read failure and returns `ErrRemote`; callers therefore retain an
+unknown/quarantined outcome instead of recording a completed Docker effect.
+
+With the direct Go 1.27.4 binary and build/module/temp caches on the external
+worktree volume, with proxy and checksum access disabled, the focused regression
+passed (0.294s), the full `liveworker` package passed normally (3.715s) and
+under `-race` (7.301s), and `go vet ./liveworker` passed. The package tests use
+synthetic HTTP/Unix-socket fixtures; no Docker daemon or host service was used.
+
+Reproduction from the repository root; `GO1274` points to the direct Go 1.27.4
+binary and `EXTERNAL_*` variables point to directories on the worktree volume:
+
+```sh
+cd experiments/g01-scaleset
+export GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP"
+"$GO1274" test ./liveworker -run '^TestDockerResponseQuarantinesBodyCloseFailure$' -count=1
+"$GO1274" test ./liveworker -count=1
+"$GO1274" test -race ./liveworker -count=1
+"$GO1274" vet ./liveworker
+```
+
+This closes an offline worker-response handling gap only. It does not qualify
+the chosen Docker runtime, host capacity, resource enforcement, or trusted
+worker isolation, and does not authorize canary execution.
+
+### G01 Docker typed response field ambiguity — 2026-12-04
+
+The RED `TestDockerCreateRejectsAmbiguousResponseIdentity` reproduced that
+`encoding/json` accepts both `Id` and case-folded `ID`, choosing the latter
+container identity without an error. `Docker.request` now validates names for
+the exact version, daemon-info, image, image-config, and create response
+structs before unmarshalling. The validator rejects duplicate/folded struct
+fields while preserving case-sensitive map keys such as image labels. The
+schema regression covers every registered field alias; the Create regression
+also exercises the real request method and checks that no ambiguous ID escapes.
+
+With direct Go 1.27.4 and build/module/temp caches on the external worktree
+volume, with proxy and checksum access disabled, the focused regressions passed
+(0.362s), the complete `liveworker` package passed normally (3.898s) and under
+`-race` (7.440s), and `go vet ./liveworker` passed. Fixtures use synthetic
+HTTP/Unix-socket responses only; no Docker daemon or host service was used.
+
+Reproduction from the repository root; `GO1274` points to the direct Go 1.27.4
+binary, and `EXTERNAL_*` variables point to directories on the worktree volume:
+
+```sh
+cd experiments/g01-scaleset
+export GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP"
+"$GO1274" test ./liveworker -run '^(TestDockerResponseQuarantinesBodyCloseFailure|TestDockerCreateRejectsAmbiguousResponseIdentity|TestDockerImageJSONRejectsStructAliasesAndPreservesMapKeys|TestDockerObjectSchemasRejectEveryFoldedFieldAlias)$' -count=1
+"$GO1274" test ./liveworker -count=1
+"$GO1274" test -race ./liveworker -count=1
+"$GO1274" vet ./liveworker
+```
+
+This hardens local response parsing only. It does not qualify a real Docker
+daemon, host capacity, resource enforcement, worker isolation, or live canary
+behavior; all G01 live gates remain open.
+
+### G01 session-open response field ambiguity — 2026-12-04
+
+The RED `TestSessionReplacementOpenRejectsAmbiguousSetEnvelope` showed that a
+session-open response containing both `runnerScaleSet` and case-folded
+`RUNNERSCALESET` was accepted: `encoding/json` selected the later, valid owned
+set after the earlier occurrence. The response interceptor now applies the
+existing recursive folded-key rejection before reading the nested set facts;
+the ambiguous response fails closed before it can establish `p.nested`.
+
+Using direct Go 1.27.4 with build/module/temp caches on `/Volumes/worktree` and
+Go proxy/checksum access disabled, the focused regression passed (0.335s), the
+`TestSessionReplacement*` selector passed (61.291s), the focused race test
+passed (1.485s), and `go vet -tags=g01_pair_fixture ./livecanary` passed. The
+tests use synthetic wire responses; no GitHub API, Scale Set, runner, Docker,
+credential or host service was contacted.
+
+Reproduction from the repository root; `GO1274` points to the direct Go 1.27.4
+binary, and `EXTERNAL_*` variables point to directories on the worktree volume:
+
+```sh
+cd experiments/g01-scaleset
+export GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP"
+"$GO1274" test -tags=g01_pair_fixture ./livecanary -run '^TestSessionReplacementOpenRejectsAmbiguousSetEnvelope$' -count=1
+"$GO1274" test -tags=g01_pair_fixture ./livecanary -run '^TestSessionReplacement' -count=1
+"$GO1274" test -race -tags=g01_pair_fixture ./livecanary -run '^TestSessionReplacementOpenRejectsAmbiguousSetEnvelope$' -count=1
+"$GO1274" vet -tags=g01_pair_fixture ./livecanary
+```
+
+This closes a local offline parsing gap only. Authenticated production
+provenance, conditional cleanup, trusted runtime/isolation/resource
+qualification and the separately authorized live canary remain unresolved.
+
+### G01 full offline profile — source head `d6bbcda7e79091d2d5cab9360c23fdba3a8df02d`
+
+The supported G01 `all` profile passed on this exact source head and printed
+`offline experiment checks passed: 1 module(s)`. This includes the reviewed
+static race partitions, G01 CLI tags, the complete `g01_pair_fixture`
+partitions (including session replacement and JIT/terminal/storage boundaries),
+and their configured `go vet` checks. The run used direct Go 1.27.4 with build,
+module and temporary caches on `/Volumes/worktree`; module proxy and checksum
+access were disabled. No live GitHub API, Scale Set, runner, credential, Docker
+daemon or host service was used. This is offline evidence and does not clear
+any live acceptance gate.
+
+Reproduction from the repository root; `GO1274` points to the direct Go 1.27.4
+binary and `EXTERNAL_*` variables point to directories on the worktree volume:
+
+```sh
+GOWORK=off GO="$GO1274" GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= GOCACHE="$EXTERNAL_GO_CACHE" GOMODCACHE="$EXTERNAL_GO_MODCACHE" GOCACHEPROG= GOAUTH=off GOPROXY=off GOSUMDB=off TMPDIR="$EXTERNAL_TMP" GOTMPDIR="$EXTERNAL_TMP" OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset OFFLINE_EXPERIMENT_PROFILE=all bash scripts/check-offline-experiments.sh
+```
+
+### G01 App installation scope recheck — 2026-12-07
+
+After account reauthentication, read-only GitHub Settings inspection confirmed
+that the dedicated organization runner-management App is installed and has
+`Repository access: No repositories`. The organization installation listing via
+`gh` reports only `organization_self_hosted_runners: write`, no subscribed
+events, and `repository_selection: selected`. This matches the preparation
+record: this App is organization-scoped and has no repository permission.
+
+The organization listing also shows a distinct workflow-dispatch App with
+`actions: write`, `metadata: read`, no subscribed events, and
+`repository_selection: selected`. The `gh` response does not identify which
+repositories are selected for that installation, so its inclusion of the
+private canary target remains unverified. No App permission, installation,
+repository selection, workflow, runner, Scale Set, or host setting was changed.
+No App token or private key was created or used, and no workflow or canary was
+dispatched.
+
+This confirms the runner-management App's current organization-only scope; it
+does not establish dispatch-App repository inclusion, broker credential
+provenance, broker-only execution, production trust roots, provider-side
+conditional cleanup, trusted runtime/isolation/resource qualification, or
+live-canary acceptance. Issue #1 remains OPEN and Project #2 remains In
+progress.
+
+### G01 private canary readiness recheck — 2026-12-07
+
+Read-only `gh` CLI checks refreshed the private target state. Runner group #3
+selects only the target repository, blocks public repositories, and has
+`restricted_to_workflows: true` with `selected_workflows: []`; its runner list
+is empty. The protected `main` branch currently points to
+`3b6cbbdf774d095ba5bb1e95842b2c2722869cdc`. Its only file under
+`.github/workflows` is `canary-runner.yml` (`workflow_call` only); the manual
+`workflow_dispatch` caller is absent. The runner-group allowlist therefore
+admits no workflow.
+
+The repository environment list contains only `copilot`, with no protection
+rules. The inactive caller template references a separate
+`g01-canary-approval` environment that is not present; GitHub would not inherit
+the required reviewer protection by creating it implicitly. The current
+workflow-run inventory contains four successful Copilot review runs and no
+G01 canary run.
+
+No workflow, runner-group policy, environment, runner, credential, Scale Set,
+or host setting was changed. No workflow was dispatched. The protected caller,
+non-empty exact workflow allowlist, approval environment, dedicated trusted
+runtime, provenance/trust-root authority, broker-only execution,
+provider-side conditional cleanup, and separate concrete canary authorization
+remain unresolved. Issue #1 stays OPEN and Project #2 stays In progress.
+
+### G01 Scale Set release pin recheck — 2026-12-07
+
+The read-only `gh release list --repo actions/scaleset --limit 20` result still
+identifies `v0.5.0` as the latest release; the next release is `v0.4.0`. The
+upstream `v0.5.0` tag resolves to commit
+`af394d86c0d5024225238b0209043c70193bcfe6`, matching the selected ADR source.
+The G01 module remains pinned to Go `1.27.4` and
+`github.com/actions/scaleset v0.5.0`, with both module checksums recorded in
+`go.sum`. The selected high-level listener plus independent reconciliation
+decision is unchanged.
+
+This refreshes release and source-pin evidence only. The SDK's ID-only Scale
+Set deletion still lacks a proven server-side conditional fence; cleanup stays
+quarantined. It does not close the live trust, runtime, or canary gates.
+
+### G01 private approval environment entitlement recheck — 2026-12-07
+
+Read-only `gh` queries confirm `1XP-Inc` is on GitHub Team and the private
+canary repository's only environment is `copilot`, with no protection rules.
+The inactive caller references `g01-canary-approval`, which is not configured.
+GitHub documents that required-reviewer protection is unavailable for private
+repositories on Free, Pro, and Team plans
+([environment plan rules](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)).
+Creating the referenced environment would therefore not gate the caller.
+
+Keep the caller uninstalled until a separately reviewed, trusted approval path
+prevents Scale Set creation, runner provisioning, and broker credential use
+until it verifies the exact workflow run, actor, caller commit, callee, and
+phase. Existing offline run-bound approval fixtures do not prove production
+trust-root provisioning or this live gate. No repository setting, workflow,
+runner, Scale Set, credential, or host service was changed; no canary was
+dispatched. Issue #1 remains OPEN and Project #2 remains In progress.
+
+### Out-of-scope App screenshot — 2026-12-08
+
+The supplied screenshot was for `1xp-inc-g01-dispatch` and
+`1XP-Inc/gh-runnerd-canary`. It is outside G01 scope and is not evidence of
+G01 App or repository access. The user later clarified that G01 work and
+resources are all under `1XP-AI`; do not use or change the `1XP-Inc` App for
+this goal. No App setting was changed by this check.
+
+No workflow was dispatched. Issue #1 remains OPEN and Project #2 remains In
+progress.
+
+### G01 canary execution readiness recheck — 2026-12-08
+
+Read-only `gh` checks confirm issue #1 remains OPEN and Project #2 remains In
+progress. Runner group #3 (`gh-runnerd-canary`) is selected-repository-only,
+blocks public repositories, and requires workflow restrictions, but its
+`selected_workflows` list is empty. The private target currently exposes one
+G01 workflow, `canary-runner.yml`; its source describes a preparation-only
+`workflow_call` callee and says that no manual caller is installed. The only
+other workflow entry is Copilot. The repository has only the `copilot`
+environment, with no protection rules. The runner-group runner inventory is
+empty, and the current G01 callee workflow-run inventory is also empty.
+
+The Dispatch App's selected repository resolves only its installation-scope
+question. It does not make the runner group admit a workflow, supply an
+environment approval gate, or provide production controller provenance and
+broker authority. GitHub's current Team-plan limitation for private-repository
+required reviewers is recorded above. No GitHub setting, workflow, runner,
+Scale Set, credential, or host service was changed, and no workflow was
+dispatched. Issue #1 remains OPEN and Project #2 remains In progress.
+
+### Out-of-scope App actor identity lookup — 2026-12-08
+
+The prior `gh api` lookup resolved metadata for the out-of-scope
+`1xp-inc-g01-dispatch` App owned by `1XP-Inc` and its bot account. These facts
+do not identify or authorize the G01 runner-management App in `1XP-AI` and are
+not acceptance evidence for this goal.
+
+No App token was minted and no workflow was dispatched. No GitHub setting or
+host resource was changed. Issue #1 remains OPEN and Project #2 remains In
+progress.
+
+### G01 Scale Set SDK pin freshness — 2026-12-08
+
+Read-only `gh release list --repo actions/scaleset` still identifies `v0.5.0`
+as the latest release. The upstream `v0.5.0` tag resolves directly to commit
+`af394d86c0d5024225238b0209043c70193bcfe6`. The G01 module remains pinned to
+Go `1.27.4` and `github.com/actions/scaleset v0.5.0`; both module checksums are
+present in `go.sum`. This refreshes the supported SDK pin only. The SDK's
+ID-only Scale Set deletion does not establish an atomic provider freshness
+fence, so cleanup remains quarantined and no live execution is authorized.
+
+### G01 production cleanup escape-hatch audit — 2026-12-08
+
+Static source review found no unguarded production Scale Set deletion path.
+The untagged `SDKAPI` exposes neither an unconditional delete method nor
+`ConditionalScaleSetDeleter`; driver cleanup and paired-terminal admission
+quarantine when the conditional interface is absent. The only implementation
+is in `paired_conditional_delete_fixture.go`, guarded by
+`g01_pair_fixture && !g01_worker`, and its URL validator accepts loopback only.
+The negative SDKAPI surface test is in `sdk_conditional_cleanup_test.go` and is
+excluded from the fixture-tagged build. These checks establish repository
+fail-closed behavior only; the fixture's `If-Match` handling does not prove
+Actions Service atomicity. Provider-side conditional deletion remains
+unverified, so production cleanup remains unavailable.
+
+### G01 canary repository and App identity reconciliation — 2026-12-09
+
+After GitHub CLI reauthentication, read-only checks confirm the active `gh`
+account is `jjangg96`. Runner group #3 (`gh-runnerd-canary`) currently selects
+only the private `1XP-AI/gh-runnerd-canary` repository, blocks public
+repositories, and restricts jobs to
+`.github/workflows/canary-runner.yml@e9bc03f29f5c69dec5526bb79f87e62f8851cb58`.
+Its runner inventory is empty. The `1XP-AI/gh-runnerd-canary` workflow inventory
+has five active workflows, including `canary-runner.yml`; the queried run
+inventory for that workflow is empty.
+
+The private repository's `main` commit is
+`3b555b3398fbb2b989df51b031681f95b13a6e33` and reports `protected: false`.
+The `canary.yml` caller at `main` invokes the selected callee by full SHA. That
+callee requires `github.ref_protected == true` and the exact caller path/ref, so
+the current caller cannot satisfy its job guard. The repository has no Actions
+environments. Read-only branch-protection and repository-ruleset checks report
+that the current private plan does not support those controls; organization
+rulesets require Team. The organization remains on Free, and the user has
+directed that its plan not be upgraded and this repository stay private. Do not
+remove the fail-closed guard or dispatch this caller as a workaround; a
+plan-compatible, independently reviewed caller-authorization path is required.
+
+The user clarified that all G01 resources belong to `1XP-AI`; `1XP-Inc` is
+unrelated. The supplied link identifies `1xp-gh-runnerd-test`. Read-only `gh`
+metadata reports that App is owned by `1XP-AI` and has only
+`organization_self_hosted_runners: write`. The `1XP-AI` installation inventory
+confirms that this App is installed in the target organization with selected
+repository mode.
+
+This is the G01 runner-management App and matches the documented
+`organization-only` management scope in
+[`g01-organization-management-scope.md`](g01-organization-management-scope.md):
+the token requests only runner-management write, omits repository selectors
+and metadata permission, and relies on the exact runner-group and
+group-repository checks to bind it to the private target. Do not add a
+repository permission or use the unrelated `1XP-Inc` App. The installation's
+selected-mode label does not disclose its repository list, but the
+organization-only flow does not enumerate installation repositories.
+
+This corrects the earlier interpretation that the `1XP-Inc` App was required
+in `1XP-AI`. No App setting was changed, no workflow was dispatched, and no
+runner, Scale Set, credential, or host service was touched. The runner group
+still has zero registered runners. The currently selected
+`canary-runner.yml` workflow has no run. The Actions history also contains a
+historical `G01 private protocol canary` run (#35095628204) from 2026-09-16;
+its successful `runner-baseline` job used a self-hosted macOS ARM64 runner and
+does not qualify the currently selected Linux ARM64 workflow or Scale Set
+delivery/acquisition/drain acceptance.
+
+This same-day read supersedes the repository, workflow-selection, and workflow
+inventory details in the earlier “G01 canary execution readiness recheck” above.
+No App or runner-group setting was changed, no workflow was dispatched, and no
+runner, Scale Set, credential, or host service was touched. Issue #1 remains
+OPEN and Project #2 remains In progress. The correct G01 runner-management App
+is already installed in `1XP-AI`; no App installation or operation in another
+organization is part of this goal. Production trust-root, runtime/isolation,
+provider-conditional-cleanup, and the exact authorized live-canary gates still
+require evidence.
+
+### 1XP-AI dispatch-App caller proposal — offline contract — 2026-12-09
+
+The private Free-plan target cannot satisfy the current `github.ref_protected`
+guard, and the existing `1xp-gh-runnerd-test` App in `1XP-AI` has only
+`organization_self_hosted_runners: write`. An inactive alternative is recorded
+in `experiments/g01-canary-assets/canary-dispatch-app.proposal.yml.template`
+and `canary-runner-dispatch-app.proposal.yml.template`. Both require the
+`1XP-AI/gh-runnerd-canary` repository, `workflow_dispatch` on `main`, the exact
+caller path, a rendered dispatch-App bot ID, and `run_attempt == 1`; the caller
+requires a reviewed full-SHA callee reference and grants no `GITHUB_TOKEN`
+permissions.
+The callee retains the selected runner group, fixed label, bounded inline
+checks, and heartbeat. The existing protected-ref templates and remote
+workflow remain unchanged.
+
+TDD: an initial focused test attempt failed to compile because of an unused
+test variable; after correcting the test, the behavioral regression failed for
+the missing actor binding and then for the missing first-attempt guard. The
+focused `scripts` selection now passes with Go 1.27.4. `actionlint` passes with
+only the expected private custom-label diagnostic ignored. The exact commands
+and local candidate limits are recorded in the asset README. This evidence is
+static only: no dispatch App has been created or installed, its bot identity is
+unknown, no App-backed dispatch implementation exists, and no independent
+review has approved replacing branch protection. No workflow, runner, Scale
+Set, credential, or host service was changed or operated. Do not install or use
+the proposal until the exact caller authorization design is independently
+reviewed and separately authorized. G01 and its issue/Project state remain open
+and In progress pending all live acceptance criteria.
+
+### G01 1XP-AI Project scope synchronization — 2026-12-09
+
+Read-only `gh` checks reconfirmed issue #1 is OPEN and Project #2 is In progress.
+The Project Goal field contained a stale `1XP-Inc` runner reference, so it was
+replaced with the current G01 scope and evidence summary. All active G01
+resources are under `1XP-AI`; `1XP-Inc` is unrelated and out of scope.
+
+The private `1XP-AI/gh-runnerd-canary` `main` remains unprotected at
+`3b555b3398fbb2b989df51b031681f95b13a6e33`. Runner group #3 selects only that
+repository, blocks public repositories, and permits only
+`canary-runner.yml@e9bc03f29f5c69dec5526bb79f87e62f8851cb58`; its runner
+inventory is empty. The target's `canary-runner.yml` run inventory is empty.
+The installed `1xp-gh-runnerd-test` App in `1XP-AI` has only
+`organization_self_hosted_runners: write`. No dispatch App or App-backed
+dispatcher exists; the local dispatch templates remain inactive and
+unreviewed.
+
+Only the Project Goal text was updated. No issue state, App, repository, runner
+group, workflow, runner, Scale Set, credential, or host service was changed or
+used. The current supported offline pin remains Go `1.27.4` and
+`github.com/actions/scaleset v0.5.0`, using a high-level listener with
+independent reconciliation. Production provenance/trust-root authority,
+broker-only execution, provider-atomic cleanup, trusted Linux ARM64
+runtime/isolation/resource/JIT qualification, and separate exact-canary
+authorization remain open. The issue stays OPEN and Project #2 stays In progress.
+
+### 1XP-AI App permission and installation update — 2026-12-16
+
+The user approved the permission update to the existing `1XP-AI` App
+`1xp-gh-runnerd-test` and confirmed saving its installation repository access.
+Read-only GitHub CLI output reports installation `159941845` with permissions
+`actions: write`, `metadata: read`, and
+`organization_self_hosted_runners: write`; `repository_selection` is
+`selected`, and the installation update timestamp is `2026-12-16T19:31:40+09:00`.
+The supplied post-save installation screenshot shows exactly two selected
+repositories: `1XP-AI/gh-runnerd` and `1XP-AI/gh-runnerd-canary`.
+
+The public App-bot profile lookup returned `1xp-gh-runnerd-test[bot]`, ID
+`326329558`. This is App metadata, not proof that an Actions workflow run has
+that `actor.id`; an exact run observation is still required. The installation
+now grants Actions write to both selected repositories and organization-wide
+self-hosted-runner management write. This combined authority is broader than a
+canary-only dispatch App and must receive independent security review before
+any key/token is minted or dispatch path uses it. No private key or
+installation token was created, and no workflow was dispatched.
+
+Current read-only target checks still show:
+
+- The private canary `main` is at
+  `3b555b3398fbb2b989df51b031681f95b13a6e33` and is unprotected. The private
+  Free-plan target has no Actions environments.
+- Runner group #3 is selected-only for `1XP-AI/gh-runnerd-canary`, blocks public
+  repositories, restricts workflows, and has zero registered runners. Its
+  exact workflow allowlist was not independently enumerated in this pass.
+- The repository currently exposes the `canary.yml` caller and
+  `canary-runner.yml` reusable workflow. The reusable workflow run inventory is
+  empty. The caller inventory contains only historical run `35095628204`,
+  triggered by `jjangg96` at
+  `b6a67d8d1485672ee90ec91c2797588c854c309d`; it is not a current Linux ARM64
+  Scale Set qualification.
+
+The current caller/callee remains unusable for acceptance because `main` is
+unprotected while the callee requires `github.ref_protected == true`. Do not
+remove that guard or dispatch as a workaround. The App update does not establish
+authenticated production provenance/trust roots, broker-only execution,
+provider-atomic cleanup, current trusted runtime/isolation/resource/JIT
+qualification, or authorization for the exact live canary. Issue #1 remains
+OPEN and Project #2 remains In progress.
+
+### Independent review of combined App dispatch authority — 2026-12-16
+
+Read-only independent Luna Max review of the saved App installation and
+inactive dispatch proposal returned **REJECT** for using the existing combined
+App as the dispatch principal, and **HOLD** on the proposal for offline design
+only at repository head
+`7da4f264fb8f22812b97e83ea333cb33cacbd2fb`. It identified two P1 blockers:
+
+1. The same App key carries Actions write and organization-wide
+   self-hosted-runner management write. Narrowing an installation token for one
+   request does not remove the key holder's ability to mint authority for the
+   broader installation; no separately enforced key custodian or token issuer
+   exists.
+2. The caller is on mutable `main`. `workflow_ref` binds a ref/path, not the
+   immutable caller commit. Before any runner-management, Scale Set or JIT
+   operation, the trusted controller must bind the exact run ID, caller commit
+   and path, reviewed callee SHA and observed actor to prior approval.
+
+The safe dispatch design therefore requires a separate `1XP-AI` App limited to
+the private canary repository, `Actions: write`, and required metadata read,
+with no organization runner-management permission. This is an offline design
+requirement only: no additional App, private key, token, dispatcher or workflow
+run was created. The existing combined App remains installed but must not be
+used for dispatch. Its public bot profile ID is not a substitute for an exact
+workflow run's observed `actor.id`.
+
+The existing `github.ref_protected` guard remains fail-closed because the
+private Free-plan target's `main` is unprotected. Do not remove the guard or
+dispatch around it. Review did not change GitHub settings, credentials,
+workflows, runners or Scale Sets. Issue #1 remains OPEN and Project #2 remains
+In progress; a concrete live experiment still needs its separate authorization
+after the design and trust, runtime, provenance and cleanup gates are ready.
+
+### Full-candidate independent review — 2026-12-16
+
+Independent Luna Max reviewed candidate
+`7da4f264fb8f22812b97e83ea333cb33cacbd2fb` against
+`origin/main` `e4aa99ba01ea4e2cb54b7c8f483affc57176adda` (61 commits). Verdict:
+**HOLD for G01 live acceptance**; no P0/P1 source exploit was reproduced
+offline. The caller/App provenance, conditional cleanup, and worker
+isolation/credential qualification remain live P1 gates and are described
+above. Keep the workflow fail-closed and the goal OPEN / In progress.
+
+The review also raised a P2: `SDKAPI.CreateScaleSet` returned the pinned SDK
+DTO without checking the exact create response. A later strict owned read
+quarantined before session/JIT, limiting the impact to possible orphaned
+resources, so this did not block offline PR readiness by itself. The local
+follow-up now captures the single approved create request, validates its
+bounded body, strictly rejects duplicate/case-folded response keys, and checks
+the captured identity against the SDK DTO before returning it. The new
+regression test reproduced the gap: duplicate `id` and case-folded `ID` both
+returned SDK ID 8 before the fix; the focused selector passed after the fix.
+The full `experiments/g01-scaleset` module suite (`go test ./... -count=1`)
+also passed with Go 1.27.4; both Go caches were directed under
+`/Volumes/worktree`. These checks are offline only; exact-head independent
+review, PR quick checks, and all live gates remain outstanding.
+
+The P3 source-text YAML test limitation is recorded, not treated as provider
+execution evidence. The reviewer also confirmed that the other previously
+reported discovery, owned-ID, session-envelope, Docker aliasing, and recovery
+reference cases have focused coverage. No full suite, GitHub write, credential,
+workflow dispatch, Scale Set, runner, or host operation was performed by that
+review. This record does not satisfy live acceptance.

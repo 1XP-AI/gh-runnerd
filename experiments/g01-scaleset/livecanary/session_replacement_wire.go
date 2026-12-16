@@ -263,7 +263,7 @@ func (p *replacementPermit) after(req *http.Request, resp *http.Response) (*http
 		var v struct {
 			Set json.RawMessage `json:"runnerScaleSet"`
 		}
-		if json.Unmarshal(data, &v) != nil {
+		if !uniqueKeys(json.NewDecoder(bytes.NewReader(data))) || json.Unmarshal(data, &v) != nil {
 			return fail()
 		}
 		nested, e := decodeBaselineSet(v.Set)

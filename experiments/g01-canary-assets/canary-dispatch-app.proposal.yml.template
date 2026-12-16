@@ -1,0 +1,23 @@
+# INERT proposal only. Do not render, install, or dispatch before exact-source review.
+name: G01 private protocol canary
+run-name: G01 __G01_OWNER_NONCE__
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: g01-private-canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == '1XP-AI/gh-runnerd-canary' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == '1XP-AI/gh-runnerd-canary/.github/workflows/canary.yml@refs/heads/main' &&
+      github.actor_id == 'G01_DISPATCH_APP_BOT_ID' &&
+      github.run_attempt == '1'
+    uses: 1XP-AI/gh-runnerd-canary/.github/workflows/canary-runner.yml@REVIEWED_CALLEE_SHA

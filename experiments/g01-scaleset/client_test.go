@@ -308,7 +308,7 @@ func TestV05JITLossKeepsRecoveryQuarantined(t *testing.T) {
 }
 
 func TestV05RecoveryFailsClosed(t *testing.T) {
-	for _, mode := range []string{"statistics-error", "nil-statistics", "negative-statistics", "inventory-error", "foreign-owner", "absent"} {
+	for _, mode := range []string{"statistics-error", "nil-statistics", "negative-statistics", "inventory-error", "foreign-owner", "malformed-inventory", "absent"} {
 		t.Run(mode, func(t *testing.T) {
 			_, client, _ := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 				switch {
@@ -332,6 +332,10 @@ func TestV05RecoveryFailsClosed(t *testing.T) {
 						writeJSON(w, map[string]string{"message": "synthetic-private-response-marker"})
 						return
 					}
+					if mode == "malformed-inventory" {
+						_, _ = w.Write([]byte(`{"count":1,"value":[]}`))
+						return
+					}
 					if mode == "absent" {
 						writeJSON(w, scaleset.RunnerReferenceList{})
 						return
@@ -351,5 +355,30 @@ func TestV05RecoveryFailsClosed(t *testing.T) {
 				t.Fatal("recovery leaked raw SDK response")
 			}
 		})
+	}
+}
+
+func TestV05RecoveryDiscardsPartialReferencesOnLaterLookupPanic(t *testing.T) {
+	var inventoryReads atomic.Int32
+	_, client, _ := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/runnerscalesets/7"):
+			writeJSON(w, scaleset.RunnerScaleSet{ID: 7, Statistics: &scaleset.RunnerScaleSetStatistic{TotalAssignedJobs: 2}})
+		case strings.HasSuffix(r.URL.Path, "/agents"):
+			if inventoryReads.Add(1) == 1 {
+				name := r.URL.Query().Get("agentName")
+				writeJSON(w, scaleset.RunnerReferenceList{Count: 1, RunnerReferences: []scaleset.RunnerReference{{ID: 99, Name: name, RunnerScaleSetID: 7}}})
+				return
+			}
+			_, _ = w.Write([]byte(`{"count":1,"value":[]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	ctx, _ := testContext(t)
+	initial := recoveryState{Workers: map[string]string{"owned-1": "running", "owned-2": "creating"}}
+	state, err := recoverState(ctx, client, initial)
+	if err == nil || inventoryReads.Load() != 2 || len(state.References) != 0 || !state.AdmissionPaused || len(state.Workers) != 2 || state.Workers["owned-1"] != "quarantined" || state.Workers["owned-2"] != "quarantined" {
+		t.Fatal("failed inventory recovery exposed partial references or released quarantined workers")
 	}
 }

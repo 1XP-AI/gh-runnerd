@@ -83,12 +83,12 @@ func NewDocker(a Approval) (*Docker, error) {
 	return &Docker{a, &http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
-func (d *Docker) request(ctx context.Context, method, path string, payload any, want int, result any) error {
+func (d *Docker) request(ctx context.Context, method, path string, payload any, want int, result any, shape dockerJSONObject) error {
 	data, status, err := d.response(ctx, method, path, payload)
 	if err != nil {
 		return err
 	}
-	if status != want || (result != nil && json.Unmarshal(data, result) != nil) {
+	if status != want || (result != nil && (!validDockerJSON(data, shape) || json.Unmarshal(data, result) != nil)) {
 		return ErrRemote
 	}
 	return nil
@@ -115,9 +115,9 @@ func (d *Docker) response(ctx context.Context, method, path string, payload any)
 	if err != nil {
 		return nil, 0, ErrRemote
 	}
-	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, responseLimit+1))
-	if err != nil || len(data) > responseLimit {
+	data, readErr := io.ReadAll(io.LimitReader(response.Body, responseLimit+1))
+	closeErr := response.Body.Close()
+	if readErr != nil || closeErr != nil || len(data) > responseLimit {
 		return nil, response.StatusCode, ErrRemote
 	}
 	return data, response.StatusCode, nil
@@ -147,7 +147,7 @@ func (d *Docker) Preflight(ctx context.Context, a Approval) (ImageProfile, error
 		APIVersion    string `json:"ApiVersion"`
 		MinAPIVersion string `json:"MinAPIVersion"`
 	}
-	if d.request(ctx, http.MethodGet, "/version", nil, http.StatusOK, &version) != nil {
+	if d.request(ctx, http.MethodGet, "/version", nil, http.StatusOK, &version, dockerVersionObject) != nil {
 		return ImageProfile{}, ErrApproval
 	}
 	maximum, err := versionNumber(version.APIVersion)
@@ -166,7 +166,7 @@ func (d *Docker) Preflight(ctx context.Context, a Approval) (ImageProfile, error
 		MemoryLimit, SwapLimit, CpuCfsQuota, PidsLimit bool
 		Warnings                                       []string
 	}
-	if d.request(ctx, http.MethodGet, "/v"+apiVersion+"/info", nil, http.StatusOK, &info) != nil {
+	if d.request(ctx, http.MethodGet, "/v"+apiVersion+"/info", nil, http.StatusOK, &info, dockerInfoObject) != nil {
 		return ImageProfile{}, ErrApproval
 	}
 	if info.ID != a.DaemonID || info.OSType != "linux" || !slices.Contains([]string{"arm64", "aarch64"}, info.Architecture) || info.NCPU < 2 || info.MemTotal < 2*memoryBytes || !info.MemoryLimit || !info.SwapLimit || !info.CpuCfsQuota || !info.PidsLimit || len(info.Warnings) != 0 {
@@ -183,7 +183,7 @@ func (d *Docker) Preflight(ctx context.Context, a Approval) (ImageProfile, error
 			Volumes, ExposedPorts map[string]any
 		}
 	}
-	if d.request(ctx, http.MethodGet, "/v"+apiVersion+"/images/"+url.PathEscape(a.Image)+"/json", nil, http.StatusOK, &image) != nil {
+	if d.request(ctx, http.MethodGet, "/v"+apiVersion+"/images/"+url.PathEscape(a.Image)+"/json", nil, http.StatusOK, &image, dockerImageObject) != nil {
 		return ImageProfile{}, ErrApproval
 	}
 	if image.ID != a.ImageID || image.OS != "linux" || image.Architecture != "arm64" || !slices.Contains(image.RepoDigests, a.Image) || len(image.Config.Volumes) != 0 || len(image.Config.ExposedPorts) != 0 {
@@ -213,7 +213,7 @@ func (d *Docker) Create(ctx context.Context, name string, payload map[string]any
 		ID       string `json:"Id"`
 		Warnings []string
 	}
-	err := d.request(ctx, http.MethodPost, "/v"+apiVersion+"/containers/create?name="+url.QueryEscape(name), payload, http.StatusCreated, &response)
+	err := d.request(ctx, http.MethodPost, "/v"+apiVersion+"/containers/create?name="+url.QueryEscape(name), payload, http.StatusCreated, &response, dockerCreateObject)
 	return response.ID, len(response.Warnings) > 0, err
 }
 func (d *Docker) Inspect(ctx context.Context, containerID string) (*Container, error) {
@@ -233,11 +233,11 @@ func (d *Docker) Start(ctx context.Context, containerID string) error {
 	if !id.MatchString(containerID) {
 		return ErrApproval
 	}
-	return d.request(ctx, http.MethodPost, "/v"+apiVersion+"/containers/"+containerID+"/start", nil, http.StatusNoContent, nil)
+	return d.request(ctx, http.MethodPost, "/v"+apiVersion+"/containers/"+containerID+"/start", nil, http.StatusNoContent, nil, dockerMapObject)
 }
 func (d *Docker) Delete(ctx context.Context, containerID string) error {
 	if !id.MatchString(containerID) {
 		return ErrApproval
 	}
-	return d.request(ctx, http.MethodDelete, "/v"+apiVersion+"/containers/"+containerID+"?force=false&v=false", nil, http.StatusNoContent, nil)
+	return d.request(ctx, http.MethodDelete, "/v"+apiVersion+"/containers/"+containerID+"?force=false&v=false", nil, http.StatusNoContent, nil, dockerMapObject)
 }

@@ -81,6 +81,50 @@ func TestSessionReplacementPhysicalGate(t *testing.T) {
 	}
 }
 
+func TestSessionReplacementOpenRejectsAmbiguousSetEnvelope(t *testing.T) {
+	a := approval()
+	set := scaleset.RunnerScaleSet{
+		ID:            7,
+		Name:          a.setName(),
+		RunnerGroupID: a.RunnerGroupID,
+		Labels:        []scaleset.Label{{Name: a.setName(), Type: "System"}},
+		RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true},
+		Statistics:    &scaleset.RunnerScaleSetStatistic{},
+	}
+	encodedSet, err := json.Marshal(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// encoding/json matches the tagged runnerScaleSet field case-insensitively.
+	// The first occurrence is invalid and the alias supplies a valid owned set.
+	body := []byte(`{"runnerScaleSet":{},"RUNNERSCALESET":` + string(encodedSet) + `}`)
+	const host = "actions.example"
+	wire := &baselineWireCapture{
+		stage:                "session-open",
+		origin:               "https://" + host + ":443",
+		allowedHosts:         []string{host},
+		setID:                7,
+		runtimePathPrefix:    "/tenant",
+		runtimePathPrefixSet: true,
+	}
+	p := &replacementPermit{scope: &replacementScope{approval: a, setID: 7}, wire: wire}
+	request, err := http.NewRequest(http.MethodPost, "https://"+host+baselineRuntimeScaleSetPath("/tenant", 7, "/sessions")+"?api-version=6.0-preview", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !wire.target(request) {
+		t.Fatal("session-open fixture request did not match the captured wire target")
+	}
+	response := &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(body)), Header: make(http.Header), Request: request}
+	got, err := p.after(request, response)
+	if err == nil || got != nil || p.nested != nil {
+		if got != nil && got.Body != nil {
+			_ = got.Body.Close()
+		}
+		t.Fatalf("ambiguous session-open set envelope = response %v err %v nested %v; want rejected without accepted set", got != nil, err, p.nested != nil)
+	}
+}
+
 func TestSessionReplacementPhysicalDuplicateAndBootstrapRetry(t *testing.T) {
 	t.Run("poll-duplicate", func(t *testing.T) {
 		f := newReplacementFixture(t, "old41")

@@ -5,8 +5,19 @@ It does not install or dispatch a workflow, create a runner group, launch a
 worker, or authorize any live operation. G01 remains open until actual approved
 server/runtime evidence is collected.
 
-Before installing the caller, check the rendered file against the approved
-private repository and require all five of these bindings:
+The only G01 target is private `1XP-AI/gh-runnerd-canary`. The existing
+`1xp-gh-runnerd-test` App is owned and installed in `1XP-AI`. As of the
+2026-12-16 update below, its installation grants `actions: write`,
+`metadata: read`, and `organization_self_hosted_runners: write`, with repository
+access limited to `1XP-AI/gh-runnerd` and `1XP-AI/gh-runnerd-canary`. This
+combines dispatch and organization runner-management authority in one App; do
+not mint a token or use it for dispatch until that combined authority and the
+caller path receive the required security review. Do not use or modify
+resources in another organization for this goal.
+
+Before treating this template as installable or authorizing any caller run,
+check the rendered file against the approved private repository and require all
+five of these bindings:
 
 1. Replace the entire sample `uses` value with the same repository's reviewed
    reusable-workflow path at its full 40-character commit SHA. Match that
@@ -20,18 +31,24 @@ private repository and require all five of these bindings:
    workflow-run response's `actor.id`; the controller approval digest carries
    this expectation into signed provenance. This confirms the observed actor
    matches the approval ([workflow-run API](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run)).
-   It does not establish that the actor is the intended GitHub App or
-   installation.
-4. Verify the **caller** path on protected `main` and its independently reviewed
-   commit. Use that caller commit for `workflow_sha` in the controller approval.
-   The branch and path checks in the YAML cannot establish its commit identity.
-5. Pre-create `g01-canary-approval` and configure required reviewers, prevent
-   self-review, and restrict deployments to protected `main`. Merely referencing
-   an environment does not configure protection: GitHub creates a missing
-   environment without protection rules. Verify its protection rules through
-   read-only settings inspection before installing the caller. If the repository
-   plan cannot require reviewers for a private environment, keep the caller out
-   ([GitHub environment documentation](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)).
+   Bind the approval to the exact actor from the observed workflow run. The
+   App's public bot profile is `1xp-gh-runnerd-test[bot]` (ID `326329558`), but
+   that metadata alone does not prove the actor ID on an Actions run. Verify
+   the run's `actor.id` after a separately authorized dispatch.
+4. Verify the **caller** workflow commit and path, then bind the exact commit as
+   `workflow_sha` in the controller approval. A branch/ref check alone does not
+   establish immutable caller identity.
+5. The current `1XP-AI` target is private on the Free plan. Its `main` reports
+   `protected: false`, it has no Actions environments, and the allowed callee
+   requires `github.ref_protected == true`. GitHub's private branch-protection
+   endpoint requires Pro, while organization rulesets require Team. The user
+   has directed that `1XP-AI` not be upgraded and the repository remain private.
+   Referencing `g01-canary-approval` would not create a protection gate. Keep
+   this caller template inactive until a separately reviewed, plan-compatible
+   caller-approval path binds the exact workflow run, actor, caller commit,
+   callee, and phase under provisioned trust roots. The offline run-bound
+   approval code alone does not establish that production trust path. Do not
+   remove the current fail-closed guard to make dispatch pass.
 
 After a separately authorized dispatch, verify the observed run ID, expected
 actor ID, caller commit and path, referenced callee and first attempt before
@@ -39,31 +56,94 @@ controller admission. Reject a canceled or superseded run and any rerun
 (`run_attempt != 1`). A replacement pending run has its own ID and cannot use
 the previous run's approval.
 
-At private-target merge commit
-`3b6cbbdf774d095ba5bb1e95842b2c2722869cdc`, the only workflow is the reusable
-`.github/workflows/canary-runner.yml`; use this full commit SHA for step 1. The
-callee checks the target repository, dispatch event, protected `main`, caller
-path/ref, a fixed actor ID, and run number/attempt 1. The offline controller and
-broker now compare the observed REST `actor.id` with `workflow_actor_id` from
-the exact hash-bound controller approval before provenance admission. This
-matches the actor value but does not prove that it represents the intended App
-installation. The path/ref still does not identify an immutable caller commit,
-and the run-number/attempt checks are one-shot filters rather than
-authorization. The controller must still validate the observed caller commit
-and run before broker admission.
+## Target recheck — 2026-12-09 (historical snapshot)
 
-The 2026-12-02 read-only inventory is recorded in
+The current read-only `gh` evidence is recorded in
 [`docs/evidence/g01-live-canary.md`](../../docs/evidence/g01-live-canary.md).
-The target has no installed caller: `canary-runner.yml` is its only workflow
-and is a reusable `workflow_call` callee. Runner group #3 selects only this
-private repository, blocks public repositories, and restricts workflows. Its
-group response explicitly reports `selected_workflows: []`, confirming the
-allowlist is empty; `selected_workflows_url` is `null` and the queried
-workflow-list endpoint returns 404. The group has zero runners. The target's
-only Actions environment, `copilot`, has no protection rules. The reusable
-callee remains
-inactive until those external gates and the separate execution authorization
-are satisfied.
+The active runner group #3 selects only `1XP-AI/gh-runnerd-canary`, blocks
+public repositories, and allows exactly
+`.github/workflows/canary-runner.yml@e9bc03f29f5c69dec5526bb79f87e62f8851cb58`.
+The `main` caller invokes that full-SHA callee, but `main` is not protected and
+the callee's `github.ref_protected` guard therefore fails closed. The target
+has no Actions environments, no registered runners, and no run of the selected
+`canary-runner.yml` workflow. A successful 2026-09-16 macOS ARM64 baseline run
+belongs to an older workflow and does not qualify the current Linux ARM64
+Scale Set canary.
+
+The workflow-run actor must be verified from the exact observed run and bound
+to its authorization. The 2026-12-16 App bot profile lookup does not establish
+the actor of an Actions run. The caller/callee remains inactive until the
+branch-protection dependency is resolved through a separately reviewed,
+plan-compatible authorization design and all live trust, runtime, cleanup and
+experiment-authorization gates pass.
+
+### Current 1XP-AI App installation — 2026-12-16
+
+The user approved the existing `1XP-AI/1xp-gh-runnerd-test` App permission
+update and saved its installation repository selection. Read-only `gh` output
+reports installation `159941845` with `actions: write`, `metadata: read`, and
+`organization_self_hosted_runners: write`. The supplied post-save screenshot
+shows selected-only access to exactly `1XP-AI/gh-runnerd` and
+`1XP-AI/gh-runnerd-canary`. A public bot-profile lookup reports
+`1xp-gh-runnerd-test[bot]` as ID `326329558`; no workflow run has established
+that this is the actor ID observed by the controller.
+
+The installation now has Actions write access to both selected repositories as
+well as organization runner-management write access. This is broader than a
+canary-only dispatch App. Independent Luna Max review on 2026-12-16 rejected
+this combined App as the dispatch principal with two P1 findings: its key can
+exercise both Actions dispatch and organization runner-management authority,
+and the mutable caller ref does not bind an immutable caller commit. Narrowing
+one installation token does not remove the key holder's broader authority.
+Keep this App out of dispatch. No private key or installation token was
+created, and no App-backed workflow run was created or used.
+
+The separate App described below remains unimplemented; it was not created or
+installed. The existing App's permission update does not resolve the target's
+unprotected `main`, absent environment, production provenance/trust-root,
+broker-only execution, conditional cleanup, runtime/isolation/resource, or
+separate live-canary authorization gates.
+
+### Required least-privilege dispatch design — not implemented
+
+The safe dispatch design uses a separate App owned by `1XP-AI` and installed
+only on `1XP-AI/gh-runnerd-canary`, with `Actions: write` as its only requested
+repository permission and no organization-level permissions. GitHub requires
+that permission for the workflow-dispatch API. This App has not been created or
+installed. Keep its key in the trusted dispatch boundary and never pass it to a
+job; mint a short-lived installation token scoped to this repository and the
+Actions permission for dispatch.
+([dispatch permission](https://docs.github.com/en/rest/actions/workflows),
+[installation-token narrowing](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app))
+
+This would replace the current protected-ref assumption with a new caller
+authorization design. The caller and callee would need to bind the dispatch
+App's verified bot actor, exact repository/path/ref and first attempt; the
+controller must preapprove the caller SHA, then independently bind the returned
+run ID and observed caller commit before any Scale Set or JIT operation. The App
+actor must be known from its App metadata and confirmed against the exact
+workflow-run `actor.id`; it must not be inferred from the existing
+runner-management App. The independent review rejected simply deleting
+`github.ref_protected`, because the pinned callee alone does not bind the
+mutable caller. The offline proposal templates and focused contract test now
+encode repository/path/ref, dispatch-App actor and first-attempt guards. They do
+not implement App-backed dispatch, verify an actual App actor, or establish
+production trust roots. The exact templates have not received independent
+review and do not authorize dispatch or canary execution. Keep the existing
+fail-closed workflow unchanged until the caller is immutably bound and the
+design and exact candidate are reviewed.
+
+The focused test first failed on the missing actor and first-attempt guards;
+after they were added to both proposal templates, the selected `scripts` tests
+passed. `actionlint` also passed after ignoring only the expected unknown
+private self-hosted runner label. These results validate the local YAML
+contract, not App installation, actor identity, controller dispatch, or runtime
+behavior. Commands used:
+
+```sh
+GOTOOLCHAIN=go1.27.4 go test ./scripts -run '^(TestG01CanaryWorkflowIsPhaseAgnostic|TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee|TestG01DispatchAppProposalPinsCallerIdentityAndCallee)$' -count=1
+actionlint -no-color -ignore 'label "g01-0a91314103f04c8384fb6d82cb2273f7" is unknown' experiments/g01-canary-assets/canary-dispatch-app.proposal.yml.template experiments/g01-canary-assets/canary-runner-dispatch-app.proposal.yml.template
+```
 
 The workflow is phase-agnostic: it keeps `workflow_dispatch` but defines no
 dispatch inputs at all, and its run name contains no phase. Do not infer a
@@ -115,7 +195,7 @@ and [official runner image](https://github.com/actions/runner/pkgs/container/act
 See the [2026-12-02 upstream release refresh](../../docs/evidence/g01-runner-release-checkpoint.md#2026-12-02-upstream-runner-release-refresh)
 before selecting any runner for a future canary.
 
-## Last byte-qualified image snapshot — 2026-10-25
+## Last target-offer snapshot — 2026-10-25
 
 On 2026-10-25, the named private target offered runner `2.338.0`. The official
 ARM64 archive,
@@ -125,13 +205,15 @@ layer view. The worker pin selects ARM64 manifest
 `sha256:9644537b29b4799cb752a2f23a45a1e603cf74c3c5998241a1533f0e8c3dc649`.
 See the [single runner checkpoint](../../docs/evidence/g01-runner-release-checkpoint.md#2026-10-25-target-offer-archive-and-image-bytes)
 for exact byte identities, scope and remaining runtime gates. This is the last
-byte-qualified candidate, not a current target-offer observation or the latest
-runner release. Upstream `v2.338.2` metadata is recorded in the 2026-12-02
-refresh, but its archive and image bytes have not been qualified. Recheck the
-target offer and qualify the chosen release before any separately authorized
-canary. No Docker daemon, container or runner was executed; the template remains
-inactive. The following older metadata is historical and is no longer the
-active worker pin.
+observed target offer, not a current availability observation. The 2026-12-02
+refresh byte-qualified the upstream `v2.338.2` ARM64 archive and GHCR image,
+including its layer digests; see the [runner checkpoint](../../docs/evidence/g01-runner-release-checkpoint.md#2026-12-02-upstream-runner-release-refresh).
+Those upstream bytes do not establish that the target offers `v2.338.2` or that
+it is qualified for the target runtime. The active `liveworker.ImageReference`
+therefore remains pinned to the `v2.338.0` manifest until a fresh target offer
+and runtime inputs are checked. No Docker daemon, container or runner was
+executed; the template remains inactive. The following older metadata is
+historical and is no longer the active worker pin.
 
 ## Registry metadata observed on 2026-09-07
 

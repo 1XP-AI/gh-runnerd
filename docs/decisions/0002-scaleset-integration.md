@@ -26,9 +26,9 @@ driver/broker pin. [PR #107](https://github.com/1XP-AI/gh-runnerd/pull/107)
 subsequently completed that adoption and its separate reviews. The historical
 review below does not cover the changed profile.
 
-The review is limited to the offline evidence and this provisional selection; it
-does not satisfy the authorized live canary, sanitized live evidence or safe-drain
-gate. See the [independent protocol review](../evidence/g01-contract.md#independent-protocol-review-2026-10-03),
+The offline evidence supports this experimental path selection but does not
+satisfy the authorized live canary, sanitized live evidence or safe-drain gate.
+See the [independent protocol review](../evidence/g01-contract.md#independent-protocol-review-2026-10-03),
 [full review comment](https://github.com/1XP-AI/gh-runnerd/issues/1#issuecomment-5967217026)
 and [focused-test supplement](https://github.com/1XP-AI/gh-runnerd/issues/1#issuecomment-5967258854).
 

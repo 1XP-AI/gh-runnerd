@@ -1,6 +1,8 @@
 package livecanary
 
 import (
+	"slices"
+
 	"github.com/actions/scaleset"
 	"log/slog"
 	"net/http"
@@ -29,5 +31,5 @@ func (a *SDKAPI) replacementAPI(s *replacementScope) (*SDKAPI, error) {
 		physical.CloseIdleConnections()
 		return nil, ErrApproval
 	}
-	return &SDKAPI{physical: physical, client: client, rest: httpClient, baseURL: a.baseURL, approval: a.approval, credentials: a.credentials, options: options}, nil
+	return &SDKAPI{physical: physical, client: client, rest: httpClient, baseURL: a.baseURL, approval: a.approval, credentials: a.credentials, options: options, queueHosts: slices.Clone(a.sessionQueueHosts())}, nil
 }

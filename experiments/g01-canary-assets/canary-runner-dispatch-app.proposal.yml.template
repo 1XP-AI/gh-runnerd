@@ -1,0 +1,45 @@
+# INERT proposal only. Do not render, install, or dispatch before exact-source review.
+name: G01 private protocol canary runner
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  canary:
+    if: >-
+      github.repository == '1XP-AI/gh-runnerd-canary' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == '1XP-AI/gh-runnerd-canary/.github/workflows/canary.yml@refs/heads/main' &&
+      github.actor_id == 'G01_DISPATCH_APP_BOT_ID' &&
+      github.run_attempt == '1'
+    runs-on:
+      group: gh-runnerd-canary
+      labels: g01-0a91314103f04c8384fb6d82cb2273f7
+    timeout-minutes: 10
+    steps:
+      - name: Check the disposable ARM64 worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = aarch64
+          test "$(id -u)" != 0
+          test -z "${ACTIONS_RUNNER_INPUT_JITCONFIG+x}"
+          test -z "${GH_TOKEN+x}"
+          test -z "${GH_HOST+x}"
+          test -z "${GH_ENTERPRISE_TOKEN+x}"
+          test -z "${GH_APP_PRIVATE_KEY+x}"
+          printf '%s\n' 'worker_checks_passed=true'
+
+      - name: Emit bounded heartbeat and finish normally
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tick in {1..60}; do
+            printf 'canary_heartbeat=%s\n' "$tick"
+            sleep 1
+          done
+          printf '%s\n' 'canary_completed=true'

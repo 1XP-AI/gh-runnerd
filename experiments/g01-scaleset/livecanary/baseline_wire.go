@@ -21,6 +21,7 @@ type baselineWireCapture struct {
 	mu                   sync.Mutex
 	stage                string
 	setID                int
+	runnerGroupID        int
 	organization         string
 	owner                string
 	runnerName           string
@@ -42,6 +43,7 @@ type baselineWireCapture struct {
 	batch                *baselineBatch
 	accepted             *baselineAccepted
 	set                  *baselineSetFacts
+	setList              *baselineScaleSetListFacts
 	runner               *baselineRunnerFacts
 	jit                  *scaleset.RunnerScaleSetJitRunnerConfig
 }
@@ -83,6 +85,10 @@ func baselineRuntimeRunnerPrefix(path string) (string, bool) {
 	return baselinePathPrefix(path, "/_apis/distributedtask/pools/0/agents")
 }
 
+func baselineRuntimeScaleSetCollectionPrefix(path string) (string, bool) {
+	return baselinePathPrefix(path, "/_apis/runtime/runnerscalesets")
+}
+
 func baselineRuntimeScaleSetPath(prefix string, setID int, tail string) string {
 	if prefix == "/" {
 		prefix = ""
@@ -95,6 +101,13 @@ func baselineRuntimeRunnerPath(prefix string) string {
 		prefix = ""
 	}
 	return prefix + "/_apis/distributedtask/pools/0/agents"
+}
+
+func baselineRuntimeScaleSetCollectionPath(prefix string) string {
+	if prefix == "/" {
+		prefix = ""
+	}
+	return prefix + "/_apis/runtime/runnerscalesets"
 }
 
 func (c *baselineWireCapture) runtimePrefixMatches(prefix string) bool {
@@ -111,6 +124,8 @@ func (c *baselineWireCapture) runtimeRequestPrefix(r *http.Request) (string, boo
 	)
 	if c.stage == "runner-observe" {
 		prefix, ok = baselineRuntimeRunnerPrefix(r.URL.Path)
+	} else if c.stage == "set-discovery" || c.stage == "set-create" {
+		prefix, ok = baselineRuntimeScaleSetCollectionPrefix(r.URL.Path)
 	} else {
 		tail := ""
 		switch c.stage {
@@ -166,6 +181,9 @@ func (c *baselineWireCapture) target(r *http.Request) bool {
 		u.Path += "/" + strconv.Itoa(c.cursor)
 		return r.Method == http.MethodDelete && r.URL.String() == u.String()
 	}
+	if c.stage == "set-create" {
+		return c.snapshotOriginAllowed(r) && r.Method == http.MethodPost && c.runtimeRequestTarget(r, "") && baselineExactAPIVersionQuery(r.URL.RawQuery)
+	}
 	if c.stage == "set-observe" || c.stage == "terminal-set" || c.stage == "terminal-set-recheck" || c.stage == "terminal-set-absence" || c.stage == "terminal-set-delete" {
 		if !c.snapshotOriginAllowed(r) {
 			return false
@@ -175,6 +193,9 @@ func (c *baselineWireCapture) target(r *http.Request) bool {
 			method = "DELETE"
 		}
 		return r.Method == method && c.runtimeRequestTarget(r, "") && baselineExactAPIVersionQuery(r.URL.RawQuery)
+	}
+	if c.stage == "set-discovery" {
+		return c.snapshotOriginAllowed(r) && r.Method == http.MethodGet && c.runtimeRequestTarget(r, "") && baselineExactQuery(r.URL.RawQuery, map[string]string{"runnerGroupId": strconv.Itoa(c.runnerGroupID), "name": c.owner, "api-version": "6.0-preview"})
 	}
 	if c.stage == "terminal-session-close" {
 		origin, ok := baselineRequestOrigin(r.URL)
@@ -231,6 +252,10 @@ func (c *baselineWireCapture) runtimeRequestTarget(r *http.Request, tail string)
 	if c.stage == "runner-observe" {
 		prefix, ok := baselineRuntimeRunnerPrefix(r.URL.Path)
 		return ok && c.runtimePrefixMatches(prefix) && r.URL.Path == baselineRuntimeRunnerPath(prefix)
+	}
+	if c.stage == "set-discovery" || c.stage == "set-create" {
+		prefix, ok := baselineRuntimeScaleSetCollectionPrefix(r.URL.Path)
+		return ok && c.runtimePrefixMatches(prefix) && r.URL.Path == baselineRuntimeScaleSetCollectionPath(prefix)
 	}
 	prefixTail := ""
 	if tail != "" {
@@ -562,6 +587,38 @@ func (c *baselineWireCapture) captureRequest(req *http.Request) error {
 		}
 		return c.reserveOneShot(req)
 	}
+	if c.stage == "set-create" {
+		if !c.target(req) {
+			if c.sessionOpenBootstrapTarget(req) {
+				return nil
+			}
+			return c.rejectRequest(req)
+		}
+		if err := c.reserveOneShot(req); err != nil {
+			return err
+		}
+		data, err := readBaselineRequestBody(req.Body)
+		req.Body = nil
+		if err != nil || !validBaselineScaleSetCreateRequest(data, c.owner, c.runnerGroupID) {
+			clear(data)
+			return c.rejectReservedRequest(req)
+		}
+		installBaselineRequestBody(req, data)
+		origin, ok := baselineRequestOrigin(req.URL)
+		if !ok {
+			return c.rejectReservedRequest(req)
+		}
+		prefix, ok := c.runtimeRequestPrefix(req)
+		if !ok {
+			return c.rejectReservedRequest(req)
+		}
+		c.mu.Lock()
+		c.origin = origin
+		c.runtimePathPrefix = prefix
+		c.runtimePathPrefixSet = true
+		c.mu.Unlock()
+		return nil
+	}
 	if c.stage == "session-open" {
 		if !c.target(req) {
 			if c.sessionOpenBootstrapTarget(req) {
@@ -622,7 +679,7 @@ func (c *baselineWireCapture) captureRequest(req *http.Request) error {
 		installBaselineRequestBody(req, data)
 		return nil
 	}
-	if c.stage == "set-observe" || c.stage == "runner-observe" || strings.HasPrefix(c.stage, "terminal-set") {
+	if c.stage == "set-observe" || c.stage == "set-discovery" || c.stage == "runner-observe" || strings.HasPrefix(c.stage, "terminal-set") {
 		if !snapshotRequestCandidate(req) {
 			if c.sessionOpenBootstrapTarget(req) {
 				return nil
@@ -847,8 +904,10 @@ func guardBaselineResponse(req *http.Request, response *http.Response) (*http.Re
 		return nil, ErrRemote
 	}
 	switch c.stage {
-	case "set-observe", "terminal-set", "terminal-set-recheck", "terminal-set-absence":
+	case "set-create", "set-observe", "terminal-set", "terminal-set-recheck", "terminal-set-absence":
 		c.set, err = decodeBaselineSet(data)
+	case "set-discovery":
+		c.setList, err = decodeBaselineScaleSetList(data)
 	case "session-open":
 		c.session, err = decodeBaselineSession(data)
 	case "runner-observe":
@@ -908,6 +967,12 @@ func (c *baselineWireCapture) setFacts() (*baselineSetFacts, int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.set, c.status
+}
+
+func (c *baselineWireCapture) setListFacts() (*baselineScaleSetListFacts, int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.setList, c.status
 }
 
 func (c *baselineWireCapture) runnerFacts() (*baselineRunnerFacts, int) {

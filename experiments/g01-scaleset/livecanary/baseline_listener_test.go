@@ -103,7 +103,19 @@ func newBaselineFixtureWithCreate(t *testing.T, change func(string, any) any, in
 		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/sessions"):
 			stage = "session"
 			f.sessions.Add(1)
-			body = scaleset.RunnerScaleSetSession{SessionID: uuid.MustParse("00000000-0000-4000-8000-000000000001"), OwnerName: f.a.setName(), MessageQueueURL: server.URL + "/queue", MessageQueueAccessToken: "synthetic-secret-queue", Statistics: &scaleset.RunnerScaleSetStatistic{}}
+			body = scaleset.RunnerScaleSetSession{
+				SessionID: uuid.MustParse("00000000-0000-4000-8000-000000000001"),
+				OwnerName: f.a.setName(),
+				RunnerScaleSet: &scaleset.RunnerScaleSet{
+					ID: 7, Name: f.a.setName(), RunnerGroupID: f.a.RunnerGroupID,
+					Labels:        []scaleset.Label{{Name: f.a.setName()}},
+					RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true},
+					Statistics:    &scaleset.RunnerScaleSetStatistic{},
+				},
+				MessageQueueURL:         server.URL + "/queue",
+				MessageQueueAccessToken: "synthetic-secret-queue",
+				Statistics:              &scaleset.RunnerScaleSetStatistic{},
+			}
 		case r.URL.Path == "/queue" && r.Method == "GET":
 			n := f.polls.Add(1)
 			stage = "poll" + strconv.Itoa(int(n))
@@ -208,7 +220,7 @@ func newBaselineFixtureWithCreate(t *testing.T, change func(string, any) any, in
 	if err != nil {
 		t.Fatal("SDK fixture construction failed")
 	}
-	f.api = &SDKAPI{physical: transport, client: client, rest: httpClient, baseURL: server.URL, approval: f.a, credentials: c, options: options}
+	f.api = &SDKAPI{physical: transport, client: client, rest: httpClient, baseURL: server.URL, approval: f.a, credentials: c, options: options, queueHosts: []string{server.Listener.Addr().String()}}
 	f.j, err = openTestJournal(t, privateDir(t), f.a)
 	if err != nil {
 		t.Fatal(err)
@@ -272,9 +284,15 @@ func TestBaselinePinnedSDKAdmission(t *testing.T) {
 				return body
 			})
 			err := f.run(t)
+			var stages []string
+			for _, event := range f.j.Events() {
+				if event.Baseline != nil {
+					stages = append(stages, event.Baseline.Stage+"/"+event.Baseline.Outcome)
+				}
+			}
 			if name == "valid" {
 				if err != nil || f.acks.Load() != 2 || f.acquires.Load() != 1 || f.continuations.Load() != 1 || f.forbidden.Load() != 0 {
-					t.Fatalf("valid flow: err=%v ack=%d acquire=%d continuation=%d forbidden=%d", err, f.acks.Load(), f.acquires.Load(), f.continuations.Load(), f.forbidden.Load())
+					t.Fatalf("valid flow: err=%v ack=%d acquire=%d continuation=%d forbidden=%d polls=%d sessions=%d sets=%d requests=%d stages=%v", err, f.acks.Load(), f.acquires.Load(), f.continuations.Load(), f.forbidden.Load(), f.polls.Load(), f.sessions.Load(), f.sets.Load(), f.requests.Load(), stages)
 				}
 			} else {
 				wantACK, wantAcquire := int32(0), int32(0)
@@ -282,7 +300,7 @@ func TestBaselinePinnedSDKAdmission(t *testing.T) {
 					wantACK, wantAcquire = 1, 1
 				}
 				if err == nil || f.acks.Load() != wantACK || f.acquires.Load() != wantAcquire || f.continuations.Load() != 0 {
-					t.Fatalf("unsafe admission: err=%v ack=%d acquire=%d continuation=%d", err, f.acks.Load(), f.acquires.Load(), f.continuations.Load())
+					t.Fatalf("unsafe admission: err=%v ack=%d acquire=%d continuation=%d polls=%d sessions=%d sets=%d stages=%v", err, f.acks.Load(), f.acquires.Load(), f.continuations.Load(), f.polls.Load(), f.sessions.Load(), f.sets.Load(), stages)
 				}
 			}
 		})

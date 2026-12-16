@@ -91,6 +91,7 @@ func (d *Driver) runSessionReplacement(ctx context.Context, proof *controllerHan
 		return err
 	}
 	s := &replacementScope{ctx: bounded, deadline: deadline, driver: d, approval: d.Approval, raw: slices.Clone(raw), journal: j, identity: id, proof: proof, api: api, captured: *api, credentials: api.credentials, setID: j.Events()[6].ID, hosts: baselineWireAllowedHosts(d.Approval, api.drainEndpointHost()), release: make(chan struct{}), held: make(chan error, 1), oldDone: make(chan error, 1)}
+	s.captured.queueHosts = slices.Clone(api.sessionQueueHosts())
 	s.approval.Phases = slices.Clone(s.approval.Phases)
 	s.approval.ActionsHosts = slices.Clone(s.approval.ActionsHosts)
 	if api.baseURL == "https://api.github.com" {
@@ -175,7 +176,7 @@ func (d *Driver) runSessionReplacement(ctx context.Context, proof *controllerHan
 }
 
 func (s *replacementScope) check() error {
-	if s.invalid.Load() || s.ctx.Err() != nil || !s.deadline.After(time.Now()) || !s.credentials.ExpiresAt.After(time.Now()) || (s.management != "" && !s.managementExpires.After(time.Now())) || !s.proof.validAt(s.ctx, s.approval, s.journal, time.Now()) || s.driver.Journal != s.journal || s.driver.API != s.api || approvalDigest(s.driver.Approval) != approvalDigest(s.approval) || approvalDigest(s.api.approval) != approvalDigest(s.approval) || s.api.client != s.captured.client || s.api.rest != s.captured.rest || s.api.physical != s.captured.physical || s.api.baseURL != s.captured.baseURL || s.api.credentials != s.credentials || handoff.Digest(s.raw) != s.proof.RawApprovalSHA256 {
+	if s.invalid.Load() || s.ctx.Err() != nil || !s.deadline.After(time.Now()) || !s.credentials.ExpiresAt.After(time.Now()) || (s.management != "" && !s.managementExpires.After(time.Now())) || !s.proof.validAt(s.ctx, s.approval, s.journal, time.Now()) || s.driver.Journal != s.journal || s.driver.API != s.api || approvalDigest(s.driver.Approval) != approvalDigest(s.approval) || approvalDigest(s.api.approval) != approvalDigest(s.approval) || s.api.client != s.captured.client || s.api.rest != s.captured.rest || s.api.physical != s.captured.physical || s.api.baseURL != s.captured.baseURL || !slices.Equal(s.api.sessionQueueHosts(), s.captured.sessionQueueHosts()) || s.api.credentials != s.credentials || handoff.Digest(s.raw) != s.proof.RawApprovalSHA256 {
 		return ErrQuarantine
 	}
 	if guard, _ := s.ctx.Value(replacementApprovalGuardKey{}).(func() error); guard != nil && guard() != nil {
