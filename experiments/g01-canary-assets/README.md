@@ -90,29 +90,29 @@ that this is the actor ID observed by the controller.
 
 The installation now has Actions write access to both selected repositories as
 well as organization runner-management write access. This is broader than a
-canary-only dispatch App. No private key or installation token was created,
-and no dispatcher implementation or App-backed workflow run was created or
-used. Keep this combined principal out of execution until an independent
-security review accepts its scope and confirms the token can be narrowed to
-only the canary repository and Actions permission for the exact operation.
+canary-only dispatch App. Independent Luna Max review on 2026-12-16 rejected
+this combined App as the dispatch principal with two P1 findings: its key can
+exercise both Actions dispatch and organization runner-management authority,
+and the mutable caller ref does not bind an immutable caller commit. Narrowing
+one installation token does not remove the key holder's broader authority.
+Keep this App out of dispatch. No private key or installation token was
+created, and no App-backed workflow run was created or used.
 
-The separate App described below remains an unimplemented least-privilege
-alternative; it was not created or installed. The existing App's permission
-update does not resolve the target's unprotected `main`, absent environment,
-production provenance/trust-root, broker-only execution, conditional cleanup,
-runtime/isolation/resource, or separate live-canary authorization gates.
+The separate App described below remains unimplemented; it was not created or
+installed. The existing App's permission update does not resolve the target's
+unprotected `main`, absent environment, production provenance/trust-root,
+broker-only execution, conditional cleanup, runtime/isolation/resource, or
+separate live-canary authorization gates.
 
-### Separate-App plan-compatible alternative — not selected or authorized
+### Required least-privilege dispatch design — not implemented
 
-An alternative is a separate App owned by `1XP-AI` and installed only on
-`1XP-AI/gh-runnerd-canary`, with `Actions: write` as its only requested
+The safe dispatch design uses a separate App owned by `1XP-AI` and installed
+only on `1XP-AI/gh-runnerd-canary`, with `Actions: write` as its only requested
 repository permission and no organization-level permissions. GitHub requires
-that permission for the workflow-dispatch API. This alternative was not
-created or installed; the user instead updated the existing App, whose broader
-combined authority is documented above.
-The controller could mint an installation token narrowed to that repository
-and permission, and use it only after an explicit experiment approval. The
-token and App key must stay on the trusted controller and never enter a job.
+that permission for the workflow-dispatch API. This App has not been created or
+installed. Keep its key in the trusted dispatch boundary and never pass it to a
+job; mint a short-lived installation token scoped to this repository and the
+Actions permission for dispatch.
 ([dispatch permission](https://docs.github.com/en/rest/actions/workflows),
 [installation-token narrowing](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app))
 
@@ -123,15 +123,15 @@ controller must preapprove the caller SHA, then independently bind the returned
 run ID and observed caller commit before any Scale Set or JIT operation. The App
 actor must be known from its App metadata and confirmed against the exact
 workflow-run `actor.id`; it must not be inferred from the existing
-runner-management App. A previous review rejected simply deleting
+runner-management App. The independent review rejected simply deleting
 `github.ref_protected`, because the pinned callee alone does not bind the
 mutable caller. The offline proposal templates and focused contract test now
 encode repository/path/ref, dispatch-App actor and first-attempt guards. They do
 not implement App-backed dispatch, verify an actual App actor, or establish
 production trust roots. The exact templates have not received independent
-review and do not authorize App creation, installation, dispatch, or canary
-execution. Keep the existing fail-closed workflow unchanged until the design
-and exact candidate are reviewed.
+review and do not authorize dispatch or canary execution. Keep the existing
+fail-closed workflow unchanged until the caller is immutably bound and the
+design and exact candidate are reviewed.
 
 The focused test first failed on the missing actor and first-attempt guards;
 after they were added to both proposal templates, the selected `scripts` tests

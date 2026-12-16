@@ -2935,3 +2935,36 @@ authenticated production provenance/trust roots, broker-only execution,
 provider-atomic cleanup, current trusted runtime/isolation/resource/JIT
 qualification, or authorization for the exact live canary. Issue #1 remains
 OPEN and Project #2 remains In progress.
+
+### Independent review of combined App dispatch authority — 2026-12-16
+
+Read-only independent Luna Max review of the saved App installation and
+inactive dispatch proposal returned **REJECT** for using the existing combined
+App as the dispatch principal, and **HOLD** on the proposal for offline design
+only at repository head
+`7da4f264fb8f22812b97e83ea333cb33cacbd2fb`. It identified two P1 blockers:
+
+1. The same App key carries Actions write and organization-wide
+   self-hosted-runner management write. Narrowing an installation token for one
+   request does not remove the key holder's ability to mint authority for the
+   broader installation; no separately enforced key custodian or token issuer
+   exists.
+2. The caller is on mutable `main`. `workflow_ref` binds a ref/path, not the
+   immutable caller commit. Before any runner-management, Scale Set or JIT
+   operation, the trusted controller must bind the exact run ID, caller commit
+   and path, reviewed callee SHA and observed actor to prior approval.
+
+The safe dispatch design therefore requires a separate `1XP-AI` App limited to
+the private canary repository, `Actions: write`, and required metadata read,
+with no organization runner-management permission. This is an offline design
+requirement only: no additional App, private key, token, dispatcher or workflow
+run was created. The existing combined App remains installed but must not be
+used for dispatch. Its public bot profile ID is not a substitute for an exact
+workflow run's observed `actor.id`.
+
+The existing `github.ref_protected` guard remains fail-closed because the
+private Free-plan target's `main` is unprotected. Do not remove the guard or
+dispatch around it. Review did not change GitHub settings, credentials,
+workflows, runners or Scale Sets. Issue #1 remains OPEN and Project #2 remains
+In progress; a concrete live experiment still needs its separate authorization
+after the design and trust, runtime, provenance and cleanup gates are ready.
