@@ -5,10 +5,15 @@ It does not install or dispatch a workflow, create a runner group, launch a
 worker, or authorize any live operation. G01 remains open until actual approved
 server/runtime evidence is collected.
 
-The only G01 target is private `1XP-AI/gh-runnerd-canary`. Its runner-management
-App is `1xp-gh-runnerd-test`, owned and installed in `1XP-AI` with only
-`organization_self_hosted_runners: write`. It is not an Actions dispatcher.
-Do not use or modify resources in another organization for this goal.
+The only G01 target is private `1XP-AI/gh-runnerd-canary`. The existing
+`1xp-gh-runnerd-test` App is owned and installed in `1XP-AI`. As of the
+2026-12-16 update below, its installation grants `actions: write`,
+`metadata: read`, and `organization_self_hosted_runners: write`, with repository
+access limited to `1XP-AI/gh-runnerd` and `1XP-AI/gh-runnerd-canary`. This
+combines dispatch and organization runner-management authority in one App; do
+not mint a token or use it for dispatch until that combined authority and the
+caller path receive the required security review. Do not use or modify
+resources in another organization for this goal.
 
 Before treating this template as installable or authorizing any caller run,
 check the rendered file against the approved private repository and require all
@@ -26,9 +31,10 @@ five of these bindings:
    workflow-run response's `actor.id`; the controller approval digest carries
    this expectation into signed provenance. This confirms the observed actor
    matches the approval ([workflow-run API](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run)).
-   Bind the approval to the exact actor from the observed workflow run. Do not
-   infer that actor from `1xp-gh-runnerd-test`: that App manages organization
-   runners and has no Actions permission.
+   Bind the approval to the exact actor from the observed workflow run. The
+   App's public bot profile is `1xp-gh-runnerd-test[bot]` (ID `326329558`), but
+   that metadata alone does not prove the actor ID on an Actions run. Verify
+   the run's `actor.id` after a separately authorized dispatch.
 4. Verify the **caller** workflow commit and path, then bind the exact commit as
    `workflow_sha` in the controller approval. A branch/ref check alone does not
    establish immutable caller identity.
@@ -50,7 +56,7 @@ controller admission. Reject a canceled or superseded run and any rerun
 (`run_attempt != 1`). A replacement pending run has its own ID and cannot use
 the previous run's approval.
 
-## Current target recheck — 2026-12-09
+## Target recheck — 2026-12-09 (historical snapshot)
 
 The current read-only `gh` evidence is recorded in
 [`docs/evidence/g01-live-canary.md`](../../docs/evidence/g01-live-canary.md).
@@ -65,19 +71,45 @@ belongs to an older workflow and does not qualify the current Linux ARM64
 Scale Set canary.
 
 The workflow-run actor must be verified from the exact observed run and bound
-to its authorization. It is not the runner-management App identity. The
-caller/callee remains inactive until the branch-protection dependency is
-resolved through a separately reviewed, plan-compatible authorization design
-and all live trust, runtime, cleanup and experiment-authorization gates pass.
+to its authorization. The 2026-12-16 App bot profile lookup does not establish
+the actor of an Actions run. The caller/callee remains inactive until the
+branch-protection dependency is resolved through a separately reviewed,
+plan-compatible authorization design and all live trust, runtime, cleanup and
+experiment-authorization gates pass.
 
-### Plan-compatible dispatch candidate — not selected or authorized
+### Current 1XP-AI App installation — 2026-12-16
 
-The installed `1xp-gh-runnerd-test` App is the runner-management identity only;
-keep its `organization_self_hosted_runners: write` permission unchanged. One
-candidate for the private Free-plan target is a separate App owned by `1XP-AI`
-and installed only on `1XP-AI/gh-runnerd-canary`, with `Actions: write` as its
-only requested repository permission and no organization-level permissions.
-GitHub requires that permission for the workflow-dispatch API.
+The user approved the existing `1XP-AI/1xp-gh-runnerd-test` App permission
+update and saved its installation repository selection. Read-only `gh` output
+reports installation `159941845` with `actions: write`, `metadata: read`, and
+`organization_self_hosted_runners: write`. The supplied post-save screenshot
+shows selected-only access to exactly `1XP-AI/gh-runnerd` and
+`1XP-AI/gh-runnerd-canary`. A public bot-profile lookup reports
+`1xp-gh-runnerd-test[bot]` as ID `326329558`; no workflow run has established
+that this is the actor ID observed by the controller.
+
+The installation now has Actions write access to both selected repositories as
+well as organization runner-management write access. This is broader than a
+canary-only dispatch App. No private key or installation token was created,
+and no dispatcher implementation or App-backed workflow run was created or
+used. Keep this combined principal out of execution until an independent
+security review accepts its scope and confirms the token can be narrowed to
+only the canary repository and Actions permission for the exact operation.
+
+The separate App described below remains an unimplemented least-privilege
+alternative; it was not created or installed. The existing App's permission
+update does not resolve the target's unprotected `main`, absent environment,
+production provenance/trust-root, broker-only execution, conditional cleanup,
+runtime/isolation/resource, or separate live-canary authorization gates.
+
+### Separate-App plan-compatible alternative — not selected or authorized
+
+An alternative is a separate App owned by `1XP-AI` and installed only on
+`1XP-AI/gh-runnerd-canary`, with `Actions: write` as its only requested
+repository permission and no organization-level permissions. GitHub requires
+that permission for the workflow-dispatch API. This alternative was not
+created or installed; the user instead updated the existing App, whose broader
+combined authority is documented above.
 The controller could mint an installation token narrowed to that repository
 and permission, and use it only after an explicit experiment approval. The
 token and App key must stay on the trusted controller and never enter a job.

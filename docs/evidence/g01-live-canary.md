@@ -2892,3 +2892,46 @@ independent reconciliation. Production provenance/trust-root authority,
 broker-only execution, provider-atomic cleanup, trusted Linux ARM64
 runtime/isolation/resource/JIT qualification, and separate exact-canary
 authorization remain open. The issue stays OPEN and Project #2 stays In progress.
+
+### 1XP-AI App permission and installation update — 2026-12-16
+
+The user approved the permission update to the existing `1XP-AI` App
+`1xp-gh-runnerd-test` and confirmed saving its installation repository access.
+Read-only GitHub CLI output reports installation `159941845` with permissions
+`actions: write`, `metadata: read`, and
+`organization_self_hosted_runners: write`; `repository_selection` is
+`selected`, and the installation update timestamp is `2026-12-16T19:31:40+09:00`.
+The supplied post-save installation screenshot shows exactly two selected
+repositories: `1XP-AI/gh-runnerd` and `1XP-AI/gh-runnerd-canary`.
+
+The public App-bot profile lookup returned `1xp-gh-runnerd-test[bot]`, ID
+`326329558`. This is App metadata, not proof that an Actions workflow run has
+that `actor.id`; an exact run observation is still required. The installation
+now grants Actions write to both selected repositories and organization-wide
+self-hosted-runner management write. This combined authority is broader than a
+canary-only dispatch App and must receive independent security review before
+any key/token is minted or dispatch path uses it. No private key or
+installation token was created, and no workflow was dispatched.
+
+Current read-only target checks still show:
+
+- The private canary `main` is at
+  `3b555b3398fbb2b989df51b031681f95b13a6e33` and is unprotected. The private
+  Free-plan target has no Actions environments.
+- Runner group #3 is selected-only for `1XP-AI/gh-runnerd-canary`, blocks public
+  repositories, restricts workflows, and has zero registered runners. Its
+  exact workflow allowlist was not independently enumerated in this pass.
+- The repository currently exposes the `canary.yml` caller and
+  `canary-runner.yml` reusable workflow. The reusable workflow run inventory is
+  empty. The caller inventory contains only historical run `35095628204`,
+  triggered by `jjangg96` at
+  `b6a67d8d1485672ee90ec91c2797588c854c309d`; it is not a current Linux ARM64
+  Scale Set qualification.
+
+The current caller/callee remains unusable for acceptance because `main` is
+unprotected while the callee requires `github.ref_protected == true`. Do not
+remove that guard or dispatch as a workaround. The App update does not establish
+authenticated production provenance/trust roots, broker-only execution,
+provider-atomic cleanup, current trusted runtime/isolation/resource/JIT
+qualification, or authorization for the exact live canary. Issue #1 remains
+OPEN and Project #2 remains In progress.
