@@ -171,12 +171,12 @@ func TestJITBoundaryBootstrapAndResponseFailures(t *testing.T) {
 					t.Fatal("bootstrap/JIT failure retried or completed", hits)
 				}
 				_, workers, total := f.counts()
-				want := 5
+				want := 6
 				if stage == "runner-registration" {
-					want = 6
+					want = 7
 				}
 				if stage == "generatejitconfig" {
-					want = 9
+					want = 10
 				}
 				if total != want || workers > 1 {
 					t.Fatal("failure caused next traffic", total, want, workers)
@@ -243,9 +243,9 @@ func TestJITBoundaryStrictWireObservations(t *testing.T) {
 					t.Fatal("incomplete/nonzero/foreign wire observation admitted")
 				}
 				jit, workers, total := f.counts()
-				want := 7
+				want := 8
 				if stage == "worker" {
-					want = 8
+					want = 9
 				}
 				if jit != 0 || workers != 0 || total != want {
 					t.Fatal("wire refusal crossed next traffic", jit, workers, total, want)
@@ -438,7 +438,7 @@ func TestJITBoundaryDuplicatePhysicalTupleStops(t *testing.T) {
 				t.Fatal("duplicate test did not stop")
 			}
 			_, workers, total := f.counts()
-			want := map[string]int{"registration-token": 5, "runnerscalesets/7": 7, "agents": 8, "generatejitconfig": 9}[suffix]
+			want := map[string]int{"registration-token": 6, "runnerscalesets/7": 8, "agents": 9, "generatejitconfig": 10}[suffix]
 			if total != want || workers > 1 {
 				t.Fatal("duplicate tuple caused next traffic", total, want, workers)
 			}
@@ -499,7 +499,7 @@ func TestJITBoundaryCompleteJITResponseSchema(t *testing.T) {
 				t.Fatal("invalid JIT schema completed")
 			}
 			_, workers, total := f.counts()
-			if workers != 1 || total != 9 {
+			if workers != 1 || total != 10 {
 				t.Fatal("malformed response caused lookup/retry", workers, total)
 			}
 			events := f.base.j.Events()
@@ -559,7 +559,7 @@ func TestJITBoundaryPostBodyReadCloseAndCancellation(t *testing.T) {
 				t.Fatal("body/lifetime mutation completed")
 			}
 			jit, workers, total := f.counts()
-			if jit != 0 || workers != 1 || total != 8 {
+			if jit != 0 || workers != 1 || total != 9 {
 				t.Fatal("body/lifetime failure crossed physical entry", jit, workers, total)
 			}
 		})

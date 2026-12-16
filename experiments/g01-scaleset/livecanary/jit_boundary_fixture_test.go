@@ -203,7 +203,7 @@ func TestJITBoundaryProtocol(t *testing.T) {
 				if err := runErr; err != nil {
 					t.Fatalf("boundary: %v stages=%v counts=%v", err, jitBoundaryStages(f.base.j.Events()), f.base.requests.Load())
 				}
-				want, forwards := 0, 9
+				want, forwards := 0, 10
 				if phase == "jit-loss" {
 					want = 1
 					forwards++
@@ -243,7 +243,7 @@ func TestJITBoundaryDisconnectStopsWithoutLookup(t *testing.T) {
 		t.Fatal("disconnect completed")
 	}
 	jit, workers, total := f.counts()
-	if jit != 1 || workers != 1 || total != 9 || f.committed != "" {
+	if jit != 1 || workers != 1 || total != 10 || f.committed != "" {
 		t.Fatal("loss caused retry, invented inventory, or automatic post-error GET", jit, workers, total)
 	}
 	last := f.base.j.Events()
@@ -287,8 +287,9 @@ func TestJITBoundaryStorageAndCancellationEveryAppend(t *testing.T) {
 							return err
 						}
 					}
-					if f.run(t, ctx) == nil || stopped < 0 || f.base.requests.Load() != stopped {
-						t.Fatal("storage/lifetime failure allowed later traffic", calls, stopped, f.base.requests.Load())
+					runErr := f.run(t, ctx)
+					if runErr == nil || stopped < 0 || f.base.requests.Load() != stopped {
+						t.Fatalf("storage/lifetime failure allowed later traffic: err=%v writes=%d stopped=%d requests=%d", runErr, calls, stopped, f.base.requests.Load())
 					}
 				})
 			}
