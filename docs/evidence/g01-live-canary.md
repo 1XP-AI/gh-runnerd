@@ -3190,9 +3190,15 @@ Offline regression coverage establishes the checks and lock boundary:
 Default-plus-canary visibility under both credential scopes;
 `TestCreateRechecksPreflightImmediatelyBeforeCreate` injects a policy change
 at the final recheck and confirms that no create call occurs; and
-`TestCreateFinalPreflightCanReadJournal` exercises journal re-entry at that
-boundary. The tagged `g01_pair_fixture` helper, acquisition-loss, drain, and
-ACK-boundary partitions passed with `-race`. The complete
+`TestCreateFinalPreflightCanReadJournal` and
+`TestCreateFinalPreflightCanAppendJournalAndRejectsChangedHistory` exercise
+journal re-entry and fail closed if the history changes at that boundary. The
+tagged `g01_pair_fixture` helper, acquisition-loss, drain, ACK-boundary, and
+separate broker-process partitions passed with `-race`. The command fixtures
+route the new SDK preflight through the G01 controller server and assert its
+query and operation order. `processBrokerHTTP` is the separate G02 broker
+transport; the broker's own exact group-policy check does not make the new
+repository-visible-groups request. The complete
 `experiments/g01-scaleset` module suite passed with Go 1.27.4. Go build and
 module caches were directed to `/Volumes/worktree`.
 

@@ -29,6 +29,9 @@ import (
 	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
 )
 
+// processBrokerHTTP records GitHub REST traffic from the G02 broker. G01's
+// SDKAPI controller preflight uses the paired controller server fixtures, so
+// G01-only reads must not be added to this broker's expected request trace.
 type processBrokerHTTP struct {
 	approval                       *Approval
 	t                              *testing.T

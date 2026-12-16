@@ -180,4 +180,33 @@ func TestCreateFinalPreflightCanReadJournal(t *testing.T) {
 	}
 }
 
+func TestCreateFinalPreflightCanAppendJournalAndRejectsChangedHistory(t *testing.T) {
+	j := &memoryJournal{}
+	f := &fakeAPI{}
+	var appendErr error
+	f.preflightHook = func(call int) error {
+		if call == 2 {
+			appendErr = j.Append(Event{Kind: "preflight-observation"})
+		}
+		return nil
+	}
+	d := Driver{approval(), j, f}
+	done := make(chan error, 1)
+	go func() { done <- d.runForTest(context.Background(), "create") }()
+	select {
+	case err := <-done:
+		if appendErr != nil {
+			t.Fatalf("final preflight could not append a journal observation: %v", appendErr)
+		}
+		if !errors.Is(err, ErrQuarantine) {
+			t.Fatalf("create continued with journal history changed during preflight: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("final preflight deadlocked while trying to append to the journal")
+	}
+	if f.preflightCalls != 2 || f.createCalls != 0 {
+		t.Fatalf("preflight/create calls = %d/%d, want 2/0", f.preflightCalls, f.createCalls)
+	}
+}
+
 func (*memoryJournal) authorize(Approval) (func(), error) { return func() {}, nil }
