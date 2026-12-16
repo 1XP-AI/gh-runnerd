@@ -158,7 +158,7 @@ func (f *ackCommandFixture) serve(w http.ResponseWriter, r *http.Request) bool {
 	set := scaleset.RunnerScaleSet{ID: 7, Name: a.setName(), RunnerGroupID: a.RunnerGroupID, Labels: []scaleset.Label{{Name: a.setName()}}, RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true}, Statistics: &scaleset.RunnerScaleSetStatistic{}}
 	queueAuth := "Bearer synthetic-secret-queue"
 	switch key {
-	case "GET /installation/repositories", "GET /orgs/fixture-org/actions/runner-groups/3/repositories", "GET /repos/fixture-org/canary", "GET /orgs/fixture-org/actions/runner-groups/3":
+	case "GET /installation/repositories", "GET /orgs/fixture-org/actions/runner-groups/3/repositories", "GET /repos/fixture-org/canary", "GET /orgs/fixture-org/actions/runner-groups", "GET /orgs/fixture-org/actions/runner-groups/3":
 		f.checkpoint("preflight", 8)
 		restHeaders()
 		auth("Bearer synthetic-process-installation-token")
@@ -166,6 +166,8 @@ func (f *ackCommandFixture) serve(w http.ResponseWriter, r *http.Request) bool {
 		q := ""
 		if strings.HasSuffix(r.URL.Path, "/repositories") {
 			q = "per_page=100"
+		} else if r.URL.Path == "/orgs/fixture-org/actions/runner-groups" {
+			q = "visible_to_repository=canary"
 		}
 		query(q)
 		acquireLossPreflight(w, r, a)
@@ -531,7 +533,7 @@ func (f *ackCommandFixture) assertSettled() []Event {
 		ack, source = 0, 0
 	}
 	counts := map[string]int{
-		"GET /installation/repositories": 1, "GET /repos/fixture-org/canary": 1, "GET /orgs/fixture-org/actions/runner-groups/3": 1, "GET /orgs/fixture-org/actions/runner-groups/3/repositories": 1,
+		"GET /installation/repositories": 1, "GET /repos/fixture-org/canary": 1, "GET /orgs/fixture-org/actions/runner-groups": 1, "GET /orgs/fixture-org/actions/runner-groups/3": 1, "GET /orgs/fixture-org/actions/runner-groups/3/repositories": 1,
 		"POST /api/v3/orgs/fixture-org/actions/runners/registration-token": 1, "POST /api/v3/actions/runner-registration": 1,
 		"GET " + runtime: 1, "POST " + runtime + "/sessions": 1, "GET /queue": 1,
 	}
@@ -554,7 +556,7 @@ func (f *ackCommandFixture) assertSettled() []Event {
 	if !reflect.DeepEqual(f.counts, counts) {
 		t.Errorf("ACK physical exact operation counts differ: actual=%v want=%v", f.counts, counts)
 	}
-	wantSteps := []string{"GET /installation/repositories", "GET /repos/fixture-org/canary", "GET /orgs/fixture-org/actions/runner-groups/3", "GET /orgs/fixture-org/actions/runner-groups/3/repositories", "POST /api/v3/orgs/fixture-org/actions/runners/registration-token", "POST /api/v3/actions/runner-registration", "GET " + runtime, "POST " + runtime + "/sessions", "GET /queue"}
+	wantSteps := []string{"GET /installation/repositories", "GET /repos/fixture-org/canary", "GET /orgs/fixture-org/actions/runner-groups", "GET /orgs/fixture-org/actions/runner-groups/3", "GET /orgs/fixture-org/actions/runner-groups/3/repositories", "POST /api/v3/orgs/fixture-org/actions/runners/registration-token", "POST /api/v3/actions/runner-registration", "GET " + runtime, "POST " + runtime + "/sessions", "GET /queue"}
 	if source > 0 {
 		wantSteps = append(wantSteps, "GET "+workflowRunFixturePath(f.transport))
 	}

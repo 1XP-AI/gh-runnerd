@@ -59,6 +59,7 @@ type fakeAPI struct {
 	createCalls             int
 	preflightCalls          int
 	failPreflightAt         int
+	preflightHook           func(int) error
 	set                     *scaleset.RunnerScaleSet
 	session                 *fakeSession
 	jitCalls, deleteCalls   int
@@ -69,6 +70,11 @@ type fakeAPI struct {
 
 func (f *fakeAPI) Preflight(context.Context, Approval) error {
 	f.preflightCalls++
+	if f.preflightHook != nil {
+		if err := f.preflightHook(f.preflightCalls); err != nil {
+			return err
+		}
+	}
 	if f.failPreflightAt > 0 && f.preflightCalls == f.failPreflightAt {
 		return errors.New("synthetic preflight policy change")
 	}
@@ -146,6 +152,31 @@ func TestCreateRechecksPreflightImmediatelyBeforeCreate(t *testing.T) {
 	}
 	if f.preflightCalls != 2 || f.createCalls != 0 {
 		t.Fatalf("final preflight/create calls = %d/%d, want 2/0", f.preflightCalls, f.createCalls)
+	}
+}
+
+func TestCreateFinalPreflightCanReadJournal(t *testing.T) {
+	j := &memoryJournal{}
+	f := &fakeAPI{}
+	f.preflightHook = func(call int) error {
+		if call == 2 {
+			_ = j.Events()
+		}
+		return nil
+	}
+	d := Driver{approval(), j, f}
+	done := make(chan error, 1)
+	go func() { done <- d.runForTest(context.Background(), "create") }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("create failed although final preflight could read the journal: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("final preflight deadlocked while trying to read the journal")
+	}
+	if f.preflightCalls != 2 || f.createCalls != 1 {
+		t.Fatalf("preflight/create calls = %d/%d, want 2/1", f.preflightCalls, f.createCalls)
 	}
 }
 

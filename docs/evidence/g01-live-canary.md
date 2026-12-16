@@ -3178,25 +3178,40 @@ workflow restriction independently from repository visibility.
 The offline Scale Set controller preflight now lists runner groups visible to
 the target repository and requires the response to contain exactly the
 approved group ID. Both the repository-scoped and organization-only management
-credential paths apply this check. The create path repeats its complete
-preflight inside the serialized final create boundary immediately before
-calling `CreateScaleSet`; a failed recheck is quarantined and does not call the
-create API.
+credential paths apply this check. After inventory/discovery, the create path
+repeats the complete preflight outside the journal lock and immediately before
+entering the serialized create effect. A failed recheck is rejected before the
+durable create intent and does not call the create API. Keeping the read outside
+the journal lock lets an adapter inspect or append journal observations without
+deadlocking the driver.
 
-Offline regression coverage establishes both checks:
+Offline regression coverage establishes the checks and lock boundary:
 `TestPreflightRejectsAdditionalVisibleRunnerGroups` rejects the observed
-Default-plus-canary visibility under both credential scopes, and
+Default-plus-canary visibility under both credential scopes;
 `TestCreateRechecksPreflightImmediatelyBeforeCreate` injects a policy change
-at the final recheck and confirms that no create call occurs. The
-`experiments/g01-scaleset/livecanary` package suite passed with Go 1.27.4;
-build and module caches were directed off the system disk.
+at the final recheck and confirms that no create call occurs; and
+`TestCreateFinalPreflightCanReadJournal` exercises journal re-entry at that
+boundary. The tagged `g01_pair_fixture` helper, acquisition-loss, drain, and
+ACK-boundary partitions passed with `-race`. The complete
+`experiments/g01-scaleset` module suite passed with Go 1.27.4. Go build and
+module caches were directed to `/Volumes/worktree`.
 
 This only gates this controller's Scale Set creation. It neither changes
 GitHub runner-group policy nor prevents another workflow job in the canary
 repository from targeting the shared Default group. GitHub policy can also
 change after the final read and before the create request; the API offers no
-atomic condition coupling that read to creation. The Default group currently
-remains visible to the private canary, so live eligibility is still **HOLD**.
-No App, group, workflow, credential, Scale Set, runner or host state was
-changed, and no canary was dispatched. Issue #1 remains OPEN and Project #2
-remains In progress.
+atomic condition coupling that read to creation.
+
+Read-only `gh` checks after the owner saved the existing `1XP-AI` App
+installation settings confirmed runner group #3 is selected for only the private
+`gh-runnerd-canary` repository and restricted to
+`canary-runner.yml@e9bc03f29f5c69dec5526bb79f87e62f8851cb58`; it currently has
+zero registered runners. The repository also sees organization runner group #1
+(`Default`), whose visibility is `all` and whose workflow restriction is off.
+The selected callee workflow has no recorded runs. GitHub returned HTTP 403
+when branch-protection state was read, explaining that this private repository
+needs GitHub Pro or must be public; keep the `github.ref_protected` guard.
+The owner-reported App setting change was not written by this code change. No
+workflow was dispatched, and no Scale Set, runner, credential or host-service
+operation was performed. Issue #1 remains OPEN and Project #2 remains In
+progress.

@@ -160,6 +160,8 @@ func newBaselineFixtureWithCreate(t *testing.T, change func(string, any) any, in
 			stage = "source"
 			f.sources.Add(1)
 			body = observationRun(f.a)
+		case r.URL.Path == "/orgs/"+f.a.Organization+"/actions/runner-groups" && r.URL.Query().Get("visible_to_repository") == f.a.Repository:
+			body = map[string]any{"total_count": 1, "runner_groups": []any{map[string]any{"id": f.a.RunnerGroupID}}}
 		default:
 			if f.extra != nil && f.extra(w, r) {
 				return

@@ -184,6 +184,11 @@ func (f *replacementTrace) extra(w http.ResponseWriter, r *http.Request) bool {
 	switch r.URL.Path {
 	case "/installation/repositories", "/orgs/fixture-org/actions/runner-groups/3/repositories":
 		value = map[string]any{"total_count": 1, "repositories": []any{repo}}
+	case "/orgs/fixture-org/actions/runner-groups":
+		if r.URL.Query().Get("visible_to_repository") != a.Repository {
+			return false
+		}
+		value = map[string]any{"total_count": 1, "runner_groups": []any{map[string]any{"id": a.RunnerGroupID}}}
 	case "/repos/fixture-org/canary":
 		value = repo
 	case "/orgs/fixture-org/actions/runner-groups/3":
