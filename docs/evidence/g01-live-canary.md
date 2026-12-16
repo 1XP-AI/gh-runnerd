@@ -2999,3 +2999,62 @@ reported discovery, owned-ID, session-envelope, Docker aliasing, and recovery
 reference cases have focused coverage. No full suite, GitHub write, credential,
 workflow dispatch, Scale Set, runner, or host operation was performed by that
 review. This record does not satisfy live acceptance.
+
+### Private caller to public reusable callee alternative — 2026-12-16
+
+Read-only review considered keeping the private Free-plan
+`1XP-AI/gh-runnerd-canary` caller while calling a public reusable workflow in
+`1XP-AI/gh-runnerd` at a full commit SHA. GitHub documents private callers using
+public reusable workflows when repository and organization Actions policy
+allows it; the reusable-workflow reference can use a full SHA. The `github`
+context in a called workflow still describes the caller. Organization runner
+groups can restrict repository access and pin reusable workflows in their
+workflow allowlist, and the workflow-run REST response example exposes
+`referenced_workflows` entries with path and SHA. These facts make the route
+technically plausible; they do not qualify it for G01.
+
+Independent Luna Max review returned **HOLD**. The current G01 contract and
+source reject or fail to verify the cross-repository callee:
+
+- `experiments/g02-auth/handoff/handoff.go` requires the callee repository to
+  equal the caller repository. `handoff/group_policy.go` also requires the
+  allowlisted workflow to be under the caller repository, and
+  `handoff/policy.go` selects only that same-repository relationship.
+- `experiments/g01-scaleset/livecanary/sdk.go` and `observer_http.go` validate
+  the private caller run identity but do not decode or compare
+  `referenced_workflows` against the exact reviewed public callee path and SHA.
+- In `livecanary/driver.go`, the create phase preflights the repository/group,
+  inventories resources and then creates the Scale Set; it does not call
+  `VerifyRun` before that create effect. `livecanary/probe.go` verifies the
+  associated run when a `JobAvailable` message is observed, before ACK and
+  acquisition. The controller entry does validate a signed handoff before
+  invoking the create driver, so this is not an absent source-level approval
+  gate. Production trust-root custody and evidence that the handoff issuer
+  binds the actual run's `referenced_workflows` to the approved callee remain
+  unqualified.
+- Runner group #3 currently selects only the private canary and blocks public
+  repositories, but its exact workflow allowlist was not independently
+  enumerated. No public `workflow_call` callee or exact candidate SHA has been
+  reviewed for this route.
+
+The caller context means `github.ref_protected` remains false for the current
+unprotected private `main`, even when the called workflow is pinned. Keep the
+existing fail-closed guard. Do not dispatch or configure the group as an
+experiment to discover provider behavior without separate concrete
+authorization. Before reconsidering this route, the implementation and
+independent review must bind the private caller and exact reusable callee,
+validate the observed callee provenance in the approval path, and qualify
+production trust-root custody and issuer behavior before Scale Set/runner
+effects. Exact runner-group behavior, runner allocation ordering,
+runtime/isolation/resources, conditional cleanup and separate live-canary
+authorization remain open.
+
+References: [reusable workflow access and caller context](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations),
+[workflow contexts](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts),
+[runner-group workflow restrictions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),
+and the [workflow-run REST response](https://docs.github.com/en/rest/actions/workflow-runs).
+
+This was documentation-only evidence work. It changed no App, permission,
+repository policy, workflow, runner group, credential, Scale Set, runner or
+host service; no workflow was dispatched. G01 remains OPEN / Project In
+progress.
