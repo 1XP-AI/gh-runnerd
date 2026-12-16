@@ -3095,3 +3095,49 @@ G01 remains OPEN / Project In progress.
 References: GitHub's [runner-group REST API](https://docs.github.com/en/rest/actions/self-hosted-runner-groups)
 returns the `selected_workflows` policy; its [reusable-workflow documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)
 defines caller context for called workflows.
+
+### Exact-run approval as a private Free-plan guard replacement — 2026-12-16
+
+Independent read-only `gpt-5.6-luna` max review of source commit
+`a89a64007dae5d60b720f67997d9363f6de01508` (tree
+`7deca70b488b4909d08fe30392524238c813c974`, identical to `origin/main`
+`e9c3d2f238d8059ef1688ab1f5b3ff8b3ea91cb7`) returned **HOLD** on replacing
+`github.ref_protected == true` with exact-run broker approval. The source
+already verifies substantial run identity before sensitive effects:
+`broker_workflow_observer.go:67-95,134-160` checks the approved run ID, actor,
+head SHA, branch, event, status, attempt, private same-repository identity,
+and exact reusable-callee path/SHA. `broker.go:417-419,595-601` verifies
+workflow provenance before management-token use and again immediately before
+controller handoff. `livecanary/driver.go:604-633` creates the Scale Set only
+after that handoff.
+
+The review found these remaining proof gaps:
+
+- `WorkflowRunID` is supplied in the controller approval
+  (`livecanary/driver.go:26-49`). No dispatch component captures a specific
+  dispatch result and durably binds that run ID to prior authorization. The
+  public `RunBroker` compatibility entry remains inert (`broker_entry.go:313-315`).
+- The run observer compares the approved `WorkflowSHA` with the run's
+  `head_sha`. The workflow `path` suffix is accepted as any syntactically valid
+  ref; it does not establish the immutable commit that supplied the caller
+  workflow definition (`broker_workflow_observer.go:19-48,67-70`).
+- The G01 listener verifies run identity at `JobAvailable` before ACK and
+  acquisition (`livecanary/probe.go:76-88`), but that occurs after Scale Set
+  creation and does not repeat the exact `referenced_workflows` callee check
+  at that boundary.
+- The local caller template contains an unconfigured GitHub-hosted approval
+  environment job (`experiments/g01-canary-assets/canary.yml.template:21-44`).
+  It is not a provisioned authorization gate. The current remote caller has no
+  verified environment approval; a queued workflow alone is not proof that no
+  runner can execute before broker authorization.
+
+Keep the existing protected-ref guard. Before proposing its removal, implement
+and independently review a dispatch-to-approval protocol that binds the exact
+caller-definition commit and path, dispatch result/run ID, actor, ref, attempt,
+and selected callee SHA before any runner-management, Scale Set, JIT, or worker
+effect. It must also prove the ordering against the actual selected workflow
+and runner-group policy. No such dispatcher or production trust-root path is
+currently implemented; the saved combined App remains rejected as a dispatch
+principal. This review does not qualify the workflow, group, or runtime and
+authorizes no live operation. Issue #1 remains OPEN and Project #2 remains In
+progress.
