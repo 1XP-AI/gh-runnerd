@@ -625,6 +625,11 @@ func (d *Driver) run(ctx context.Context, phase string, proof *controllerHandoff
 		return d.createEffectWithLockedHistory(ctx, func(events []Event) error {
 			return validateCreatePreEffectHistory(d.Approval, d.Journal, ctx, proof, inventory, true, events)
 		}, func(c context.Context) (Event, error) {
+			// Runner-group visibility is mutable outside this process. Recheck
+			// the complete remote authority immediately before the create call.
+			if err := d.API.Preflight(c, d.Approval); err != nil {
+				return Event{}, ErrApproval
+			}
 			set, err := d.API.CreateScaleSet(c, &scaleset.RunnerScaleSet{Name: d.Approval.setName(), RunnerGroupID: d.Approval.RunnerGroupID, Labels: []scaleset.Label{{Name: d.Approval.setName(), Type: "System"}}, RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true}})
 			if err != nil || set == nil || set.ID <= 0 || set.Name != d.Approval.setName() || set.RunnerGroupID != d.Approval.RunnerGroupID || !set.RunnerSetting.DisableUpdate {
 				return Event{}, ErrRemote

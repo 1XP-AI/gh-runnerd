@@ -3172,3 +3172,31 @@ changed. Issue #1 remains OPEN and Project #2 remains In progress.
 Reference: GitHub's [runner-group REST API](https://docs.github.com/en/rest/actions/self-hosted-runner-groups)
 defines `visibility: all` as access for all repositories and exposes the
 workflow restriction independently from repository visibility.
+
+### Local fail-closed check for additional visible runner groups — 2026-12-16
+
+The offline Scale Set controller preflight now lists runner groups visible to
+the target repository and requires the response to contain exactly the
+approved group ID. Both the repository-scoped and organization-only management
+credential paths apply this check. The create path repeats its complete
+preflight inside the serialized final create boundary immediately before
+calling `CreateScaleSet`; a failed recheck is quarantined and does not call the
+create API.
+
+Offline regression coverage establishes both checks:
+`TestPreflightRejectsAdditionalVisibleRunnerGroups` rejects the observed
+Default-plus-canary visibility under both credential scopes, and
+`TestCreateRechecksPreflightImmediatelyBeforeCreate` injects a policy change
+at the final recheck and confirms that no create call occurs. The
+`experiments/g01-scaleset/livecanary` package suite passed with Go 1.27.4;
+build and module caches were directed off the system disk.
+
+This only gates this controller's Scale Set creation. It neither changes
+GitHub runner-group policy nor prevents another workflow job in the canary
+repository from targeting the shared Default group. GitHub policy can also
+change after the final read and before the create request; the API offers no
+atomic condition coupling that read to creation. The Default group currently
+remains visible to the private canary, so live eligibility is still **HOLD**.
+No App, group, workflow, credential, Scale Set, runner or host state was
+changed, and no canary was dispatched. Issue #1 remains OPEN and Project #2
+remains In progress.

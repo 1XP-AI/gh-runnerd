@@ -57,6 +57,8 @@ func (j *memoryJournal) appendLocked(e Event) error {
 type fakeAPI struct {
 	API
 	createCalls             int
+	preflightCalls          int
+	failPreflightAt         int
 	set                     *scaleset.RunnerScaleSet
 	session                 *fakeSession
 	jitCalls, deleteCalls   int
@@ -65,7 +67,13 @@ type fakeAPI struct {
 	preflightErr, createErr error
 }
 
-func (f *fakeAPI) Preflight(context.Context, Approval) error { return f.preflightErr }
+func (f *fakeAPI) Preflight(context.Context, Approval) error {
+	f.preflightCalls++
+	if f.failPreflightAt > 0 && f.preflightCalls == f.failPreflightAt {
+		return errors.New("synthetic preflight policy change")
+	}
+	return f.preflightErr
+}
 func (f *fakeAPI) Inventory(context.Context) (string, error) { return "fixture-inventory", nil }
 func (f *fakeAPI) FindScaleSet(context.Context, string, int) (*scaleset.RunnerScaleSet, error) {
 	return nil, nil
@@ -127,6 +135,17 @@ func TestAuthorityMismatchStopsBeforeCreate(t *testing.T) {
 	d := Driver{approval(), &memoryJournal{}, f}
 	if d.runForTest(context.Background(), "create") == nil || f.createCalls != 0 {
 		t.Fatal("creation bypassed remote authority/policy verification")
+	}
+}
+
+func TestCreateRechecksPreflightImmediatelyBeforeCreate(t *testing.T) {
+	f := &fakeAPI{failPreflightAt: 2}
+	d := Driver{approval(), &memoryJournal{}, f}
+	if d.runForTest(context.Background(), "create") == nil {
+		t.Fatal("create continued after the final authority/policy preflight failed")
+	}
+	if f.preflightCalls != 2 || f.createCalls != 0 {
+		t.Fatalf("final preflight/create calls = %d/%d, want 2/0", f.preflightCalls, f.createCalls)
 	}
 }
 

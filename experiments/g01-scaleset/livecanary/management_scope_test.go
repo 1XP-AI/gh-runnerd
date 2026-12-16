@@ -53,6 +53,7 @@ func TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy(t *testing.
 			c := credentials(a)
 			c.ManagementScope, c.Metadata = a.ManagementScope, ""
 			reads := 0
+			visiblePath := "/orgs/" + a.Organization + "/actions/runner-groups"
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				reads++
 				workflow := strings.Contains(r.URL.Path, "/actions/runs/")
@@ -64,7 +65,7 @@ func TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy(t *testing.
 					t.Error("management authority crossed its endpoint boundary")
 				}
 				prefix := "/orgs/" + a.Organization + "/actions/runner-groups/"
-				if !strings.HasPrefix(r.URL.Path, prefix) && !workflow {
+				if !strings.HasPrefix(r.URL.Path, prefix) && r.URL.Path != visiblePath && !workflow {
 					t.Error("organization-only management token attempted repository access")
 					w.WriteHeader(http.StatusForbidden)
 					return
@@ -111,13 +112,15 @@ func TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy(t *testing.
 					}
 				}
 				var body any = group
-				if strings.HasSuffix(r.URL.Path, "/repositories") {
+				if r.URL.Path == visiblePath && r.URL.Query().Get("visible_to_repository") == a.Repository {
+					body = map[string]any{"total_count": 1, "runner_groups": []any{map[string]any{"id": a.RunnerGroupID}}}
+				} else if strings.HasSuffix(r.URL.Path, "/repositories") {
 					body = map[string]any{"total_count": count, "repositories": repos}
 				} else if workflow {
 					body = map[string]any{"id": a.WorkflowRunID, "head_sha": a.WorkflowSHA, "head_branch": "main", "path": a.WorkflowPath + "@main", "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "actor": map[string]any{"id": a.WorkflowActorID}, "repository": repo, "head_repository": repo}
 				}
 				data, _ := json.Marshal(body)
-				if !workflow && !strings.HasSuffix(r.URL.Path, "/repositories") {
+				if !workflow && r.URL.Path != visiblePath && !strings.HasSuffix(r.URL.Path, "/repositories") {
 					if fault == "duplicate-policy" {
 						data = []byte(strings.Replace(string(data), `"default":false`, `"default":true,"default":false`, 1))
 					} else if fault == "folded-policy" {
@@ -131,10 +134,10 @@ func TestOrganizationOnlyPreflightRequiresCompletePrivateGroupPolicy(t *testing.
 			defer server.Close()
 			api := &SDKAPI{rest: server.Client(), baseURL: server.URL, approval: a, credentials: c}
 			err := api.Preflight(context.Background(), a)
-			if (err == nil) != (fault == "") || (fault == "" && reads != 2) {
+			if (err == nil) != (fault == "") || (fault == "" && reads != 3) {
 				t.Fatalf("policy accepted=%v want=%v reads=%d", err == nil, fault == "", reads)
 			}
-			if fault == "" && (api.VerifyRun(context.Background(), a, a.WorkflowRunID) != nil || reads != 3) {
+			if fault == "" && (api.VerifyRun(context.Background(), a, a.WorkflowRunID) != nil || reads != 4) {
 				t.Fatal("organization-only management changed separate workflow verification")
 			}
 		})

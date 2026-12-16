@@ -175,6 +175,23 @@ type repositories struct {
 	Repositories []repository `json:"repositories"`
 }
 
+type visibleRunnerGroup struct {
+	ID int `json:"id"`
+}
+
+type visibleRunnerGroups struct {
+	TotalCount   int                  `json:"total_count"`
+	RunnerGroups []visibleRunnerGroup `json:"runner_groups"`
+}
+
+func (g visibleRunnerGroups) containsOnly(groupID int) bool {
+	return groupID > 0 && g.TotalCount == 1 && len(g.RunnerGroups) == 1 && g.RunnerGroups[0].ID == groupID
+}
+
+func visibleRunnerGroupsPath(approval Approval) string {
+	return "/orgs/" + approval.Organization + "/actions/runner-groups?visible_to_repository=" + url.QueryEscape(approval.Repository)
+}
+
 func (a *SDKAPI) Preflight(ctx context.Context, approval Approval) error {
 	if !approval.GroupPolicy.Valid(approval.Organization+"/"+approval.Repository, approval.WorkflowPath) || a.credentials.validate(approval, time.Now()) != nil {
 		return ErrApproval
@@ -196,6 +213,10 @@ func (a *SDKAPI) Preflight(ctx context.Context, approval Approval) error {
 	}
 	var current repository
 	if a.get(ctx, "/repos/"+approval.Organization+"/"+approval.Repository, a.credentials.InstallationToken, &current) != nil || current.ID != r.ID || current.FullName != r.FullName || !current.Private || current.Fork {
+		return ErrApproval
+	}
+	var visibleGroups visibleRunnerGroups
+	if a.get(ctx, visibleRunnerGroupsPath(approval), a.credentials.InstallationToken, &visibleGroups) != nil || !visibleGroups.containsOnly(approval.RunnerGroupID) {
 		return ErrApproval
 	}
 	var group struct {
