@@ -1606,6 +1606,7 @@ func TestG01DispatchAppProposalPinsCallerIdentityAndCallee(t *testing.T) {
 		"      github.repository == '1XP-AI/gh-runnerd-canary' &&",
 		"      github.ref == 'refs/heads/main' &&",
 		"      github.workflow_ref == '1XP-AI/gh-runnerd-canary/.github/workflows/canary.yml@refs/heads/main' &&",
+		"      github.ref_protected == true &&",
 		"      github.actor_id == 'G01_DISPATCH_APP_BOT_ID' &&",
 		"      github.run_attempt == '1'",
 		"    uses: 1XP-AI/gh-runnerd-canary/.github/workflows/canary-runner.yml@REVIEWED_CALLEE_SHA",
@@ -1614,9 +1615,9 @@ func TestG01DispatchAppProposalPinsCallerIdentityAndCallee(t *testing.T) {
 			t.Errorf("proposed caller is missing required policy %q", required)
 		}
 	}
-	if strings.Contains(caller, "github.ref_protected") || toolingActiveYAMLMappingKeyCount(caller, "uses", -1) != 1 ||
+	if !strings.Contains(caller, "      github.ref_protected == true &&") || toolingActiveYAMLMappingKeyCount(caller, "uses", -1) != 1 ||
 		toolingActiveYAMLMappingKeyCount(caller, "run", -1) != 0 || toolingActiveYAMLLineStart(callerJob, "    environment:") >= 0 {
-		t.Error("proposed caller must use only the actor-bound pinned callee, without an unsupported environment gate or local commands")
+		t.Error("proposed caller must retain the protected-ref guard and use only the actor-bound pinned callee, without an unsupported environment gate or local commands")
 	}
 	for _, placeholder := range []string{"__G01_OWNER_NONCE__", "G01_DISPATCH_APP_BOT_ID", "REVIEWED_CALLEE_SHA"} {
 		if strings.Count(caller, placeholder) != 1 {
@@ -1645,6 +1646,7 @@ func TestG01DispatchAppProposalPinsCallerIdentityAndCallee(t *testing.T) {
 		"      github.event_name == 'workflow_dispatch' &&",
 		"      github.ref == 'refs/heads/main' &&",
 		"      github.workflow_ref == '1XP-AI/gh-runnerd-canary/.github/workflows/canary.yml@refs/heads/main' &&",
+		"      github.ref_protected == true &&",
 		"      github.actor_id == 'G01_DISPATCH_APP_BOT_ID' &&",
 		"      github.run_attempt == '1'",
 		"      group: gh-runnerd-canary",
@@ -1655,9 +1657,9 @@ func TestG01DispatchAppProposalPinsCallerIdentityAndCallee(t *testing.T) {
 			t.Errorf("proposed callee is missing required policy %q", required)
 		}
 	}
-	if strings.Contains(callee, "github.ref_protected") || toolingActiveYAMLMappingKeyCount(callee, "uses", -1) != 0 ||
+	if !strings.Contains(callee, "      github.ref_protected == true &&") || toolingActiveYAMLMappingKeyCount(callee, "uses", -1) != 0 ||
 		toolingActiveYAMLMappingKeyCount(callee, "run", -1) != 2 {
-		t.Error("proposed callee must retain its bounded inline checks without a third-party action or protected-ref requirement")
+		t.Error("proposed callee must retain bounded inline checks and the protected-ref requirement without a third-party action")
 	}
 	if strings.Count(callee, "G01_DISPATCH_APP_BOT_ID") != 1 {
 		t.Error("proposed callee must bind exactly one verified dispatch-App actor placeholder")
