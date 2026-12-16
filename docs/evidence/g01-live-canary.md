@@ -3062,3 +3062,36 @@ This was documentation-only evidence work. It changed no App, permission,
 repository policy, workflow, runner group, credential, Scale Set, runner or
 host service; no workflow was dispatched. G01 remains OPEN / Project In
 progress.
+
+### Canary runner-group and caller pin readback — 2026-12-16
+
+A later read-only `gh` API readback supersedes the earlier note that the group
+workflow allowlist had not been enumerated:
+
+- Organization runner group #3 (`gh-runnerd-canary`) is `selected`, blocks
+  public repositories, and restricts use to workflows. Its selected repository
+  is only `1XP-AI/gh-runnerd-canary`; the selected workflow is exactly
+  `1XP-AI/gh-runnerd-canary/.github/workflows/canary-runner.yml@e9bc03f29f5c69dec5526bb79f87e62f8851cb58`.
+  The group currently has zero registered runners.
+- The private canary repository's `main` is at
+  `3b555b3398fbb2b989df51b031681f95b13a6e33` and reports `protected: false`.
+  Its `canary.yml@main` calls the same `canary-runner.yml` at the exact SHA
+  allowed by group #3. The reusable workflow's runner-job condition requires
+  the caller run to be `workflow_dispatch` from the exact private repository
+  and caller workflow ref, and
+  `github.ref_protected == true` before its runner job can proceed.
+- Read-only requests for `main` branch protection and repository rulesets both
+  returned HTTP 403 with GitHub's message to upgrade to Pro or make the
+  repository public. This private repository currently cannot provide the
+  protected-ref signal required by the workflow under its observed plan.
+
+Keep the `github.ref_protected` check. Do not dispatch or loosen runner-group
+policy to test around this plan restriction. The next live-canary path needs an
+eligible protected caller and a matching reviewed workflow/group policy, plus
+the separate concrete execution authorization. This readback performed no
+workflow dispatch, runner, Scale Set, credential, App or host-service action.
+G01 remains OPEN / Project In progress.
+
+References: GitHub's [runner-group REST API](https://docs.github.com/en/rest/actions/self-hosted-runner-groups)
+returns the `selected_workflows` policy; its [reusable-workflow documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)
+defines caller context for called workflows.
