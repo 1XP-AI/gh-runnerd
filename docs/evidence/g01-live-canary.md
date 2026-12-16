@@ -3141,3 +3141,34 @@ currently implemented; the saved combined App remains rejected as a dispatch
 principal. This review does not qualify the workflow, group, or runtime and
 authorizes no live operation. Issue #1 remains OPEN and Project #2 remains In
 progress.
+
+### Default runner-group access to the private canary — 2026-12-16
+
+Read-only `gh` API inventory after the App installation update found an
+additional shared-runner boundary:
+
+- Organization runner group #1 (`Default`) has `visibility: all`,
+  `allows_public_repositories: false`, and `restricted_to_workflows: false`.
+  It contains one online, idle macOS runner. GitHub documents `all` as access
+  for all repositories; the target canary repository is private.
+- Group #3 remains selected for only `1XP-AI/gh-runnerd-canary`, restricted to
+  the single reusable workflow SHA recorded above, and has zero runners.
+- The current canary caller has only one reusable-workflow job, which selects
+  group #3. The callee's protected-ref condition currently fails closed on the
+  unprotected `main`, and the workflow-run inventory is empty. No current run
+  used the Default runner.
+- Because the canary repository can also access the unfiltered Default group,
+  an unreviewed workflow change could add another job that targets an existing
+  shared self-hosted runner. Pinning the reusable callee in group #3 does not
+  constrain jobs scheduled through group #1.
+
+Preserve the Default group and its existing runner; do not change its
+organization-wide visibility or dispatch the canary as a workaround. Any
+plan-compatible caller design must account for the Default-group path as well
+as bind immutable caller code before a runner can receive a job. This is
+read-only evidence; no group, runner, workflow, credential, or host state was
+changed. Issue #1 remains OPEN and Project #2 remains In progress.
+
+Reference: GitHub's [runner-group REST API](https://docs.github.com/en/rest/actions/self-hosted-runner-groups)
+defines `visibility: all` as access for all repositories and exposes the
+workflow restriction independently from repository visibility.
