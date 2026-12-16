@@ -2611,7 +2611,11 @@ func TestPublicWorkflowCapacityContract(t *testing.T) {
 	)
 	for _, job := range []string{"root", "offline", "vuln"} {
 		block := jobs[job]
-		for _, required := range []string{checkout, setupGo, "timeout-minutes: 15", "persist-credentials: false", "cache: false", mainHead, "runs-on: ubuntu-24.04", "GOTOOLCHAIN: go1.27.4", `GOEXPERIMENT: ""`, "go-version-file: go.mod"} {
+		timeout := "timeout-minutes: 15"
+		if job == "offline" {
+			timeout = "timeout-minutes: 20"
+		}
+		for _, required := range []string{checkout, setupGo, timeout, "persist-credentials: false", "cache: false", mainHead, "runs-on: ubuntu-24.04", "GOTOOLCHAIN: go1.27.4", `GOEXPERIMENT: ""`, "go-version-file: go.mod"} {
 			if !strings.Contains(block, required) {
 				t.Errorf("job %s is missing %q", job, required)
 			}
