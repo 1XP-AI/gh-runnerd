@@ -130,6 +130,11 @@ func newJITBoundaryFixture(t *testing.T, phase, variant string) *jitBoundaryFixt
 		switch r.URL.Path {
 		case "/installation/repositories", "/orgs/fixture-org/actions/runner-groups/3/repositories":
 			body = map[string]any{"total_count": 1, "repositories": []any{repo}}
+		case "/orgs/fixture-org/actions/runner-groups":
+			if r.URL.Query().Get("visible_to_repository") != a.Repository {
+				return false
+			}
+			body = map[string]any{"total_count": 1, "runner_groups": []any{map[string]any{"id": a.RunnerGroupID}}}
 		case "/repos/fixture-org/canary":
 			body = repo
 		case "/orgs/fixture-org/actions/runner-groups/3":

@@ -160,6 +160,10 @@ func TestControllerExactGroupPolicyPreflight(t *testing.T) {
 					}
 					group := map[string]any{"id": a.RunnerGroupID, "visibility": "selected", "default": false, "inherited": false, "allows_public_repositories": false, "restricted_to_workflows": true, "selected_workflows": []string{a.GroupPolicy.Workflow}}
 					repo := map[string]any{"id": a.RepositoryID, "full_name": a.Organization + "/" + a.Repository, "private": true, "fork": false, "owner": map[string]any{"login": a.Organization}}
+					if r.URL.Path == "/orgs/"+a.Organization+"/actions/runner-groups" && r.URL.Query().Get("visible_to_repository") == a.Repository {
+						_ = json.NewEncoder(w).Encode(map[string]any{"total_count": 1, "runner_groups": []any{map[string]any{"id": a.RunnerGroupID}}})
+						return
+					}
 					if strings.HasSuffix(r.URL.Path, "/repositories") {
 						_ = json.NewEncoder(w).Encode(map[string]any{"total_count": 1, "repositories": []any{repo}})
 						return

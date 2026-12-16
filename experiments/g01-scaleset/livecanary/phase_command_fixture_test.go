@@ -212,6 +212,11 @@ func TestExperimentalActualCommandBrokerReceiver(t *testing.T) {
 						body = map[string]any{"total_count": 1, "repositories": []any{repo}}
 					case "/repos/fixture-org/canary":
 						body = repo
+					case "/orgs/fixture-org/actions/runner-groups":
+						if r.URL.Query().Get("visible_to_repository") != a.Repository {
+							return false
+						}
+						body = map[string]any{"total_count": 1, "runner_groups": []any{map[string]any{"id": a.RunnerGroupID}}}
 					case "/orgs/fixture-org/actions/runner-groups/3":
 						body = map[string]any{"id": 3, "visibility": "selected", "default": false, "allows_public_repositories": false, "inherited": false}
 						if a.GroupPolicy.Version == 2 {

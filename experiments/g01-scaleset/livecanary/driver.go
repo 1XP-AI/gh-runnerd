@@ -622,6 +622,15 @@ func (d *Driver) run(ctx context.Context, phase string, proof *controllerHandoff
 		if validateCreatePreEffectHistory(d.Approval, d.Journal, ctx, proof, inventory, false, d.Journal.Events()) != nil {
 			return ErrQuarantine
 		}
+		// Runner-group visibility is mutable outside this process. Recheck the
+		// complete remote authority after discovery, before durable create intent.
+		// Keep this read outside the journal lock because adapters may inspect or
+		// append observations to the journal while preflighting.
+		if _, err := boundedRead(ctx, func(c context.Context) (bool, error) {
+			return true, d.API.Preflight(c, d.Approval)
+		}); err != nil {
+			return ErrApproval
+		}
 		return d.createEffectWithLockedHistory(ctx, func(events []Event) error {
 			return validateCreatePreEffectHistory(d.Approval, d.Journal, ctx, proof, inventory, true, events)
 		}, func(c context.Context) (Event, error) {

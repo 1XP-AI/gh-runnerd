@@ -280,6 +280,11 @@ func acquireLossPreflight(w http.ResponseWriter, r *http.Request, a Approval) bo
 	switch r.URL.Path {
 	case "/installation/repositories", "/orgs/fixture-org/actions/runner-groups/3/repositories":
 		body = map[string]any{"total_count": 1, "repositories": []any{repo}}
+	case "/orgs/fixture-org/actions/runner-groups":
+		if r.URL.Query().Get("visible_to_repository") != a.Repository {
+			return false
+		}
+		body = map[string]any{"total_count": 1, "runner_groups": []any{map[string]any{"id": a.RunnerGroupID}}}
 	case "/repos/fixture-org/canary":
 		body = repo
 	case "/orgs/fixture-org/actions/runner-groups/3":
@@ -427,7 +432,7 @@ func newCommandQualificationFixture(t *testing.T, controller, broker, variant, p
 			x.steps = append(x.steps, "close")
 			w.WriteHeader(http.StatusNoContent) // a valid close cannot hide an attempt
 			return true
-		case r.Method == "GET" && (path == runtime || path == "/installation/repositories" || path == "/repos/fixture-org/canary" || path == "/orgs/fixture-org/actions/runner-groups/3" || path == "/orgs/fixture-org/actions/runner-groups/3/repositories" || path == workflowRunFixturePath(&processBrokerHTTP{approval: &a})):
+		case r.Method == "GET" && (path == runtime || path == "/installation/repositories" || path == "/repos/fixture-org/canary" || path == "/orgs/fixture-org/actions/runner-groups" || path == "/orgs/fixture-org/actions/runner-groups/3" || path == "/orgs/fixture-org/actions/runner-groups/3/repositories" || path == workflowRunFixturePath(&processBrokerHTTP{approval: &a})):
 			if x.entered > 0 {
 				x.forbidden++
 				t.Error("post-acquire discovery attempted")

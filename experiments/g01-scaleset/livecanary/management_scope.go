@@ -15,6 +15,11 @@ func (a *SDKAPI) preflightOrganizationOnly(ctx context.Context, approval Approva
 	if approval.Validate(time.Now()) != nil {
 		return ErrApproval
 	}
+	var visibleGroups visibleRunnerGroups
+	visible, err := a.observationGET(ctx, visibleRunnerGroupsPath(approval), a.credentials.InstallationToken, "rest_visible_runner_groups", &visibleGroups)
+	if err != nil || visible.Status != http.StatusOK || !visibleGroups.containsOnly(approval.RunnerGroupID) {
+		return ErrApproval
+	}
 	var group struct {
 		RestrictedToWorkflows json.RawMessage `json:"restricted_to_workflows"`
 		SelectedWorkflows     json.RawMessage `json:"selected_workflows"`

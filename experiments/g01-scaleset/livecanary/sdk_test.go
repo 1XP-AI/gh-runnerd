@@ -25,7 +25,7 @@ func credentials(a Approval) Credentials {
 }
 
 func TestAuthoritySplitAndPolicyRejection(t *testing.T) {
-	for _, fault := range []string{"", "public", "other-repo", "all-repos", "default-group", "public-group", "other-group-repo", "workflow-sha", "workflow-repo", "workflow-event"} {
+	for _, fault := range []string{"", "public", "other-repo", "all-repos", "default-group", "public-group", "other-group-repo", "additional-visible-group", "workflow-sha", "workflow-repo", "workflow-event"} {
 		t.Run(fault, func(t *testing.T) {
 			a := approval()
 			c := credentials(a)
@@ -60,6 +60,12 @@ func TestAuthoritySplitAndPolicyRejection(t *testing.T) {
 						repo["id"] = 99
 					}
 					body = map[string]any{"total_count": 1, "repositories": []any{repo}}
+				case r.URL.Path == "/orgs/"+a.Organization+"/actions/runner-groups" && r.URL.Query().Get("visible_to_repository") == a.Repository:
+					groups := []any{map[string]any{"id": a.RunnerGroupID}}
+					if fault == "additional-visible-group" {
+						groups = append(groups, map[string]any{"id": 1})
+					}
+					body = map[string]any{"total_count": len(groups), "runner_groups": groups}
 				case strings.Contains(r.URL.Path, "/runner-groups/"):
 					visibility := "selected"
 					if fault == "all-repos" {
@@ -90,12 +96,59 @@ func TestAuthoritySplitAndPolicyRejection(t *testing.T) {
 	}
 }
 
+func TestPreflightRejectsAdditionalVisibleRunnerGroups(t *testing.T) {
+	for _, scope := range []string{"", organizationOnlyManagementScope} {
+		t.Run(scope, func(t *testing.T) {
+			a := approval()
+			a.ManagementScope = scope
+			c := credentials(a)
+			var visibleGroupReads, targetGroupReads int
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+c.InstallationToken {
+					t.Errorf("preflight request crossed read-only management boundary: %s %s", r.Method, r.URL.Path)
+				}
+				repo := map[string]any{"id": a.RepositoryID, "full_name": a.Organization + "/" + a.Repository, "private": true, "fork": false, "owner": map[string]any{"login": a.Organization}}
+				switch {
+				case r.URL.Path == "/installation/repositories":
+					_ = json.NewEncoder(w).Encode(map[string]any{"total_count": 1, "repositories": []any{repo}})
+				case r.URL.Path == "/repos/"+a.Organization+"/"+a.Repository:
+					_ = json.NewEncoder(w).Encode(repo)
+				case r.URL.Path == "/orgs/"+a.Organization+"/actions/runner-groups" && r.URL.Query().Get("visible_to_repository") == a.Repository:
+					visibleGroupReads++
+					_ = json.NewEncoder(w).Encode(map[string]any{"total_count": 2, "runner_groups": []any{map[string]any{"id": 1}, map[string]any{"id": a.RunnerGroupID}}})
+				case r.URL.Path == "/orgs/"+a.Organization+"/actions/runner-groups/"+fmt.Sprint(a.RunnerGroupID):
+					targetGroupReads++
+					_ = json.NewEncoder(w).Encode(map[string]any{"id": a.RunnerGroupID, "visibility": "selected", "default": false, "allows_public_repositories": false, "inherited": false, "restricted_to_workflows": true, "selected_workflows": []string{a.GroupPolicy.Workflow}})
+				case strings.HasSuffix(r.URL.Path, "/repositories"):
+					_ = json.NewEncoder(w).Encode(map[string]any{"total_count": 1, "repositories": []any{repo}})
+				default:
+					t.Errorf("unexpected preflight read: %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			api := &SDKAPI{rest: server.Client(), baseURL: server.URL, approval: a, credentials: c}
+			if err := api.Preflight(context.Background(), a); err == nil {
+				t.Fatal("preflight accepted a repository-visible runner group outside the approved group")
+			}
+			if visibleGroupReads != 1 {
+				t.Fatalf("visible runner-group reads = %d, want 1", visibleGroupReads)
+			}
+			if targetGroupReads != 0 {
+				t.Fatalf("continued into approved-group checks after finding extra visible groups: reads=%d", targetGroupReads)
+			}
+		})
+	}
+}
+
 func TestPreflightRejectsDuplicateKeysAtEachAuthorityRead(t *testing.T) {
 	a := approval()
 	prefix := "/orgs/" + a.Organization + "/actions/runner-groups/" + fmt.Sprint(a.RunnerGroupID)
+	visiblePath := "/orgs/" + a.Organization + "/actions/runner-groups"
 	repoPath := "/repos/" + a.Organization + "/" + a.Repository
 	repo := fmt.Sprintf(`{"id":%d,"full_name":%q,"private":true,"fork":false,"future":{"large":1e999}}`, a.RepositoryID, a.Organization+"/"+a.Repository)
 	group := fmt.Sprintf(`{"id":%d,"visibility":"selected","default":false,"allows_public_repositories":false,"inherited":false}`, a.RunnerGroupID)
+	visibleGroups := fmt.Sprintf(`{"total_count":1,"runner_groups":[{"id":%d}]}`, a.RunnerGroupID)
 	for _, tc := range []struct {
 		name      string
 		path      string
@@ -104,8 +157,9 @@ func TestPreflightRejectsDuplicateKeysAtEachAuthorityRead(t *testing.T) {
 	}{
 		{name: "installation repository", path: "/installation/repositories", body: fmt.Sprintf(`{"total_count":1,"repositories":[{"id":%d,"id":%d,"full_name":%q,"private":true,"fork":false}]}`, a.RepositoryID, a.RepositoryID, a.Organization+"/"+a.Repository), wantCalls: 1},
 		{name: "repository details", path: repoPath, body: strings.Replace(repo, `"private":true`, `"private":true,"private":true`, 1), wantCalls: 2},
-		{name: "runner group policy", path: prefix, body: strings.Replace(group, `"visibility":"selected"`, `"visibility":"selected","visibility":"selected"`, 1), wantCalls: 3},
-		{name: "group repository membership", path: prefix + "/repositories", body: fmt.Sprintf(`{"total_count":1,"repositories":[{"id":%d,"id":%d,"full_name":%q,"private":true,"fork":false}]}`, a.RepositoryID, a.RepositoryID, a.Organization+"/"+a.Repository), wantCalls: 4},
+		{name: "visible runner groups", path: visiblePath, body: strings.Replace(visibleGroups, `"total_count":1`, `"total_count":1,"total_count":1`, 1), wantCalls: 3},
+		{name: "runner group policy", path: prefix, body: strings.Replace(group, `"visibility":"selected"`, `"visibility":"selected","visibility":"selected"`, 1), wantCalls: 4},
+		{name: "group repository membership", path: prefix + "/repositories", body: fmt.Sprintf(`{"total_count":1,"repositories":[{"id":%d,"id":%d,"full_name":%q,"private":true,"fork":false}]}`, a.RepositoryID, a.RepositoryID, a.Organization+"/"+a.Repository), wantCalls: 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := credentials(a)
@@ -128,6 +182,12 @@ func TestPreflightRejectsDuplicateKeysAtEachAuthorityRead(t *testing.T) {
 						return
 					}
 					_, _ = io.WriteString(w, repo)
+				case visiblePath:
+					if tc.path == r.URL.Path {
+						_, _ = io.WriteString(w, tc.body)
+						return
+					}
+					_, _ = io.WriteString(w, visibleGroups)
 				case prefix:
 					if tc.path == r.URL.Path {
 						_, _ = io.WriteString(w, tc.body)
