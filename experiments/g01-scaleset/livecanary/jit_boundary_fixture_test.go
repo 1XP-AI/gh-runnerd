@@ -35,9 +35,16 @@ type jitBoundaryFixture struct {
 }
 
 func newJITBoundaryFixture(t *testing.T, phase, variant string) *jitBoundaryFixture {
+	return newJITBoundaryFixtureWithGroupPolicy(t, phase, variant, false)
+}
+
+func newJITBoundaryFixtureWithGroupPolicy(t *testing.T, phase, variant string, useGroupPolicy bool) *jitBoundaryFixture {
 	t.Helper()
 	a := approval()
 	a.WorkflowRef = "refs/heads/main"
+	if useGroupPolicy {
+		a.GroupPolicy = handoff.GroupPolicy{Version: 2, OrganizationID: 101, Workflow: a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40)}
+	}
 	if phase == beforeJITPhase {
 		a.Phases = append(a.Phases, phase)
 	}
@@ -138,7 +145,12 @@ func newJITBoundaryFixture(t *testing.T, phase, variant string) *jitBoundaryFixt
 		case "/repos/fixture-org/canary":
 			body = repo
 		case "/orgs/fixture-org/actions/runner-groups/3":
-			body = map[string]any{"id": 3, "visibility": "selected", "default": false, "allows_public_repositories": false, "inherited": false}
+			group := map[string]any{"id": 3, "visibility": "selected", "default": false, "allows_public_repositories": false, "inherited": false}
+			if a.GroupPolicy.Version == 2 {
+				group["restricted_to_workflows"] = true
+				group["selected_workflows"] = []string{a.GroupPolicy.Workflow}
+			}
+			body = group
 		default:
 			return false
 		}
@@ -237,6 +249,37 @@ func TestJITBoundaryProtocol(t *testing.T) {
 		}
 	}
 }
+
+func TestJITBoundaryV2PreflightPermitsWorkflowRunRead(t *testing.T) {
+	for _, tc := range []struct {
+		phase, variant string
+		reads          int
+	}{
+		{beforeJITPhase, "", 6},
+		{"jit-loss", "", 6},
+		{"jit-loss", "org-only", 4},
+	} {
+		t.Run(tc.phase+"/"+tc.variant, func(t *testing.T) {
+			f := newJITBoundaryFixtureWithGroupPolicy(t, tc.phase, tc.variant, true)
+			if err := f.run(t, context.Background()); err != nil {
+				t.Fatalf("v2 preflight failed: %v stages=%v", err, jitBoundaryStages(f.base.j.Events()))
+			}
+			if f.base.sources.Load() != 1 {
+				t.Fatalf("workflow-run verification count=%d, want 1", f.base.sources.Load())
+			}
+			var observedReads *int
+			for _, event := range f.base.j.Events() {
+				if event.JITBoundary != nil && event.JITBoundary.Stage == "preflight" && event.JITBoundary.Outcome == "result" {
+					observedReads = event.JITBoundary.PreflightReads
+				}
+			}
+			if observedReads == nil || *observedReads != tc.reads || !replay(f.base.j.Events()).reserved {
+				t.Fatalf("v2 preflight reads=%v, want %d", observedReads, tc.reads)
+			}
+		})
+	}
+}
+
 func TestJITBoundaryDisconnectStopsWithoutLookup(t *testing.T) {
 	f := newJITBoundaryFixture(t, "jit-loss", "disconnect")
 	if f.run(t, context.Background()) == nil {

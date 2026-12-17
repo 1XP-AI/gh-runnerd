@@ -196,6 +196,12 @@ func (a *SDKAPI) Preflight(ctx context.Context, approval Approval) error {
 	if !approval.GroupPolicy.Valid(approval.Organization+"/"+approval.Repository, approval.WorkflowPath) || a.credentials.validate(approval, time.Now()) != nil {
 		return ErrApproval
 	}
+	// A v2 workflow allowlist pins a reusable callee by SHA. Verify that the
+	// exact active dispatch run actually references that callee before any
+	// Scale Set create path can proceed.
+	if approval.GroupPolicy.Version == 2 && a.VerifyRun(ctx, approval, approval.WorkflowRunID) != nil {
+		return ErrApproval
+	}
 	if approval.ManagementScope == organizationOnlyManagementScope {
 		return a.preflightOrganizationOnly(ctx, approval)
 	}

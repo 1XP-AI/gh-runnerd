@@ -394,7 +394,7 @@ func newCommandQualificationFixture(t *testing.T, controller, broker, variant, p
 			}
 		case r.Method == "DELETE" && path == "/queue/9":
 			x.steps = append(x.steps, "ack")
-			if r.URL.RawQuery != "" || r.Header.Get("Authorization") != x.queueAuthorization || f.base.sources.Load() != 1 {
+			if r.URL.RawQuery != "" || r.Header.Get("Authorization") != x.queueAuthorization || f.base.sources.Load() != 2 {
 				t.Error("physical ACK session/source validation differs")
 			}
 			acquireLossDurableEntry(t, f.base.readEvents(), a, x.sessionID, "ack")

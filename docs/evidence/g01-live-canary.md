@@ -3221,3 +3221,146 @@ The owner-reported App setting change was not written by this code change. No
 workflow was dispatched, and no Scale Set, runner, credential or host-service
 operation was performed. Issue #1 remains OPEN and Project #2 remains In
 progress.
+
+### G01 source-shape and runner-group recheck — 2026-12-17
+
+Read-only `gh` CLI checks confirm the private canary's default branch is
+`main`. Its visible runner-group response contains both group #1 (`Default`,
+`visibility: all`, `default: true`, workflow restrictions off) and group #3
+(selected-only and workflow-restricted). The local preflight accepts only the
+single approved group ID; the live response therefore must fail before the
+approved-group detail check or Scale Set create. This preserves the current
+Default policy and runner.
+
+The focused regression test for the existing fail-closed boundary,
+`TestPreflightRejectsAdditionalVisibleRunnerGroups`, passed. The final-create
+recheck test, `TestCreateRechecksPreflightImmediatelyBeforeCreate`, also passed.
+No live preflight or create request was sent.
+
+PR #202 at `e534517cd66492a1cd4a0c326af00301e36361e5` was a Draft that accepted
+a bare workflow-run `path`. A new negative test reproduced that the bare path
+was accepted even though it omits the workflow-definition ref. The matcher now
+rejects a missing suffix. The focused path, actor, run-state, visible-group,
+and final-create tests passed with Go 1.27.4; Go build and module caches were
+kept on the external work volume. This restores a fail-closed response-shape
+check; it does not prove an immutable caller-definition commit. GitHub
+documents that `workflow_dispatch` uses the last commit of the selected ref
+while the workflow file must exist on the default branch, so `head_sha` alone
+is not a general caller-definition proof. Keep PR #202 Draft and do not merge
+until that source binding is independently established. The full
+`experiments/g01-scaleset` module suite (`go test ./... -count=1`) also passed
+with Go 1.27.4 and external build/module caches.
+
+No runner-group, App, workflow, runner, Scale Set, credential, or host-service
+state was changed, and no workflow was dispatched. The issue remains OPEN and
+Project #2 remains In progress. See GitHub's
+[workflow_dispatch event contract](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+and [workflow-run REST API](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run).
+
+### Immutable workflow-source binding candidate — 2026-12-17
+
+The REST run observer cannot establish immutable workflow-source identity from
+`path`, `head_sha`, and `head_branch` alone. The workflow-run `path` may be bare
+or may include a mutable `@<definition-ref>` suffix. A read-only `gh api`
+inspection of a previously recorded historical canary run returned a bare
+`.github/workflows/canary.yml` path and an empty `referenced_workflows` array;
+that completed baseline run is not current canary acceptance. Separately,
+`workflow_dispatch` associates `GITHUB_SHA` with the last commit on its selected
+ref. Neither response shape nor selected-ref SHA proves that the workflow
+definition itself came from the approved commit. PR #202 currently rejects a
+bare path fail-closed, so it will not accept that observed response shape; this
+does not close the source-provenance gate.
+
+An offline design candidate is a broker-verified GitHub OIDC identity token
+presented by a short-lived admission job before any runner-management or
+Scale-Set effect. The broker would validate the fixed GitHub issuer and a
+request-specific audience, signature and time claims, then bind the approved
+repository ID, run ID and attempt, actor ID, ref, workflow ref and
+`workflow_sha`. For the selected reusable-workflow path, it would also require
+the exact approved `job_workflow_ref` and `job_workflow_sha`. GitHub documents
+`workflow_sha` as the workflow-file commit and `job_workflow_sha` as the
+reusable-workflow-file commit. The existing signed broker receipt and durable
+admission ledger would bind that verified identity to the exact G01 request;
+missing claims, wrong commits, wrong audience, expired tokens and replayed run
+attempts must refuse before credential access or provider effects. Raw OIDC
+tokens must not enter logs, journals, worker environments or repository data.
+
+This is a proposed offline contract, not a verifier implementation, trust-root
+approval, production provenance proof, or authorization to request an OIDC
+token. Signature-key discovery/rotation, issuer trust, audience policy,
+replay-state durability and credential custody still need an independently
+reviewed implementation. OIDC admission also does not constrain arbitrary
+workflow jobs that bypass the broker and target the repository-visible Default
+group. Because Default group #1 remains `visibility: all` with workflow
+restriction disabled, and the private canary's branch protection is unavailable
+under its current plan, no canary job is safe to dispatch while preserving the
+existing Default group unchanged. Keep that group and its runner untouched;
+do not treat this OIDC proposal as clearing the live gate. Issue #1 remains
+OPEN and Project #2 remains In progress.
+
+References: GitHub's [OIDC claim reference](https://docs.github.com/en/actions/reference/security/oidc)
+defines `workflow_sha`, `job_workflow_sha`, `repository_id`, `run_id`,
+`run_attempt`, and `actor_id`; the [workflow_dispatch contract](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+defines the selected-ref SHA behavior. No workflow, group, runner, Scale Set,
+credential, or host-service state was changed, and no token was requested.
+
+An independent `gpt-5.6-luna/max` review found the claim distinction and
+historical bare-path observation accurate, but returned **HOLD for G01
+acceptance and live execution**. Exact issuer/signature/audience/freshness and
+workflow-identity validation, durable replay binding, and enforcement before
+credential/provider effects have not been implemented. The review also
+confirmed that OIDC admission cannot block a separate workflow job from
+targeting visible Default group #1. The documentation is a candidate contract,
+not proof that its controls exist.
+
+### V2 preflight requires the pinned reusable callee — 2026-12-17
+
+The v2 controller preflight now reads the approved workflow run with the
+verification token before repository or runner-group policy reads. It requires
+exactly one `referenced_workflows` entry whose `path` is the approved
+`repository/workflow@<full-SHA>` and whose resolved `sha` is that same commit.
+The observer follows the existing broker contract and accepts only `path` and
+`sha` in that entry. GitHub's general response example also permits optional
+`ref` metadata; if it appears on a pinned run, this version fails closed until
+the broker and observer contract are revised together. Missing references,
+mutable or mismatched paths, a different SHA, multiple entries, duplicate or
+case-aliased keys, and unknown entry fields are rejected. The top-level
+workflow-run response remains forward-compatible. GitHub documents the
+response shape in its [workflow-run REST API](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run).
+
+`TestVerifyRunRequiresExactPinnedReusableWorkflowReference` covers the wire
+matcher. `TestV2PreflightRejectsMissingCalleeBeforeRunnerGroupLookup` confirms
+that a missing pinned callee stops preflight after the run GET, before any
+runner-group read. `TestControllerExactGroupPolicyPreflight` covers the
+successful and rejected policy paths. The full local G01 module suite passed
+with Go 1.27.4 using the external `/Volumes/worktree` build and module caches.
+
+This binds only the observed reusable callee SHA. It does not establish the
+immutable caller workflow commit or authenticated caller provenance, and it
+does not qualify a live canary. The previously observed historical run had an
+empty reference list and would still be rejected. Default group #1 and its
+runner were not read or changed for this code update; no workflow, runner,
+Scale Set, credential, or host-service operation occurred. Keep issue #1 OPEN
+and Project #2 In progress.
+
+### V2 workflow-run preflight scope and local verification — 2026-12-17
+
+Review found that the v2 Scale Set preflight performs a read-only GET of the
+approved workflow run before repository and runner-group policy reads, but the
+JIT-boundary and session-replacement request scopes permitted only the latter
+reads. Those paths therefore quarantined a valid v2 approval before any
+Scale Set operation. The shared `scopedPreflightRequests` now mirrors the SDK
+preflight read set and authorizes the workflow-run GET only with the separate
+verification token; repository and runner-group reads remain scoped to the
+installation token. The workflow-run path builder is shared by the observer
+and these exact request scopes. v2 JIT and session-replacement regressions
+cover the added read, token boundary, and expected preflight counts. Command
+fixtures now model the additional preflight lookup and pinned-callee response.
+
+The complete local G01 gate passed with Go 1.27.4 using
+`scripts/check-offline-experiments.sh`, scoped to
+`experiments/g01-scaleset` with profile `all`. This includes the script's
+race-test partitions, `go vet`, and synthetic G01 CLI checks.
+This is offline fixture evidence only: no Default group, runner, workflow,
+Scale Set, credential, or host service was read or changed, and no live canary
+was run. Issue #1 remains OPEN and Project #2 remains In progress.

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -158,6 +159,10 @@ func TestControllerExactGroupPolicyPreflight(t *testing.T) {
 						w.WriteHeader(403)
 						return
 					}
+					if r.URL.Path == "/repos/"+a.Organization+"/"+a.Repository+"/actions/runs/"+strconv.FormatInt(a.WorkflowRunID, 10) {
+						_ = json.NewEncoder(w).Encode(approvedReusableWorkflowRun(a))
+						return
+					}
 					group := map[string]any{"id": a.RunnerGroupID, "visibility": "selected", "default": false, "inherited": false, "allows_public_repositories": false, "restricted_to_workflows": true, "selected_workflows": []string{a.GroupPolicy.Workflow}}
 					repo := map[string]any{"id": a.RepositoryID, "full_name": a.Organization + "/" + a.Repository, "private": true, "fork": false, "owner": map[string]any{"login": a.Organization}}
 					if r.URL.Path == "/orgs/"+a.Organization+"/actions/runner-groups" && r.URL.Query().Get("visible_to_repository") == a.Repository {
@@ -230,5 +235,31 @@ func TestControllerExactGroupPolicyPreflight(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestV2PreflightRejectsMissingCalleeBeforeRunnerGroupLookup(t *testing.T) {
+	a := approval()
+	a.GroupPolicy = controllerGroupPolicy()
+	a.GroupPolicy.Workflow = a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40)
+	c := credentials(a)
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		if r.Method != http.MethodGet || r.URL.Path != "/repos/"+a.Organization+"/"+a.Repository+"/actions/runs/5" || r.Header.Get("Authorization") != "Bearer "+c.VerificationToken {
+			t.Errorf("missing callee crossed the run-verification boundary: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		// A valid caller run without the required pinned callee must stop here.
+		_ = json.NewEncoder(w).Encode(observationRun(a))
+	}))
+	defer server.Close()
+	api := &SDKAPI{rest: server.Client(), baseURL: server.URL, approval: a, credentials: c}
+	if err := api.Preflight(context.Background(), a); !errors.Is(err, ErrApproval) {
+		t.Fatalf("preflight accepted a run without its pinned reusable callee: %v", err)
+	}
+	if len(paths) != 1 || paths[0] != "/repos/"+a.Organization+"/"+a.Repository+"/actions/runs/5" {
+		t.Fatalf("preflight continued after missing callee: requests=%v", paths)
 	}
 }

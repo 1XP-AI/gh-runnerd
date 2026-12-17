@@ -98,7 +98,13 @@ func (f *ackCommandFixture) serve(w http.ResponseWriter, r *http.Request) bool {
 	t, a := f.t, f.base.a
 	key := r.Method + " " + r.URL.Path
 	f.counts[key]++
-	if f.counts[key] != 1 {
+	maxAttempts := 1
+	if key == "GET "+workflowRunFixturePath(f.transport) && f.base.a.GroupPolicy.Version == 2 {
+		// v2 verifies the pinned reusable callee during preflight and again
+		// immediately before ACKing a message.
+		maxAttempts = 2
+	}
+	if f.counts[key] > maxAttempts {
 		f.t.Error("ACK repeated physical attempt")
 	}
 	f.steps = append(f.steps, key)
@@ -234,13 +240,18 @@ func (f *ackCommandFixture) serve(w http.ResponseWriter, r *http.Request) bool {
 		// A map ensures a present numeric zero before the SDK DTO can collapse it.
 		reply(200, map[string]any{"messageId": f.message, "messageType": "RunnerScaleSetJobMessages", "body": string(body), "statistics": stats})
 	case "GET " + workflowRunFixturePath(f.transport):
-		f.checkpoint("source", 15)
+		sourceRead := f.counts[key]
+		if a.GroupPolicy.Version == 2 && sourceRead == 1 {
+			f.checkpoint("preflight-source", 8)
+		} else {
+			f.checkpoint("source", 15)
+		}
 		restHeaders()
 		query("")
 		empty()
 		auth("Bearer " + f.base.api.credentials.VerificationToken)
-		run := observationRun(a)
-		if f.variant == "foreign-source" {
+		run := approvedReusableWorkflowRun(a)
+		if f.variant == "foreign-source" && (a.GroupPolicy.Version != 2 || sourceRead > 1) {
 			run["head_sha"] = strings.Repeat("b", 40)
 		}
 		reply(200, run)
@@ -525,13 +536,18 @@ func (f *ackCommandFixture) assertSettled() []Event {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	runtime := "/tenant/_apis/runtime/runnerscalesets/7"
-	ack, source, close := 1, 1, 1
+	ack, messageSource, close := 1, 1, 1
 	if f.variant == "foreign-source" {
 		ack, close = 0, 0
 	}
 	if f.variant == "empty" {
-		ack, source = 0, 0
+		ack, messageSource = 0, 0
 	}
+	preflightSource := 0
+	if f.base.a.GroupPolicy.Version == 2 {
+		preflightSource = 1
+	}
+	source := preflightSource + messageSource
 	counts := map[string]int{
 		"GET /installation/repositories": 1, "GET /repos/fixture-org/canary": 1, "GET /orgs/fixture-org/actions/runner-groups": 1, "GET /orgs/fixture-org/actions/runner-groups/3": 1, "GET /orgs/fixture-org/actions/runner-groups/3/repositories": 1,
 		"POST /api/v3/orgs/fixture-org/actions/runners/registration-token": 1, "POST /api/v3/actions/runner-registration": 1,
@@ -556,8 +572,12 @@ func (f *ackCommandFixture) assertSettled() []Event {
 	if !reflect.DeepEqual(f.counts, counts) {
 		t.Errorf("ACK physical exact operation counts differ: actual=%v want=%v", f.counts, counts)
 	}
-	wantSteps := []string{"GET /installation/repositories", "GET /repos/fixture-org/canary", "GET /orgs/fixture-org/actions/runner-groups", "GET /orgs/fixture-org/actions/runner-groups/3", "GET /orgs/fixture-org/actions/runner-groups/3/repositories", "POST /api/v3/orgs/fixture-org/actions/runners/registration-token", "POST /api/v3/actions/runner-registration", "GET " + runtime, "POST " + runtime + "/sessions", "GET /queue"}
-	if source > 0 {
+	wantSteps := []string{}
+	if preflightSource > 0 {
+		wantSteps = append(wantSteps, "GET "+workflowRunFixturePath(f.transport))
+	}
+	wantSteps = append(wantSteps, "GET /installation/repositories", "GET /repos/fixture-org/canary", "GET /orgs/fixture-org/actions/runner-groups", "GET /orgs/fixture-org/actions/runner-groups/3", "GET /orgs/fixture-org/actions/runner-groups/3/repositories", "POST /api/v3/orgs/fixture-org/actions/runners/registration-token", "POST /api/v3/actions/runner-registration", "GET "+runtime, "POST "+runtime+"/sessions", "GET /queue")
+	if messageSource > 0 {
 		wantSteps = append(wantSteps, "GET "+workflowRunFixturePath(f.transport))
 	}
 	if ack > 0 {

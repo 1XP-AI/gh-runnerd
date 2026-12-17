@@ -295,8 +295,9 @@ func (f *ackCommandFixture) assertOriginalContextSettled() []Event {
 		}
 		f.t.Errorf("original context full settled events count=%d want=%d", len(events), len(want))
 	}
-	counts := map[string]int{"GET /installation/repositories": 1, "GET /repos/fixture-org/canary": 1, "GET /orgs/fixture-org/actions/runner-groups": 1, "GET /orgs/fixture-org/actions/runner-groups/3": 1, "GET /orgs/fixture-org/actions/runner-groups/3/repositories": 1, "POST /api/v3/orgs/fixture-org/actions/runners/registration-token": 1, "POST /api/v3/actions/runner-registration": 1, "GET " + runtime: 1, "POST " + runtime + "/sessions": 1, "GET /queue": 1, "GET " + workflowRunFixturePath(f.transport): 1, "DELETE /queue/9": 1}
-	steps := []string{"GET /installation/repositories", "GET /repos/fixture-org/canary", "GET /orgs/fixture-org/actions/runner-groups", "GET /orgs/fixture-org/actions/runner-groups/3", "GET /orgs/fixture-org/actions/runner-groups/3/repositories", "POST /api/v3/orgs/fixture-org/actions/runners/registration-token", "POST /api/v3/actions/runner-registration", "GET " + runtime, "POST " + runtime + "/sessions", "GET /queue", "GET " + workflowRunFixturePath(f.transport), "DELETE /queue/9"}
+	workflowRun := "GET " + workflowRunFixturePath(f.transport)
+	counts := map[string]int{"GET /installation/repositories": 1, "GET /repos/fixture-org/canary": 1, "GET /orgs/fixture-org/actions/runner-groups": 1, "GET /orgs/fixture-org/actions/runner-groups/3": 1, "GET /orgs/fixture-org/actions/runner-groups/3/repositories": 1, "POST /api/v3/orgs/fixture-org/actions/runners/registration-token": 1, "POST /api/v3/actions/runner-registration": 1, "GET " + runtime: 1, "POST " + runtime + "/sessions": 1, "GET /queue": 1, workflowRun: 2, "DELETE /queue/9": 1}
+	steps := []string{workflowRun, "GET /installation/repositories", "GET /repos/fixture-org/canary", "GET /orgs/fixture-org/actions/runner-groups", "GET /orgs/fixture-org/actions/runner-groups/3", "GET /orgs/fixture-org/actions/runner-groups/3/repositories", "POST /api/v3/orgs/fixture-org/actions/runners/registration-token", "POST /api/v3/actions/runner-registration", "GET " + runtime, "POST " + runtime + "/sessions", "GET /queue", workflowRun, "DELETE /queue/9"}
 	if acquire == 1 {
 		key := "POST " + runtime + "/acquirejobs"
 		counts[key] = 1
@@ -353,7 +354,7 @@ func runOriginalContextCommandCase(t *testing.T, controller, broker, phase, mode
 		f.joinOriginalContextHandlers()
 		f.scanCommandJournals()
 		if trace.err != nil || !trace.target || !trace.acknowledged || !trace.released || !trace.returned {
-			t.Errorf("original context SETUP: accepted=%t target=%t ack=%t release=%t returned=%t err=%t elapsed=%s", trace.connected, trace.target, trace.acknowledged, trace.released, trace.returned, trace.err != nil, trace.elapsed)
+			t.Errorf("original context SETUP: accepted=%t target=%t ack=%t release=%t returned=%t err=%t elapsed=%s physical=%v durable=%d", trace.connected, trace.target, trace.acknowledged, trace.released, trace.returned, trace.err != nil, trace.elapsed, f.steps, len(f.base.readEvents()))
 			return
 		}
 		events = f.assertSettled()

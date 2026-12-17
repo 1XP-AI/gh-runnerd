@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"slices"
 	"sort"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -264,15 +263,7 @@ func (s *replacementScope) preflight() error {
 		return ErrQuarantine
 	}
 	a := s.approval
-	group := "/orgs/" + a.Organization + "/actions/runner-groups/" + strconv.Itoa(a.RunnerGroupID)
-	paths := []string{visibleRunnerGroupsPath(a), group, group + "/repositories?per_page=100"}
-	if a.ManagementScope == "" {
-		paths = append(paths, "/installation/repositories?per_page=100", "/repos/"+a.Organization+"/"+a.Repository)
-	}
-	p := &replacementPermit{scope: s, exact: map[string]string{}, used: map[string]bool{}, atRecord: s.records, operation: "preflight"}
-	for _, path := range paths {
-		p.exact["GET "+s.api.baseURL+path] = "Bearer " + s.credentials.InstallationToken
-	}
+	p := &replacementPermit{scope: s, exact: scopedPreflightRequests(a, s.api.baseURL, s.credentials), used: map[string]bool{}, atRecord: s.records, operation: "preflight"}
 	ctx, cancel := context.WithTimeout(s.ctx, operationTimeout)
 	defer cancel()
 	if s.network.Preflight(p.context(ctx), a) != nil {
@@ -432,7 +423,7 @@ func (l *replacementListener) GetMessage(_ context.Context, last, capacity int) 
 		if e != nil {
 			return fail(ErrApproval)
 		}
-		auth := &replacementPermit{scope: s, exact: map[string]string{"GET " + s.api.baseURL + "/repos/" + s.approval.Organization + "/" + s.approval.Repository + "/actions/runs/" + strconv.FormatInt(s.approval.WorkflowRunID, 10): "Bearer " + s.credentials.VerificationToken}, used: map[string]bool{}, atRecord: s.records, operation: "source", generation: g}
+		auth := &replacementPermit{scope: s, exact: map[string]string{"GET " + s.api.baseURL + workflowRunAPIPath(s.approval, s.approval.WorkflowRunID): "Bearer " + s.credentials.VerificationToken}, used: map[string]bool{}, atRecord: s.records, operation: "source", generation: g}
 		response, e := s.network.observeApprovedRun(auth.context(vctx))
 		vcancel()
 		if e != nil || response.Status != 200 || len(auth.used) != 1 {

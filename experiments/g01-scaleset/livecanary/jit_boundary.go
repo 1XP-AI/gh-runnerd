@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -225,21 +224,13 @@ func (s *jitBoundaryScope) preflight() error {
 		return err
 	}
 	a := s.approval
-	group := "/orgs/" + a.Organization + "/actions/runner-groups/" + strconv.Itoa(a.RunnerGroupID)
-	paths := []string{visibleRunnerGroupsPath(a), group, group + "/repositories?per_page=100"}
-	if a.ManagementScope == "" {
-		paths = append(paths, "/installation/repositories?per_page=100", "/repos/"+a.Organization+"/"+a.Repository)
-	}
-	p := &jitBoundaryPermit{scope: s, exact: map[string]string{}, used: map[string]bool{}, atRecord: s.records}
-	for _, path := range paths {
-		p.exact["GET "+s.api.baseURL+path] = "Bearer " + s.credentials.InstallationToken
-	}
+	p := &jitBoundaryPermit{scope: s, exact: scopedPreflightRequests(a, s.api.baseURL, s.credentials), used: map[string]bool{}, atRecord: s.records}
 	ctx, cancel := context.WithTimeout(s.ctx, operationTimeout)
 	defer cancel()
 	if s.network.Preflight(p.context(ctx), a) != nil || len(p.used) != len(p.exact) {
 		return ErrQuarantine
 	}
-	return s.record(func(r *jitBoundaryRecord) { n := len(paths); r.PreflightReads = &n })
+	return s.record(func(r *jitBoundaryRecord) { n := len(p.exact); r.PreflightReads = &n })
 }
 func (s *jitBoundaryScope) observe(stage string) error {
 	if err := s.record(nil); err != nil {
