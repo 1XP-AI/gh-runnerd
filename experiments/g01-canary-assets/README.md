@@ -8,8 +8,9 @@ Private-repository canary execution is excluded from this scope because
 environment controls are available on Free, but the current public `main` is
 not protected and the existing G01 approval environment is not configured.
 
-Keep these assets inert until the public route is implemented and independently
-reviewed. The route must use only manual `workflow_dispatch`, a protected
+Keep these assets inert until the public route passes independent review and
+its live configuration is verified under separate authorization. The route
+must use only manual `workflow_dispatch`, a protected
 `main`, exact actor and first-attempt checks, immutable caller SHA/path and
 pinned-callee binding, broker-verified environment approval, and a dedicated
 non-Default runner group restricted to the exact public workflow. Do not run
@@ -18,21 +19,25 @@ logs/artifacts, or repurpose Default group #1. Leave private runner group #3
 unchanged. This scope update does not authorize any live GitHub, runner,
 credential, Scale Set, or host-service operation.
 
-The public proposal below remains on **HOLD** until its public-repository/group
-admission, caller-SHA selection, and environment-approval observer pass focused
-offline positive and negative checks and independent security review.
+The public proposal remains inert. Its versioned public repository/group
+admission, immutable caller/callee binding, and environment-approval observer
+now have focused offline positive and negative coverage. Both full-module
+offline checks passed with Go 1.27.4. Independent local security review and
+separately authorized live configuration/acceptance still gate treating it as
+ready. No private-repository live test is part of this scope.
 
 ---
 
-## Historical private-target proposal
+## Archived private-target proposal — excluded from current scope
 
-This directory supplies an auditable workload for the private live experiment.
-It does not install or dispatch a workflow, create a runner group, launch a
-worker, or authorize any live operation. G01 remains open until actual approved
-server/runtime evidence is collected.
+The templates in this section record the earlier private live-test proposal.
+They are not current instructions and must not be rendered, installed, or
+dispatched. Private-repository canary execution is excluded from the current
+Free-plan goal. This archive does not authorize any live operation.
 
-The currently configured G01 target is private `1XP-AI/gh-runnerd-canary`. A
-public-source route below is an inactive candidate, not a configured target.
+The earlier G01 target was private `1XP-AI/gh-runnerd-canary`; private-repository
+execution is now excluded. The public-source route below remains an offline
+candidate, not a configured live target.
 The existing
 `1xp-gh-runnerd-test` App is owned and installed in `1XP-AI`. As of the
 2026-12-16 update below, its installation grants `actions: write`,
@@ -167,14 +172,17 @@ actor/path/ref checks do not bind an immutable caller commit. The alternative
 below keeps caller and callee in the same public repository; it changes the
 trust boundary and is not authorized for installation or execution.
 
-### Public same-repository workflow candidate — inactive
+### Public same-repository workflow candidate — offline implementation
 
 The templates `canary-public-caller.proposal.yml.template` and
 `canary-public-runner.proposal.yml.template` put both workflows in public
 `1XP-AI/gh-runnerd`. This avoids the public-caller/private-callee restriction
-and keeps the caller and callee in one repository. It still fails current
-broker admission because the public repository and public-enabled runner group
-are rejected. It is not a supported route.
+and keeps the caller and callee in one repository. Versioned broker and
+Scale Set policies now admit this profile only when the target and dedicated
+group are public-enabled, the caller and callee SHAs match their approvals,
+and the exact required-reviewer environment has approved the run. These checks
+have offline positive and negative fixtures; they do not verify the live
+GitHub configuration.
 
 Before any installation or dispatch, the proposed route requires all of the
 following:
@@ -209,10 +217,13 @@ verified, do not use this route. No group, ruleset, environment, repository,
 runner, credential, workflow, or Scale Set setting was changed; no workflow was
 dispatched. Default #1 and private group #3 remain untouched.
 
-The initial contract test failed because the candidate caller template was
-absent; after adding both inactive templates it passed with Go 1.27.4. This
-checks the static workflow contract only, not GitHub's runner-group enforcement,
-branch protection, actor identity, broker admission, or live behavior.
+The initial static contract test checked the workflow template only. The newer
+offline observer tests cover repository visibility, public runner-group
+admission, environment reviewer configuration, self-review rejection, branch
+policy, exact approval identity, and caller/callee provenance. They still do
+not verify live branch protection, runner-group settings, environment state,
+actor identity, production trust roots, runtime isolation, or canary behavior.
+Independent review remains required before treating this proposal as ready.
 
 Sources: [public repository ruleset availability](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets),
 [runner group repository and workflow restrictions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),

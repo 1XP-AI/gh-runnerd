@@ -3600,20 +3600,76 @@ unrestricted, with its existing Mac runner. No repository, environment, runner
 group, App, workflow, credential, Scale Set, or host setting was changed.
 
 GitHub's current documentation confirms that public repositories on Free can
-use protected branches, rulesets, and required-reviewer environments. This
-removes the plan-level blocker for a public test; it does not make the current
-public candidate executable. The existing proposal is still held on three
+use protected branches, rulesets, and required-reviewer environments. At the
+time this scope correction was recorded, the public proposal still had three
 offline gaps: (A) signed public-repository and public-enabled dedicated-group
 admission, (B) route-specific proof that the exact caller commit/path is bound
 to the observed run, and (C) broker verification of the exact run's approved
 environment, configured reviewer, self-review setting, and protected-branch
-deployment policy before any management-token mint or Scale Set effect.
+deployment policy before any management-token mint or Scale Set effect. The
+following entry records the offline implementation and test results that
+address those gaps; live configuration and acceptance remain open.
 
 The public workflow must remain manual-only, require protected `main`, bind the
 expected actor and first attempt, pin the reusable callee by full SHA, and use a
 new dedicated non-Default runner group restricted to that exact workflow. Do
-not run fork or pull-request code on it. Resolve A/B/C with focused offline
-positive and negative evidence and independent security review first. No live
-workflow, runner, credential, Scale Set, branch-protection, environment, or
-runner-group operation is authorized by this scope correction. Issue #1 stays
-OPEN and Project #2 stays In progress.
+not run fork or pull-request code on it. Independent review and live gates
+remain required. No live workflow, runner, credential, Scale Set,
+branch-protection, environment, or runner-group operation is authorized by this
+scope correction. Issue #1 stays OPEN and Project #2 stays In progress.
+
+
+### Free-plan public-route offline implementation — 2026-12-18
+
+The offline candidate now has versioned public-repository and public-enabled
+runner-group admission, binds the approved caller request to the exact public
+reusable callee, and requires the exact G01 environment reviewer and an
+approved review for the same workflow run before broker provenance can be
+signed. Scale Set preflight independently checks the public repository, runner
+group, environment reviewer policy, protected-branch deployment policy, and
+that run's approval. Existing private-profile v2/v3 behavior remains supported
+for offline compatibility fixtures; no private-repository live test was run or
+included in this scope.
+
+Go 1.27.4 module checks passed with caches directed to
+`/Volumes/worktree/.cache`:
+
+- `GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache go test ./...` in `experiments/g02-auth`.
+- The same command in `experiments/g01-scaleset`.
+- Focused public-profile and legacy-provenance tests, including positive and
+  negative environment/reviewer cases, passed. `git diff --check` passed.
+
+These are local offline tests, not live qualification. Fresh read-only `gh`
+checks on 2026-12-18 confirmed `1XP-AI/gh-runnerd` is public (repository ID
+`1359970375`), `main` is not protected, the repository has no rulesets, and its
+only Actions environment is `copilot`. No runner group is currently visible to
+that public repository. Group #3 still selects only private
+`1XP-AI/gh-runnerd-canary` and has zero runners. The organization lists only
+Default group #1 and group #3; Default #1 remains the default, unrestricted
+group. No GitHub configuration or runner was changed. The supplied post-save
+App screenshot shows selected repository access for `1XP-AI/gh-runnerd` and
+`1XP-AI/gh-runnerd-canary`; private-repository execution remains out of scope.
+
+Issue #1 is OPEN and Project #2 is In progress. Independent local security
+review is pending. Live acceptance still requires an independently reviewed
+exact source, protected public `main`, a new public-only dedicated runner group
+restricted to the reviewed workflow SHA, the configured required-reviewer
+environment, a trusted disposable runtime and cleanup evidence, and separate
+concrete authorization for the live canary. Preserve Default group #1 and
+private group #3. No push, PR, workflow dispatch, credential, Scale Set,
+runner-group, environment, branch-rule, or host-service operation occurred.
+
+
+### Independent local review triage — 2026-12-18
+
+The independent local Codex review initially returned HOLD with a P1 claiming
+that a valid environment could not pass because `branch_policy` is absent from
+`protection_rules`, plus a P2 about stale status wording. The P1 was rebutted
+against GitHub's documented [Get an environment response](https://docs.github.com/en/rest/deployments/environments#get-an-environment): its example includes a `branch_policy` rule in `protection_rules` and a separate `deployment_branch_policy` object, matching both observers and their fixture. The reviewer withdrew the P1. The P2 wording was corrected above to distinguish the earlier scope snapshot from the later offline implementation record; the reviewer withdrew the P2.
+
+The revised independent verdict is **APPROVE for the offline diff only**. No
+additional blocker was found in policy compatibility, caller/callee binding,
+approval-before-provenance ordering, public admission, or Default-group
+preservation. The reviewer did not rerun tests or recheck GitHub state. This
+does not approve live execution or close G01; the issue and Project remain open
+and In progress pending live acceptance and separate concrete authorization.

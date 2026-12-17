@@ -542,7 +542,7 @@ func (o *OriginalContextFixtureOutput) Bytes() []byte {
 }
 
 func originalContextClaimSource(a Approval) string {
-	if a.GroupPolicy.Version == 2 {
+	if a.GroupPolicy.Version >= 2 {
 		return handoff.ReusableCalleeSource
 	}
 	return "github-rest-workflow-v1"

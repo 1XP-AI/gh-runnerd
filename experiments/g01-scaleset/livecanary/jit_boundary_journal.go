@@ -238,7 +238,7 @@ func (j *FileJournal) replayJITBoundary(events []Event) error {
 			if j.approval.ManagementScope == "" {
 				count = 5
 			}
-			if j.approval.GroupPolicy.Version == 2 {
+			if j.approval.GroupPolicy.Version >= 2 {
 				count++
 			}
 			expected.PreflightReads = &count

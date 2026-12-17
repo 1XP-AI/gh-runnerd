@@ -55,7 +55,7 @@ func (c controllerApproval) validate(a BrokerApproval, now time.Time) error {
 	if c.WorkflowRunID < 0 || (c.WorkflowRunID == 0 && c.WorkflowActorID != 0) || (c.WorkflowRunID > 0 && c.WorkflowActorID <= 0) {
 		return errBroker
 	}
-	if c.RetainScaleSet && (c.GroupPolicy.Version != 2 || c.WorkflowRunID <= 0 || c.WorkflowRef == "" || (a.Phase != "create" && a.Phase != "paired-terminal")) {
+	if c.RetainScaleSet && ((c.GroupPolicy.Version != 2 && c.GroupPolicy.Version != 3) || c.WorkflowRunID <= 0 || c.WorkflowRef == "" || (a.Phase != "create" && a.Phase != "paired-terminal")) {
 		return errBroker
 	}
 	if c.GroupPolicy != a.GroupPolicy || !c.GroupPolicy.Valid(c.Organization+"/"+c.Repository, c.WorkflowPath) {
@@ -328,7 +328,7 @@ func runBrokerWithPrivateHandoff(ctx context.Context, files BrokerFiles, input *
 	if _, err := readBrokerPrivateJSON(files.ApprovalPath, &approval); err != nil || approval.validate(api.now()) != nil {
 		return BrokerResult{}, errBroker
 	}
-	if approval.GroupPolicy.Version == 2 && (assembly == nil || !assembly.experimental) {
+	if approval.GroupPolicy.Version >= 2 && (assembly == nil || !assembly.experimental) {
 		return BrokerResult{}, errBroker
 	}
 	if approval.Mode != "paired-terminal" && (files.WorkerApproval != "" || files.WorkerStateDirectory != "") {

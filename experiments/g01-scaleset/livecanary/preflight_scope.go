@@ -17,13 +17,13 @@ func scopedPreflightRequests(approval Approval, baseURL string, credentials Cred
 		paths = append(paths, "/installation/repositories?per_page=100", "/repos/"+approval.Organization+"/"+approval.Repository)
 	}
 	runPath := workflowRunAPIPath(approval, approval.WorkflowRunID)
-	if approval.GroupPolicy.Version == 2 {
+	if approval.GroupPolicy.Version >= 2 {
 		paths = append(paths, runPath)
 	}
 	permitted := make(map[string]string, len(paths))
 	for _, path := range paths {
 		token := credentials.InstallationToken
-		if approval.GroupPolicy.Version == 2 && path == runPath {
+		if approval.GroupPolicy.Version >= 2 && path == runPath {
 			token = credentials.VerificationToken
 		}
 		permitted["GET "+baseURL+path] = "Bearer " + token

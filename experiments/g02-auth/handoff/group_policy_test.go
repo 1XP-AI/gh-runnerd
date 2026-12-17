@@ -74,3 +74,47 @@ func TestGroupPolicyStrictLiteralAndDigest(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupPolicyV3PublicFreeCanaryPolicy(t *testing.T) {
+	raw := []byte(`{"version":3,"organization_id":101,"workflow":"1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository_visibility":"public","environment_name":"g01-public-canary-approval","environment_reviewer_id":73,"environment_prevent_self_review":true,"environment_protected_branches":true,"environment_branch_ref":"refs/heads/main"}`)
+	var policy GroupPolicy
+	if err := json.Unmarshal(raw, &policy); err != nil {
+		t.Fatalf("valid public v3 policy rejected: %v", err)
+	}
+	if !policy.Valid("1XP-AI/gh-runnerd", ".github/workflows/canary-public-caller.yml") {
+		t.Fatal("valid public canary policy rejected")
+	}
+	r := phasePolicyFixture(t).Grants[0].Request
+	r.Version, r.Source = 2, ReusableCalleeSource
+	r.Repository = "1XP-AI/gh-runnerd"
+	r.WorkflowPath = ".github/workflows/canary-public-caller.yml"
+	r.Callee = CalleeIdentity{Repository: r.Repository, WorkflowPath: ".github/workflows/canary-public-runner.yml", SHA: strings.Repeat("a", 40)}
+	if got := policy.GrantDigest(r, 42, 4, ""); len(got) != 64 {
+		t.Fatal("public v3 policy did not produce a grant digest")
+	}
+
+	for name, mutate := range map[string]func(map[string]any){
+		"private visibility": func(m map[string]any) { m["repository_visibility"] = "private" },
+		"missing environment": func(m map[string]any) { delete(m, "environment_name") },
+		"missing reviewer": func(m map[string]any) { delete(m, "environment_reviewer_id") },
+		"self review allowed": func(m map[string]any) { m["environment_prevent_self_review"] = false },
+		"unprotected deployments": func(m map[string]any) { m["environment_protected_branches"] = false },
+		"workflow ref instead of immutable sha": func(m map[string]any) { m["workflow"] = "1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@main" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			var m map[string]any
+			if err := json.Unmarshal(raw, &m); err != nil {
+				t.Fatal(err)
+			}
+			mutate(m)
+			b, err := json.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var changed GroupPolicy
+			if err = json.Unmarshal(b, &changed); err == nil && changed.Valid("1XP-AI/gh-runnerd", ".github/workflows/canary-public-caller.yml") {
+				t.Fatal("accepted altered public canary policy")
+			}
+		})
+	}
+}

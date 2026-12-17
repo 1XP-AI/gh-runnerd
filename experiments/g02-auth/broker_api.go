@@ -148,7 +148,7 @@ func (a *brokerAPI) callWithBeforeRequest(ctx context.Context, method, path, aut
 type brokerRepository struct {
 	ID       int64  `json:"id"`
 	FullName string `json:"full_name"`
-	Private  bool   `json:"private"`
+	Private  *bool  `json:"private"`
 	Fork     *bool  `json:"fork"`
 	Owner    struct {
 		ID    int64  `json:"id"`
@@ -157,7 +157,8 @@ type brokerRepository struct {
 }
 
 func (r brokerRepository) matches(a BrokerApproval) bool {
-	return r.ID == a.RepositoryID && r.FullName == a.Organization+"/"+a.Repository && r.Private && r.Fork != nil && !*r.Fork && r.Owner.ID == a.OrganizationID && r.Owner.Login == a.Organization
+	expectedPrivate := !a.GroupPolicy.AllowsPublicRepositories()
+	return r.ID == a.RepositoryID && r.FullName == a.Organization+"/"+a.Repository && r.Private != nil && *r.Private == expectedPrivate && r.Fork != nil && !*r.Fork && r.Owner.ID == a.OrganizationID && r.Owner.Login == a.Organization
 }
 
 type brokerRepositories struct {
@@ -199,7 +200,7 @@ func (a *brokerAPI) mint(ctx context.Context, approval BrokerApproval, cred Cred
 }
 
 func (a *brokerAPI) mintReadOnlyWithIntent(ctx context.Context, approval BrokerApproval, cred Credential, beforeRequest func() error) (brokerIssued, error) {
-	if beforeRequest == nil || approval.GroupPolicy.Version != 2 || !approval.GroupPolicy.Valid(approval.Organization+"/"+approval.Repository, "") || approval.GroupPolicy.OrganizationID != approval.OrganizationID {
+	if beforeRequest == nil || (approval.GroupPolicy.Version != 2 && approval.GroupPolicy.Version != 3) || !approval.GroupPolicy.Valid(approval.Organization+"/"+approval.Repository, "") || approval.GroupPolicy.OrganizationID != approval.OrganizationID {
 		return brokerIssued{}, errBroker
 	}
 	return a.mintWithPermissions(ctx, approval, cred, true, beforeRequest, true)
@@ -220,7 +221,7 @@ func (a *brokerAPI) revokeInstallationToken(ctx context.Context, token string) e
 }
 
 func (a *brokerAPI) mintWithPermissions(ctx context.Context, approval BrokerApproval, cred Credential, readOnly bool, beforeRequest func() error, retainRevocationCandidate bool) (brokerIssued, error) {
-	if !approval.GroupPolicy.Valid(approval.Organization+"/"+approval.Repository, "") || (approval.GroupPolicy.Version == 2 && approval.GroupPolicy.OrganizationID != approval.OrganizationID) || (approval.ManagementScope != "" && approval.ManagementScope != organizationOnlyManagementScope) {
+	if !approval.GroupPolicy.Valid(approval.Organization+"/"+approval.Repository, "") || (approval.GroupPolicy.Version >= 2 && approval.GroupPolicy.OrganizationID != approval.OrganizationID) || (approval.ManagementScope != "" && approval.ManagementScope != organizationOnlyManagementScope) {
 		return brokerIssued{}, errBroker
 	}
 	jwt, err := a.github.jwt(cred)
@@ -296,7 +297,7 @@ func (a *brokerAPI) preflight(ctx context.Context, approval BrokerApproval, toke
 		AllowsPublic          *bool           `json:"allows_public_repositories"`
 	}
 	prefix := "/orgs/" + approval.Organization + "/actions/runner-groups/" + strconv.FormatInt(approval.RunnerGroupID, 10)
-	if a.call(ctx, "GET", prefix, auth, nil, 200, &group) != nil || group.ID != approval.RunnerGroupID || group.Name != approval.RunnerGroupName || group.Visibility != "selected" || group.Default == nil || *group.Default || group.Inherited == nil || *group.Inherited || group.AllowsPublic == nil || *group.AllowsPublic {
+	if a.call(ctx, "GET", prefix, auth, nil, 200, &group) != nil || group.ID != approval.RunnerGroupID || group.Name != approval.RunnerGroupName || group.Visibility != "selected" || group.Default == nil || *group.Default || group.Inherited == nil || *group.Inherited || group.AllowsPublic == nil || *group.AllowsPublic != approval.GroupPolicy.AllowsPublicRepositories() {
 		return errBroker
 	}
 	if !approval.GroupPolicy.MatchesObserved(group.RestrictedToWorkflows, group.SelectedWorkflows) {

@@ -195,3 +195,63 @@ func TestPolicyV3GroupApprovalControls(t *testing.T) {
 		})
 	}
 }
+
+func TestPolicyV4BindsPublicFreeEnvironmentPolicy(t *testing.T) {
+	now := time.Now().UTC()
+	p := phasePolicyFixture(t)
+	p.Version, p.Source = 4, ReusableCalleeSource
+	g := &p.Grants[0]
+	g.Request.Version, g.Request.Source = 2, ReusableCalleeSource
+	g.Request.Repository = "1XP-AI/gh-runnerd"
+	g.Request.WorkflowPath = ".github/workflows/canary-public-caller.yml"
+	g.Request.WorkflowRef = "refs/heads/main"
+	g.Request.Callee = CalleeIdentity{Repository: g.Request.Repository, WorkflowPath: ".github/workflows/canary-public-runner.yml", SHA: strings.Repeat("a", 40)}
+	var gp GroupPolicy
+	rawGroup := []byte(`{"version":3,"organization_id":101,"workflow":"1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository_visibility":"public","environment_name":"g01-public-canary-approval","environment_reviewer_id":73,"environment_prevent_self_review":true,"environment_protected_branches":true,"environment_branch_ref":"refs/heads/main"}`)
+	if err := json.Unmarshal(rawGroup, &gp); err != nil {
+		t.Fatalf("decode public group policy: %v", err)
+	}
+	g.GroupPolicySHA256 = gp.GrantDigest(g.Request, g.RepositoryID, 7, "organization-only")
+	if g.GroupPolicySHA256 == "" {
+		t.Fatal("public policy grant digest invalid")
+	}
+	raw, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, _, _, err := DecodePublicPolicy(raw, "broker", now)
+	if err != nil {
+		t.Fatalf("valid v4 rejected: %v", err)
+	}
+	caller := g.Request
+	caller.Callee = CalleeIdentity{}
+	selected, err := decoded.SelectCallee(g.Mode, caller, g.OrganizationID, g.RepositoryID, 7, "organization-only", gp, now)
+	if err != nil || selected.Request != g.Request {
+		t.Fatalf("public Free grant not selected: %+v %v", selected, err)
+	}
+
+	for name, change := range map[string]func(*Request, *GroupPolicy){
+		"caller sha": func(r *Request, _ *GroupPolicy) { r.WorkflowSHA = strings.Repeat("f", 40) },
+		"caller path": func(r *Request, _ *GroupPolicy) { r.WorkflowPath = ".github/workflows/other.yml" },
+		"caller branch": func(r *Request, _ *GroupPolicy) { r.WorkflowRef = "refs/heads/other" },
+		"reviewer": func(_ *Request, policy *GroupPolicy) { policy.EnvironmentReviewerID++ },
+		"environment": func(_ *Request, policy *GroupPolicy) { policy.EnvironmentName = "other" },
+		"visibility downgrade": func(_ *Request, policy *GroupPolicy) { policy.RepositoryVisibility = "private" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := caller
+			policy := gp
+			change(&r, &policy)
+			if _, e := decoded.SelectCallee(g.Mode, r, g.OrganizationID, g.RepositoryID, 7, "organization-only", policy, now); e == nil {
+				t.Fatal("accepted changed public caller or environment authority")
+			}
+		})
+	}
+	legacy := gp
+	legacy.Version = 2
+	legacy.RepositoryVisibility, legacy.EnvironmentName, legacy.EnvironmentBranchRef = "", "", ""
+	legacy.EnvironmentReviewerID, legacy.EnvironmentPreventSelfReview, legacy.EnvironmentProtectedBranches = 0, false, false
+	if _, err := decoded.SelectCallee(g.Mode, caller, g.OrganizationID, g.RepositoryID, 7, "organization-only", legacy, now); err == nil {
+		t.Fatal("v4 accepted the private legacy policy profile")
+	}
+}

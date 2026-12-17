@@ -9,15 +9,41 @@ import (
 // A nonempty v2 policy requires PublicPolicy v3 to bind the invoked reusable
 // callee; the legacy v1 receipt schema remains caller-only.
 type GroupPolicy struct {
-	Version        int    `json:"version"`
-	OrganizationID int64  `json:"organization_id"`
-	Workflow       string `json:"workflow"`
+	Version                      int    `json:"version"`
+	OrganizationID               int64  `json:"organization_id"`
+	Workflow                     string `json:"workflow"`
+	RepositoryVisibility         string `json:"repository_visibility,omitempty"`
+	EnvironmentName              string `json:"environment_name,omitempty"`
+	EnvironmentReviewerID        int64  `json:"environment_reviewer_id,omitempty"`
+	EnvironmentPreventSelfReview bool   `json:"environment_prevent_self_review,omitempty"`
+	EnvironmentProtectedBranches bool   `json:"environment_protected_branches,omitempty"`
+	EnvironmentBranchRef         string `json:"environment_branch_ref,omitempty"`
 }
 
 func (p *GroupPolicy) UnmarshalJSON(data []byte) error {
 	type plain GroupPolicy
+	var header struct {
+		Version int `json:"version"`
+	}
+	if json.Unmarshal(data, &header) != nil {
+		return ErrInvalid
+	}
 	var decoded plain
-	if decodeExactObject(data, &decoded, 1024) != nil || decoded.Version != 2 || decoded.OrganizationID < 1 {
+	if header.Version == 3 {
+		// Seed every v3-only field so decodeExactObject requires its literal
+		// presence. Missing fields must not inherit permissive zero values.
+		decoded = plain{
+			RepositoryVisibility:         "public",
+			EnvironmentName:              "g01-public-canary-approval",
+			EnvironmentReviewerID:        1,
+			EnvironmentPreventSelfReview: true,
+			EnvironmentProtectedBranches: true,
+			EnvironmentBranchRef:         "refs/heads/main",
+		}
+	} else if header.Version != 2 {
+		return ErrInvalid
+	}
+	if decodeExactObject(data, &decoded, 1024) != nil || decoded.OrganizationID < 1 {
 		return ErrInvalid
 	}
 	*p = GroupPolicy(decoded)
@@ -28,7 +54,10 @@ func (p GroupPolicy) Valid(repository, callerPath string) bool {
 	if p == (GroupPolicy{}) {
 		return true
 	}
-	if p.Version != 2 || p.OrganizationID < 1 || !repositoryFullName.MatchString(repository) {
+	if (p.Version != 2 && p.Version != 3) || p.OrganizationID < 1 || !repositoryFullName.MatchString(repository) {
+		return false
+	}
+	if p.Version == 3 && (p.RepositoryVisibility != "public" || !component.MatchString(p.EnvironmentName) || p.EnvironmentName == "." || p.EnvironmentName == ".." || p.EnvironmentReviewerID < 1 || !p.EnvironmentPreventSelfReview || !p.EnvironmentProtectedBranches || p.EnvironmentBranchRef != "refs/heads/main") {
 		return false
 	}
 	parts := strings.Split(p.Workflow, "@")
@@ -47,7 +76,13 @@ func (p GroupPolicy) MatchesObserved(restriction, selected json.RawMessage) bool
 	}
 	var restricted bool
 	var workflows []string
-	return p.Version == 2 && json.Unmarshal(restriction, &restricted) == nil && restricted && json.Unmarshal(selected, &workflows) == nil && len(workflows) == 1 && workflows[0] == p.Workflow
+	return (p.Version == 2 || p.Version == 3) && json.Unmarshal(restriction, &restricted) == nil && restricted && json.Unmarshal(selected, &workflows) == nil && len(workflows) == 1 && workflows[0] == p.Workflow
+}
+
+// AllowsPublicRepositories is true only for the separately versioned public
+// canary profile. Legacy policy versions continue to require a private target.
+func (p GroupPolicy) AllowsPublicRepositories() bool {
+	return p.Version == 3 && p.RepositoryVisibility == "public"
 }
 
 // GrantDigest commits the policy to the whole caller request (including raw
@@ -67,5 +102,9 @@ func (p GroupPolicy) GrantDigest(r Request, repositoryID, groupID int64, managem
 		GroupID         int64       `json:"runner_group_id"`
 		ManagementScope string      `json:"management_scope"`
 	}{p, r, repositoryID, groupID, managementScope})
-	return Digest(append([]byte("gh-runnerd/exact-group-policy/v2\x00"), data...))
+	domain := "gh-runnerd/exact-group-policy/v2\x00"
+	if p.Version == 3 {
+		domain = "gh-runnerd/exact-group-policy/v3\x00"
+	}
+	return Digest(append([]byte(domain), data...))
 }

@@ -31,7 +31,7 @@ func (a *SDKAPI) preflightOrganizationOnly(ctx context.Context, approval Approva
 	}
 	prefix := "/orgs/" + approval.Organization + "/actions/runner-groups/" + strconv.Itoa(approval.RunnerGroupID)
 	observed, err := a.observationGET(ctx, prefix, a.credentials.InstallationToken, "rest_group_policy", &group)
-	if err != nil || observed.Status != http.StatusOK || group.ID != approval.RunnerGroupID || group.Visibility != "selected" || group.Default == nil || *group.Default || group.Inherited == nil || *group.Inherited || group.AllowsPublic == nil || *group.AllowsPublic {
+	if err != nil || observed.Status != http.StatusOK || group.ID != approval.RunnerGroupID || group.Visibility != "selected" || group.Default == nil || *group.Default || group.Inherited == nil || *group.Inherited || group.AllowsPublic == nil || *group.AllowsPublic != approval.GroupPolicy.AllowsPublicRepositories() {
 		return ErrApproval
 	}
 	if !approval.GroupPolicy.MatchesObserved(group.RestrictedToWorkflows, group.SelectedWorkflows) {
@@ -43,7 +43,7 @@ func (a *SDKAPI) preflightOrganizationOnly(ctx context.Context, approval Approva
 		Repositories []struct {
 			ID       int64  `json:"id"`
 			FullName string `json:"full_name"`
-			Private  bool   `json:"private"`
+			Private  *bool  `json:"private"`
 			Fork     *bool  `json:"fork"`
 			Owner    struct {
 				Login string `json:"login"`
@@ -55,7 +55,8 @@ func (a *SDKAPI) preflightOrganizationOnly(ctx context.Context, approval Approva
 		return ErrApproval
 	}
 	repo := allowed.Repositories[0]
-	if repo.ID != approval.RepositoryID || repo.FullName != approval.Organization+"/"+approval.Repository || !repo.Private || repo.Fork == nil || *repo.Fork || repo.Owner.Login != approval.Organization {
+	expectedPrivate := !approval.GroupPolicy.AllowsPublicRepositories()
+	if repo.ID != approval.RepositoryID || repo.FullName != approval.Organization+"/"+approval.Repository || repo.Private == nil || *repo.Private != expectedPrivate || repo.Fork == nil || *repo.Fork || repo.Owner.Login != approval.Organization {
 		return ErrApproval
 	}
 	return nil

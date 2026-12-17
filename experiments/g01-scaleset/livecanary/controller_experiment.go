@@ -22,7 +22,7 @@ type controllerExperimentSelection struct {
 
 func selectControllerExperiment(files PairedTerminalFiles, mode, phase string, now time.Time) (controllerExperimentSelection, error) {
 	p, w, i, e := handoff.DecodePublicPolicy([]byte(controllerExperimentPolicyJSON), "controller", now)
-	if e != nil || p.Version != 3 || p.Source != handoff.ReusableCalleeSource || phase == "cleanup" {
+	if e != nil || (p.Version != 3 && p.Version != 4) || p.Source != handoff.ReusableCalleeSource || phase == "cleanup" {
 		return controllerExperimentSelection{}, ErrApproval
 	}
 	if mode == "controller" {
@@ -43,7 +43,7 @@ func selectControllerExperiment(files PairedTerminalFiles, mode, phase string, n
 	}
 	request.Version, request.Source = 2, handoff.ReusableCalleeSource
 	g, e := p.SelectCallee(mode, request, a.GroupPolicy.OrganizationID, a.RepositoryID, int64(a.RunnerGroupID), a.ManagementScope, a.GroupPolicy, now)
-	if e != nil || g.RepositoryID != a.RepositoryID || (a.GroupPolicy.Version == 2 && g.OrganizationID != a.GroupPolicy.OrganizationID) || g.ExpiresAt.Before(a.ExpiresAt) {
+	if e != nil || g.RepositoryID != a.RepositoryID || (a.GroupPolicy.Version >= 2 && g.OrganizationID != a.GroupPolicy.OrganizationID) || g.ExpiresAt.Before(a.ExpiresAt) {
 		return controllerExperimentSelection{}, ErrApproval
 	}
 	if mode == "paired-terminal" {

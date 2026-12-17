@@ -1,9 +1,5 @@
-# Inactive caller template. Render as .github/workflows/canary.yml beside the
-# candidate reusable callee in the private target. Never install in the public repo.
-# The only target is private 1XP-AI/gh-runnerd-canary on its current Free plan.
-# Its main branch is unprotected, and the pinned callee requires a protected ref.
-# This template must remain uninstalled until a separately reviewed, trusted
-# exact-run controller approval path works within the current plan.
+# ARCHIVED private-target proposal. Private live tests are excluded from the
+# current Free-plan goal. Do not render, install, or dispatch this template.
 # The referenced environment is not configured and would not gate approval.
 name: G01 private protocol canary
 run-name: G01 __G01_OWNER_NONCE__

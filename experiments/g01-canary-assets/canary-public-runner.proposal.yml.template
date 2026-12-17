@@ -34,7 +34,6 @@ jobs:
           test -z "${GH_HOST+x}"
           test -z "${GH_ENTERPRISE_TOKEN+x}"
           test -z "${GH_APP_PRIVATE_KEY+x}"
-          test -f /home/runner/.credentials
           printf '%s\n' 'worker_checks_passed=true'
 
       - name: Emit bounded heartbeat and finish normally

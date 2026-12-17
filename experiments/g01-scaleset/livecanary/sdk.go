@@ -170,9 +170,20 @@ type repository struct {
 	Private  bool   `json:"private"`
 	Fork     bool   `json:"fork"`
 }
+type preflightRepository struct {
+	ID       int64  `json:"id"`
+	FullName string `json:"full_name"`
+	Private  *bool  `json:"private"`
+	Fork     *bool  `json:"fork"`
+}
 type repositories struct {
-	TotalCount   int          `json:"total_count"`
-	Repositories []repository `json:"repositories"`
+	TotalCount   int                   `json:"total_count"`
+	Repositories []preflightRepository `json:"repositories"`
+}
+
+func preflightRepositoryMatches(r preflightRepository, approval Approval) bool {
+	expectedPrivate := !approval.GroupPolicy.AllowsPublicRepositories()
+	return r.ID == approval.RepositoryID && r.FullName == approval.Organization+"/"+approval.Repository && r.Private != nil && *r.Private == expectedPrivate && r.Fork != nil && !*r.Fork
 }
 
 type visibleRunnerGroup struct {
@@ -199,14 +210,14 @@ func (a *SDKAPI) Preflight(ctx context.Context, approval Approval) error {
 	// A v2 workflow allowlist pins a reusable callee by SHA. Verify that the
 	// exact active dispatch run actually references that callee before any
 	// Scale Set create path can proceed.
-	if approval.GroupPolicy.Version == 2 && a.VerifyRun(ctx, approval, approval.WorkflowRunID) != nil {
+	if approval.GroupPolicy.Version >= 2 && a.VerifyRun(ctx, approval, approval.WorkflowRunID) != nil {
 		return ErrApproval
 	}
 	if approval.ManagementScope == organizationOnlyManagementScope {
 		return a.preflightOrganizationOnly(ctx, approval)
 	}
 	var installed repositories
-	// The broker must narrow this temporary token to the one private repository.
+	// The broker must narrow this temporary token to the one policy-approved repository.
 	if a.get(ctx, "/installation/repositories?per_page=100", a.credentials.InstallationToken, &installed) != nil {
 		return ErrApproval
 	}
@@ -214,11 +225,11 @@ func (a *SDKAPI) Preflight(ctx context.Context, approval Approval) error {
 		return ErrApproval
 	}
 	r := installed.Repositories[0]
-	if r.ID != approval.RepositoryID || r.FullName != approval.Organization+"/"+approval.Repository || !r.Private || r.Fork {
+	if !preflightRepositoryMatches(r, approval) {
 		return ErrApproval
 	}
-	var current repository
-	if a.get(ctx, "/repos/"+approval.Organization+"/"+approval.Repository, a.credentials.InstallationToken, &current) != nil || current.ID != r.ID || current.FullName != r.FullName || !current.Private || current.Fork {
+	var current preflightRepository
+	if a.get(ctx, "/repos/"+approval.Organization+"/"+approval.Repository, a.credentials.InstallationToken, &current) != nil || !preflightRepositoryMatches(current, approval) {
 		return ErrApproval
 	}
 	var visibleGroups visibleRunnerGroups
@@ -235,7 +246,7 @@ func (a *SDKAPI) Preflight(ctx context.Context, approval Approval) error {
 		Inherited             *bool           `json:"inherited"`
 	}
 	prefix := "/orgs/" + approval.Organization + "/actions/runner-groups/" + strconv.Itoa(approval.RunnerGroupID)
-	if a.get(ctx, prefix, a.credentials.InstallationToken, &group) != nil || group.ID != approval.RunnerGroupID || group.Visibility != "selected" || (group.Default != nil && *group.Default) || (group.AllowsPublic != nil && *group.AllowsPublic) || (group.Inherited != nil && *group.Inherited) || (approval.GroupPolicy.Version == 2 && (group.Default == nil || group.AllowsPublic == nil || group.Inherited == nil)) {
+	if a.get(ctx, prefix, a.credentials.InstallationToken, &group) != nil || group.ID != approval.RunnerGroupID || group.Visibility != "selected" || (group.Default != nil && *group.Default) || (group.AllowsPublic != nil && *group.AllowsPublic != approval.GroupPolicy.AllowsPublicRepositories()) || (group.Inherited != nil && *group.Inherited) || (approval.GroupPolicy.Version >= 2 && (group.Default == nil || group.AllowsPublic == nil || group.Inherited == nil)) {
 		return ErrApproval
 	}
 	if !approval.GroupPolicy.MatchesObserved(group.RestrictedToWorkflows, group.SelectedWorkflows) {
@@ -243,7 +254,7 @@ func (a *SDKAPI) Preflight(ctx context.Context, approval Approval) error {
 	}
 
 	var allowed repositories
-	if a.get(ctx, prefix+"/repositories?per_page=100", a.credentials.InstallationToken, &allowed) != nil || allowed.TotalCount != 1 || len(allowed.Repositories) != 1 || allowed.Repositories[0].ID != r.ID {
+	if a.get(ctx, prefix+"/repositories?per_page=100", a.credentials.InstallationToken, &allowed) != nil || allowed.TotalCount != 1 || len(allowed.Repositories) != 1 || !preflightRepositoryMatches(allowed.Repositories[0], approval) {
 		return ErrApproval
 	}
 	return nil
@@ -267,7 +278,8 @@ type workflowActor struct {
 }
 
 func matchesApprovedRun(approval Approval, id int64, run workflowRun) bool {
-	return !(run.ID != id || approval.WorkflowActorID <= 0 || run.Actor.ID != approval.WorkflowActorID || run.HeadSHA != approval.WorkflowSHA || !workflowRunHeadBranchMatchesRef(run.HeadBranch, approval.WorkflowRef) || run.Event != "workflow_dispatch" || run.Status != "in_progress" || !workflowRunPathMatches(run.Path, approval.WorkflowPath) || run.RunAttempt != 1 || run.Repository.ID != approval.RepositoryID || run.HeadRepository.ID != approval.RepositoryID || !run.Repository.Private || !run.HeadRepository.Private || run.Repository.Fork || run.HeadRepository.Fork)
+	expectedPrivate := !approval.GroupPolicy.AllowsPublicRepositories()
+	return !(run.ID != id || approval.WorkflowActorID <= 0 || run.Actor.ID != approval.WorkflowActorID || run.HeadSHA != approval.WorkflowSHA || !workflowRunHeadBranchMatchesRef(run.HeadBranch, approval.WorkflowRef) || run.Event != "workflow_dispatch" || run.Status != "in_progress" || !workflowRunPathMatches(run.Path, approval.WorkflowPath) || run.RunAttempt != 1 || run.Repository.ID != approval.RepositoryID || run.HeadRepository.ID != approval.RepositoryID || run.Repository.Private != expectedPrivate || run.HeadRepository.Private != expectedPrivate || run.Repository.Fork || run.HeadRepository.Fork)
 }
 
 func (a *SDKAPI) VerifyRun(ctx context.Context, approval Approval, id int64) error {
