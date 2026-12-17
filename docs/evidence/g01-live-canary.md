@@ -3490,6 +3490,14 @@ group #3 remains selected-only for the private canary and its pinned runner
 workflow, with zero registered runners. The callee still requires
 `github.ref_protected == true`.
 
+The direct read-only command
+`gh api /repos/1XP-AI/gh-runnerd-canary/rulesets` returned HTTP 403 with
+GitHub's message: `Upgrade to GitHub Pro or make this repository public.` A
+separate read of the branch returned `protected: false`, and the environment
+list returned `total_count: 0`. These current responses confirm that the
+private Free-plan target cannot satisfy the checked-in protected-ref gate; no
+setting was changed.
+
 GitHub documents branch protection and rulesets for private repositories as
 requiring Pro, Team or Enterprise. Private-repository environments also require
 Pro, Team or Enterprise; on Free, required reviewers are only available for
