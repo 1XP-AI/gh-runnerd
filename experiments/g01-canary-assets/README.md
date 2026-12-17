@@ -1,5 +1,31 @@
 # Inactive G01 workload assets
 
+## Current Free-plan scope — 2026-12-18
+
+The live-test target is the already-public `1XP-AI/gh-runnerd` repository.
+Private-repository canary execution is excluded from this scope because
+`1XP-AI` uses GitHub Free. Public protected-branch/ruleset and required-reviewer
+environment controls are available on Free, but the current public `main` is
+not protected and the existing G01 approval environment is not configured.
+
+Keep these assets inert until the public route is implemented and independently
+reviewed. The route must use only manual `workflow_dispatch`, a protected
+`main`, exact actor and first-attempt checks, immutable caller SHA/path and
+pinned-callee binding, broker-verified environment approval, and a dedicated
+non-Default runner group restricted to the exact public workflow. Do not run
+fork or pull-request code on the self-hosted worker, expose secrets in public
+logs/artifacts, or repurpose Default group #1. Leave private runner group #3
+unchanged. This scope update does not authorize any live GitHub, runner,
+credential, Scale Set, or host-service operation.
+
+The public proposal below remains on **HOLD** until its public-repository/group
+admission, caller-SHA selection, and environment-approval observer pass focused
+offline positive and negative checks and independent security review.
+
+---
+
+## Historical private-target proposal
+
 This directory supplies an auditable workload for the private live experiment.
 It does not install or dispatch a workflow, create a runner group, launch a
 worker, or authorize any live operation. G01 remains open until actual approved

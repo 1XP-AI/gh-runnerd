@@ -3582,3 +3582,38 @@ These are read-only configuration and inventory observations, not a live
 qualification. No group, runner, workflow, credential, Scale Set, repository,
 or host-service setting was changed. Do not use or modify Default group #1 for
 G01. Issue #1 remains OPEN and Project #2 remains In progress.
+
+
+### Free-plan scope correction — 2026-12-18
+
+The user selected a Free-plan-compatible route and excluded private-repository
+canary execution from G01 acceptance. Use the already-public
+`1XP-AI/gh-runnerd` repository for any future live test. Do not change the
+visibility of `1XP-AI/gh-runnerd-canary`; do not upgrade the organization.
+
+Fresh read-only `gh` checks found public `gh-runnerd/main` at
+`1cbf294e770e568778d4c901800de707abd0ab71`, `protected=false`, and one existing
+Actions environment named `copilot`. That environment is not the proposed G01
+approval environment. Runner group #3 still selects only the private canary
+repository and has no runners; preserve it. Default group #1 remains all-repo,
+unrestricted, with its existing Mac runner. No repository, environment, runner
+group, App, workflow, credential, Scale Set, or host setting was changed.
+
+GitHub's current documentation confirms that public repositories on Free can
+use protected branches, rulesets, and required-reviewer environments. This
+removes the plan-level blocker for a public test; it does not make the current
+public candidate executable. The existing proposal is still held on three
+offline gaps: (A) signed public-repository and public-enabled dedicated-group
+admission, (B) route-specific proof that the exact caller commit/path is bound
+to the observed run, and (C) broker verification of the exact run's approved
+environment, configured reviewer, self-review setting, and protected-branch
+deployment policy before any management-token mint or Scale Set effect.
+
+The public workflow must remain manual-only, require protected `main`, bind the
+expected actor and first attempt, pin the reusable callee by full SHA, and use a
+new dedicated non-Default runner group restricted to that exact workflow. Do
+not run fork or pull-request code on it. Resolve A/B/C with focused offline
+positive and negative evidence and independent security review first. No live
+workflow, runner, credential, Scale Set, branch-protection, environment, or
+runner-group operation is authorized by this scope correction. Issue #1 stays
+OPEN and Project #2 stays In progress.
