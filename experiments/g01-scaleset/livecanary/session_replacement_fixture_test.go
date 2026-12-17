@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
 	"github.com/actions/scaleset"
 	"github.com/google/uuid"
 )
@@ -220,8 +221,15 @@ type replacementFixture struct {
 }
 
 func newReplacementFixture(t *testing.T, variant string) *replacementFixture {
+	return newReplacementFixtureWithGroupPolicy(t, variant, false)
+}
+
+func newReplacementFixtureWithGroupPolicy(t *testing.T, variant string, useGroupPolicy bool) *replacementFixture {
 	a := approval()
 	a.WorkflowRef = "refs/heads/main"
+	if useGroupPolicy {
+		a.GroupPolicy = handoff.GroupPolicy{Version: 2, OrganizationID: 101, Workflow: a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40)}
+	}
 	a.Phases = append(a.Phases, replacementPhase)
 	var original []byte
 	base := newBaselineFixtureWithCreate(t, replacementResponse(a, variant), "", a, func(j *FileJournal) { created, _ := completedHandoffCreate(t, j, a); original = created.snapshot })
@@ -266,6 +274,16 @@ func (f *replacementFixture) run(t *testing.T, ctx context.Context) error {
 	}
 	c, in, issuer := phasePipesDelivered(t, h, payload, payload, "controller", deadlines...)
 	return runControllerProcessHandoffPhase(ctx, f.base.j, h.snapshot, c, in, "controller", replacementPhase, nil, h.request.Source, h.root, issuer, time.Now, func(context.Context, Approval, Credentials) (API, error) { return f.base.api, nil })
+}
+
+func TestSessionReplacementV2PreflightPermitsWorkflowRunRead(t *testing.T) {
+	f := newReplacementFixtureWithGroupPolicy(t, "new202", true)
+	if err := f.run(t, context.Background()); err != nil {
+		t.Fatalf("v2 preflight failed: %v trace=%v", err, f.trace.snapshot())
+	}
+	if f.base.sources.Load() != 2 || !reflect.DeepEqual(f.trace.snapshot(), replacementSuccessTrace) {
+		t.Fatalf("run verification/preflight trace mismatch: sources=%d trace=%v", f.base.sources.Load(), f.trace.snapshot())
+	}
 }
 
 func TestSessionReplacementProtocol(t *testing.T) {

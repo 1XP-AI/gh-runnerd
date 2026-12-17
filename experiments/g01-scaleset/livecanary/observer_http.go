@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -99,7 +98,7 @@ func (a *SDKAPI) observeApprovedRunFor(ctx context.Context, approval Approval, i
 		Repository          observedRepository `json:"repository"`
 		HeadRepository      observedRepository `json:"head_repository"`
 	}
-	out, err := a.observationGET(ctx, "/repos/"+approval.Organization+"/"+approval.Repository+"/actions/runs/"+strconv.FormatInt(id, 10), a.credentials.VerificationToken, "rest_run", &wire)
+	out, err := a.observationGET(ctx, workflowRunAPIPath(approval, id), a.credentials.VerificationToken, "rest_run", &wire)
 	if err != nil || out.Outcome == observationNotFound {
 		return out, err
 	}

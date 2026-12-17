@@ -3342,3 +3342,25 @@ empty reference list and would still be rejected. Default group #1 and its
 runner were not read or changed for this code update; no workflow, runner,
 Scale Set, credential, or host-service operation occurred. Keep issue #1 OPEN
 and Project #2 In progress.
+
+### V2 workflow-run preflight scope and local verification — 2026-12-17
+
+Review found that the v2 Scale Set preflight performs a read-only GET of the
+approved workflow run before repository and runner-group policy reads, but the
+JIT-boundary and session-replacement request scopes permitted only the latter
+reads. Those paths therefore quarantined a valid v2 approval before any
+Scale Set operation. The shared `scopedPreflightRequests` now mirrors the SDK
+preflight read set and authorizes the workflow-run GET only with the separate
+verification token; repository and runner-group reads remain scoped to the
+installation token. The workflow-run path builder is shared by the observer
+and these exact request scopes. v2 JIT and session-replacement regressions
+cover the added read, token boundary, and expected preflight counts. Command
+fixtures now model the additional preflight lookup and pinned-callee response.
+
+The complete local G01 gate passed with Go 1.27.4 using
+`scripts/check-offline-experiments.sh`, scoped to
+`experiments/g01-scaleset` with profile `all`. This includes the script's
+race-test partitions, `go vet`, and synthetic G01 CLI checks.
+This is offline fixture evidence only: no Default group, runner, workflow,
+Scale Set, credential, or host service was read or changed, and no live canary
+was run. Issue #1 remains OPEN and Project #2 remains In progress.

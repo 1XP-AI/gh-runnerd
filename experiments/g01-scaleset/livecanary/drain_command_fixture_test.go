@@ -343,7 +343,7 @@ func newDrainCommandFixture(t *testing.T, controller, broker, variant string) *d
 			x.ack++
 			x.steps = append(x.steps, "ack")
 			query(url.Values{})
-			if x.ack != 1 || x.sources != 1 || r.Header.Get("Authorization") != x.queueAuthorization {
+			if x.ack != 1 || x.sources != 2 || r.Header.Get("Authorization") != x.queueAuthorization {
 				t.Error("physical ACK source/order/authorization differs")
 			}
 			if x.ack > 1 {
@@ -397,7 +397,7 @@ func newDrainCommandFixture(t *testing.T, controller, broker, variant string) *d
 			if r.Header.Get("Authorization") != "Bearer "+f.base.api.credentials.VerificationToken || r.URL.RawQuery != "" {
 				t.Error("source verification authority/query differs")
 			}
-			body(200, observationRun(a))
+			body(200, approvedReusableWorkflowRun(a))
 		case r.Method == http.MethodPost && (r.URL.Path == "/api/v3/orgs/fixture-org/actions/runners/registration-token" || r.URL.Path == "/api/v3/actions/runner-registration" || r.URL.Path == "/actions/runner-registration"):
 			x.bootstrap++
 			if x.open > 0 {
@@ -474,7 +474,11 @@ func (f *drainCommandFixture) assertDrain() []Event {
 	x := &f.x
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	want := []string{"before-set", "before-runner"}
+	want := []string{}
+	if f.base.a.GroupPolicy.Version == 2 {
+		want = append(want, "source-verify")
+	}
+	want = append(want, "before-set", "before-runner")
 	polls, ack, acquire, close := 0, 0, 0, 0
 	if f.variant != "prerequisite-busy" {
 		polls, ack = 1, 1
@@ -500,7 +504,11 @@ func (f *drainCommandFixture) assertDrain() []Event {
 	if f.variant == "prerequisite-busy" {
 		wantReads, wantBootstrap = 1, 2
 	}
-	if x.sets != wantReads || x.runners != wantReads || x.bootstrap != wantBootstrap || x.sources != ack {
+	wantSources := ack
+	if f.base.a.GroupPolicy.Version == 2 {
+		wantSources++ // SDKAPI.Preflight verifies the pinned callee once per phase.
+	}
+	if x.sets != wantReads || x.runners != wantReads || x.bootstrap != wantBootstrap || x.sources != wantSources {
 		t.Errorf("exact before/after/source/bootstrap counts differ: set%d runner%d source%d bootstrap%d", x.sets, x.runners, x.sources, x.bootstrap)
 	}
 	if x.open != wantOpen || x.polls != polls || x.ack != ack || x.close != close || x.forbidden != 0 || !reflect.DeepEqual(x.steps, want) {
