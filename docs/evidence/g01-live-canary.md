@@ -3516,3 +3516,39 @@ would not close those production gates.
 No workflow, repository, group, runner, credential, Scale Set or host setting
 was changed, and no workflow was dispatched. Issue #1 remains OPEN and Project
 #2 remains In progress.
+
+
+### Broker-verifiable environment approval API evidence — 2026-12-17
+
+The 2026-12-17 GitHub REST documentation check found a read-only path to
+observe the human approval required by the inactive public same-repository
+candidate:
+
+- `GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals` returns the review
+  state, approved environment(s), and reviewer user for that exact run.
+- `GET /repos/{owner}/{repo}/environments/{environment_name}` returns
+  protection rules, including required reviewer IDs and the self-review
+  setting. The environment response and deployment-branch-policy endpoints
+  expose branch restrictions.
+- These read operations require repository `Actions: read`. No deployment
+  write permission is needed to observe approval. A pending-deployments GET is
+  also available as an additional fail-closed check.
+
+Therefore GitHub provides enough read-only facts for a broker contract to
+require the expected environment's approval on the exact run, verify the
+approver against the configured reviewer identity, and recheck the environment
+reviewer and branch policy before management-token mint or Scale Set effects.
+This is endpoint-capability evidence only. No API was called for a workflow
+run, no broker observer or test was added, and no approval/environment state
+was verified live. The public candidate remains inactive and review HOLDs A
+(versioned public repo/group admission), B (caller-SHA selection and tests),
+and C (observer implementation and positive/negative tests). The current
+private-only policy remains unchanged. Default group #1 and private group #3
+were not modified; no workflow, group, credential, runner, Scale Set, or host
+service operation occurred. Issue #1 stays OPEN and Project #2 stays In
+progress.
+
+Sources: [workflow-run approval history](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run),
+[get an environment](https://docs.github.com/en/rest/deployments/environments#get-an-environment),
+[get pending deployments](https://docs.github.com/en/rest/actions/workflow-runs#get-pending-deployments-for-a-workflow-run),
+and [deployment branch policies](https://docs.github.com/en/rest/deployments/branch-policies).

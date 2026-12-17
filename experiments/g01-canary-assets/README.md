@@ -216,14 +216,43 @@ workflow run.
   observe the environment deployment or approval-job result. A YAML
   environment reference is not broker admission evidence.
 
+#### C follow-up — the read-only GitHub evidence exists
+
+GitHub exposes a read-only approval-history endpoint for the exact workflow
+run: `GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals`. Its response
+records the approval state, environment(s), and approving user. The broker can
+require an `approved` record for the single expected environment on the exact
+approved run, then match the approving user ID to the configured reviewer
+policy. `GET /repos/{owner}/{repo}/environments/{environment_name}` returns
+the environment protection rules, including required reviewer IDs and the
+self-review setting. Environment branch restrictions are available in the
+environment response and deployment branch-policy endpoints. These reads use
+Actions repository permission `read`; they do not require `Deployments: write`.
+
+This makes C implementable as a fail-closed broker contract. It does not close
+C yet: the broker has no such observer or positive/negative fixtures, and the
+public route still lacks versioned repository/group admission and caller-SHA
+selection. A future implementation must pin the expected environment, reviewer
+identity, and allowed branch policy in independently compiled policy, then
+verify current environment configuration and the exact run's approval before
+any management-token mint or Scale Set effect. Missing, duplicate, stale,
+pending, rejected, wrong-environment, wrong-reviewer, or malformed evidence
+must fail closed. Keep this public proposal inactive until those changes pass
+independent security review.
+
+Sources: [workflow-run approval history](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run),
+[get an environment](https://docs.github.com/en/rest/deployments/environments#get-an-environment),
+[get pending deployments](https://docs.github.com/en/rest/actions/workflow-runs#get-pending-deployments-for-a-workflow-run),
+and [deployment branch policies](https://docs.github.com/en/rest/deployments/branch-policies).
+
 The current private target remains separate: private `main` is unprotected and
 its pinned callee requires `github.ref_protected`, so its current workflow also
 fails closed. Exact offline evidence still needed before another route can be
 proposed is a reviewed A policy, route-specific exact caller-SHA positive and
-negative tests for B, and a C contract that the broker can verify (or a design
-that makes no environment-approval claim). No broker, SDK, or workflow policy
-source was changed for this HOLD. Default #1 and private group #3 are unchanged;
-issue #1 stays OPEN and Project #2 stays In progress.
+negative tests for B, and implementation plus positive/negative tests for the
+broker-verifiable C contract above. No broker, SDK, or workflow policy source
+was changed for this HOLD. Default #1 and private group #3 are unchanged; issue
+#1 stays OPEN and Project #2 stays In progress.
 
 The focused test first failed on the missing actor and first-attempt guards;
 after they were added to both proposal templates, the selected `scripts` tests
