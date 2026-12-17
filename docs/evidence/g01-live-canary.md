@@ -3221,3 +3221,38 @@ The owner-reported App setting change was not written by this code change. No
 workflow was dispatched, and no Scale Set, runner, credential or host-service
 operation was performed. Issue #1 remains OPEN and Project #2 remains In
 progress.
+
+### G01 source-shape and runner-group recheck — 2026-12-17
+
+Read-only `gh` CLI checks confirm the private canary's default branch is
+`main`. Its visible runner-group response contains both group #1 (`Default`,
+`visibility: all`, `default: true`, workflow restrictions off) and group #3
+(selected-only and workflow-restricted). The local preflight accepts only the
+single approved group ID; the live response therefore must fail before the
+approved-group detail check or Scale Set create. This preserves the current
+Default policy and runner.
+
+The focused regression test for the existing fail-closed boundary,
+`TestPreflightRejectsAdditionalVisibleRunnerGroups`, passed. The final-create
+recheck test, `TestCreateRechecksPreflightImmediatelyBeforeCreate`, also passed.
+No live preflight or create request was sent.
+
+PR #202 at `e534517cd66492a1cd4a0c326af00301e36361e5` was a Draft that accepted
+a bare workflow-run `path`. A new negative test reproduced that the bare path
+was accepted even though it omits the workflow-definition ref. The matcher now
+rejects a missing suffix. The focused path, actor, run-state, visible-group,
+and final-create tests passed with Go 1.27.4; Go build and module caches were
+kept on the external work volume. This restores a fail-closed response-shape
+check; it does not prove an immutable caller-definition commit. GitHub
+documents that `workflow_dispatch` uses the last commit of the selected ref
+while the workflow file must exist on the default branch, so `head_sha` alone
+is not a general caller-definition proof. Keep PR #202 Draft and do not merge
+until that source binding is independently established. The full
+`experiments/g01-scaleset` module suite (`go test ./... -count=1`) also passed
+with Go 1.27.4 and external build/module caches.
+
+No runner-group, App, workflow, runner, Scale Set, credential, or host-service
+state was changed, and no workflow was dispatched. The issue remains OPEN and
+Project #2 remains In progress. See GitHub's
+[workflow_dispatch event contract](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+and [workflow-run REST API](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run).

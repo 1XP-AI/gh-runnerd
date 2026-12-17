@@ -16,13 +16,12 @@ var actionsHost = regexp.MustCompile(`^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.actions\.git
 var workflowPath = regexp.MustCompile(`^\.github/workflows/[a-zA-Z0-9_-]+\.ya?ml$`)
 var phases = []string{"create", "before-ack", "after-ack", "before-acquire", "acquire-loss", "jit-loss", "drain", "inspect", "cleanup", "session-replacement", "before-jit"}
 
-// GitHub's workflow-run REST path may include the workflow-definition ref, but
-// observed responses can also contain only the file path. Bind the selected
-// dispatch branch and commit through the run's head fields independently.
+// GitHub's workflow-run REST path can omit the workflow-definition ref. This
+// verifier rejects a bare path because it does not provide that authority
+// field. The suffix is a ref, not an immutable workflow-source commit; the
+// head fields bind the dispatch ref and commit but do not replace a separate
+// caller-source proof.
 func workflowRunPathMatches(path, expectedPath string) bool {
-	if path == expectedPath {
-		return true
-	}
 	prefix := expectedPath + "@"
 	if !strings.HasPrefix(path, prefix) {
 		return false
