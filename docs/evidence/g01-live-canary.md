@@ -3552,3 +3552,24 @@ Sources: [workflow-run approval history](https://docs.github.com/en/rest/actions
 [get an environment](https://docs.github.com/en/rest/deployments/environments#get-an-environment),
 [get pending deployments](https://docs.github.com/en/rest/actions/workflow-runs#get-pending-deployments-for-a-workflow-run),
 and [deployment branch policies](https://docs.github.com/en/rest/deployments/branch-policies).
+
+
+### Read-only runner-group preservation recheck — 2026-12-17
+
+GitHub CLI reads of the organization runner-group objects confirmed the
+pre-experiment baseline:
+
+- Default group #1 is still named `Default`, with `visibility=all`,
+  `restricted_to_workflows=false`, `selected_workflows=[]`, and
+  `default=true`. Its runner inventory contains one online macOS runner, ID
+  93. This runner and group were not changed.
+- Dedicated group #3 is still named `gh-runnerd-canary`, selected-only,
+  non-default, with public repositories disabled and workflow restriction
+  enabled. It selects only `1XP-AI/gh-runnerd-canary` and the full-SHA workflow
+  `1XP-AI/gh-runnerd-canary/.github/workflows/canary-runner.yml@e9bc03f29f5c69dec5526bb79f87e62f8851cb58`.
+  Its runner inventory is empty.
+
+These are read-only configuration and inventory observations, not a live
+qualification. No group, runner, workflow, credential, Scale Set, repository,
+or host-service setting was changed. Do not use or modify Default group #1 for
+G01. Issue #1 remains OPEN and Project #2 remains In progress.
