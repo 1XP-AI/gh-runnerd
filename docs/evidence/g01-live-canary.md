@@ -3490,7 +3490,8 @@ group #3 remains selected-only for the private canary and its pinned runner
 workflow, with zero registered runners. The callee still requires
 `github.ref_protected == true`.
 
-The direct read-only command
+Direct read-only calls to both
+`gh api /repos/1XP-AI/gh-runnerd-canary/branches/main/protection` and
 `gh api /repos/1XP-AI/gh-runnerd-canary/rulesets` returned HTTP 403 with
 GitHub's message: `Upgrade to GitHub Pro or make this repository public.` A
 separate read of the branch returned `protected: false`, and the environment
