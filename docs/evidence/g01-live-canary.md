@@ -3364,3 +3364,33 @@ race-test partitions, `go vet`, and synthetic G01 CLI checks.
 This is offline fixture evidence only: no Default group, runner, workflow,
 Scale Set, credential, or host service was read or changed, and no live canary
 was run. Issue #1 remains OPEN and Project #2 remains In progress.
+
+### Public caller to private reusable workflow is not a supported route — 2026-12-17
+
+A candidate to preserve Default group #1 was to run a protected caller from the
+public `gh-runnerd` repository while keeping the Scale Set canary workflow in
+the private canary repository. Current read-only GitHub CLI checks found the
+public caller repository's `main` unprotected and the private reusable-workflow
+access level set to `none`. GitHub's reusable-workflow access table also says a
+public caller can access only public workflow repositories; the private-repo
+sharing option is limited to private callers. Changing the private repository's
+access level therefore cannot make this public-caller/private-callee route
+eligible.
+
+The opposite direction, a private canary caller invoking a public reusable
+workflow, was reviewed on 2026-12-16 and remains incompatible with the current
+G01 contract: the selected v2 broker grant and group policy bind the callee to
+the caller repository. Supporting that direction would require an independently
+reviewed cross-repository identity and policy change. Neither direction is an
+approved workaround for the unprotected private caller.
+
+The public-caller route was not configured or dispatched. No runner-group,
+Default-group, repository-access, workflow, credential, Scale Set, runner, or
+host-service setting was changed. The repository-level access read returned
+`none`; no permission was broadened. Issue #1 remains OPEN and Project #2
+remains In progress.
+
+References: GitHub's [reusable-workflow access matrix](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#access-to-reusable-workflows)
+limits public callers to public workflow repositories. The [private repository
+Actions access settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#allowing-access-to-components-in-a-private-repository)
+describe sharing access only from private repositories.
