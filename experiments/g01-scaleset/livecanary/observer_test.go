@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
 	"github.com/actions/scaleset"
 )
 
@@ -116,6 +117,16 @@ func observationRun(a Approval) map[string]any {
 	head := map[string]any{"id": a.RepositoryID, "private": true, "fork": false}
 	return map[string]any{"id": a.WorkflowRunID, "head_sha": a.WorkflowSHA, "head_branch": "main", "event": "workflow_dispatch", "status": "in_progress", "path": a.WorkflowPath + "@main", "run_attempt": 1, "actor": map[string]any{"id": a.WorkflowActorID}, "repository": repo, "head_repository": head}
 }
+func approvedReusableWorkflowRun(a Approval) map[string]any {
+	run := observationRun(a)
+	if a.GroupPolicy.Version == 2 {
+		parts := strings.Split(a.GroupPolicy.Workflow, "@")
+		if len(parts) == 2 {
+			run["referenced_workflows"] = []any{map[string]any{"path": a.GroupPolicy.Workflow, "sha": parts[1]}}
+		}
+	}
+	return run
+}
 func observationJob(a Approval) map[string]any {
 	return map[string]any{"id": int64(9007199254740995), "run_id": a.WorkflowRunID, "run_attempt": 1, "head_sha": a.WorkflowSHA, "status": "completed", "conclusion": "success", "runner_id": int64(9007199254740993), "runner_name": "fixture-runner", "runner_group_id": a.RunnerGroupID}
 }
@@ -213,6 +224,66 @@ func TestVerifyRunRejectsBareWorkflowPathWithoutDefinitionRef(t *testing.T) {
 	})
 	if err := api.VerifyRun(context.Background(), a, a.WorkflowRunID); err == nil {
 		t.Fatal("accepted a workflow run with no workflow-definition ref")
+	}
+}
+
+func TestVerifyRunRequiresExactPinnedReusableWorkflowReference(t *testing.T) {
+	a := approval()
+	calleeSHA := strings.Repeat("d", 40)
+	a.GroupPolicy = handoff.GroupPolicy{
+		Version:        2,
+		OrganizationID: 101,
+		Workflow:       a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + calleeSHA,
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{name: "exact pinned callee", mutate: func(run map[string]any) {
+			run["referenced_workflows"] = []any{map[string]any{"path": a.GroupPolicy.Workflow, "sha": calleeSHA}}
+		}},
+		{name: "missing references", mutate: func(map[string]any) {}},
+		{name: "empty references", mutate: func(run map[string]any) { run["referenced_workflows"] = []any{} }},
+		{name: "mutable callee ref", mutate: func(run map[string]any) {
+			run["referenced_workflows"] = []any{map[string]any{"path": strings.Split(a.GroupPolicy.Workflow, "@")[0] + "@main", "sha": calleeSHA}}
+		}},
+		{name: "wrong callee sha", mutate: func(run map[string]any) {
+			run["referenced_workflows"] = []any{map[string]any{"path": a.GroupPolicy.Workflow, "sha": strings.Repeat("e", 40)}}
+		}},
+		{name: "extra workflow", mutate: func(run map[string]any) {
+			run["referenced_workflows"] = []any{
+				map[string]any{"path": a.GroupPolicy.Workflow, "sha": calleeSHA},
+				map[string]any{"path": a.GroupPolicy.Workflow, "sha": calleeSHA},
+			}
+		}},
+		{name: "unknown reference field", mutate: func(run map[string]any) {
+			run["referenced_workflows"] = []any{map[string]any{"path": a.GroupPolicy.Workflow, "sha": calleeSHA, "source": "fixture"}}
+		}},
+		{name: "present ref field", mutate: func(run map[string]any) {
+			run["referenced_workflows"] = []any{map[string]any{"path": a.GroupPolicy.Workflow, "sha": calleeSHA, "ref": "refs/heads/main"}}
+		}},
+		{name: "case alias", mutate: func(run map[string]any) {
+			run["referenced_workflows"] = []any{map[string]any{"path": a.GroupPolicy.Workflow, "sha": calleeSHA}}
+			run["Referenced_Workflows"] = []any{map[string]any{"path": a.GroupPolicy.Workflow, "sha": calleeSHA}}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := observationRun(a)
+			tc.mutate(run)
+			api := observationFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewEncoder(w).Encode(run)
+			})
+			err := api.VerifyRun(context.Background(), a, a.WorkflowRunID)
+			if tc.name == "exact pinned callee" {
+				if err != nil {
+					t.Fatalf("exact pinned callee was rejected: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("accepted an absent, mutable, mismatched or ambiguous reusable-workflow reference")
+			}
+		})
 	}
 }
 

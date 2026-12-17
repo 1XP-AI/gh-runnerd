@@ -3312,3 +3312,33 @@ credential/provider effects have not been implemented. The review also
 confirmed that OIDC admission cannot block a separate workflow job from
 targeting visible Default group #1. The documentation is a candidate contract,
 not proof that its controls exist.
+
+### V2 preflight requires the pinned reusable callee — 2026-12-17
+
+The v2 controller preflight now reads the approved workflow run with the
+verification token before repository or runner-group policy reads. It requires
+exactly one `referenced_workflows` entry whose `path` is the approved
+`repository/workflow@<full-SHA>` and whose resolved `sha` is that same commit.
+The observer follows the existing broker contract and accepts only `path` and
+`sha` in that entry. GitHub's general response example also permits optional
+`ref` metadata; if it appears on a pinned run, this version fails closed until
+the broker and observer contract are revised together. Missing references,
+mutable or mismatched paths, a different SHA, multiple entries, duplicate or
+case-aliased keys, and unknown entry fields are rejected. The top-level
+workflow-run response remains forward-compatible. GitHub documents the
+response shape in its [workflow-run REST API](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run).
+
+`TestVerifyRunRequiresExactPinnedReusableWorkflowReference` covers the wire
+matcher. `TestV2PreflightRejectsMissingCalleeBeforeRunnerGroupLookup` confirms
+that a missing pinned callee stops preflight after the run GET, before any
+runner-group read. `TestControllerExactGroupPolicyPreflight` covers the
+successful and rejected policy paths. The full local G01 module suite passed
+with Go 1.27.4 using the external `/Volumes/worktree` build and module caches.
+
+This binds only the observed reusable callee SHA. It does not establish the
+immutable caller workflow commit or authenticated caller provenance, and it
+does not qualify a live canary. The previously observed historical run had an
+empty reference list and would still be rejected. Default group #1 and its
+runner were not read or changed for this code update; no workflow, runner,
+Scale Set, credential, or host-service operation occurred. Keep issue #1 OPEN
+and Project #2 In progress.
