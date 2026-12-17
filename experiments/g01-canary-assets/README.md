@@ -146,10 +146,9 @@ trust boundary and is not authorized for installation or execution.
 The templates `canary-public-caller.proposal.yml.template` and
 `canary-public-runner.proposal.yml.template` put both workflows in public
 `1XP-AI/gh-runnerd`. This avoids the public-caller/private-callee restriction
-and preserves the broker's same-repository caller/callee binding. It does not
-make the route live-ready: the branch, repository, actor, exact caller SHA,
-workflow run ID, callee SHA, and broker approval still have to match before a
-worker is admitted.
+and keeps the caller and callee in one repository. It still fails current
+broker admission because the public repository and public-enabled runner group
+are rejected. It is not a supported route.
 
 Before any installation or dispatch, the proposed route requires all of the
 following:
@@ -193,6 +192,38 @@ Sources: [public repository ruleset availability](https://docs.github.com/en/rep
 [runner group repository and workflow restrictions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),
 [protected-ref context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context),
 and [self-hosted runner security guidance](https://docs.github.com/en/actions/reference/security/secure-use).
+
+### Independent review result — 2026-12-17
+
+Independent GPT-5.6 Luna Max review returned **HOLD** for local proposal
+`e1b49dc`. Preserve it as an inert proposal only. The focused static test does
+not establish a supported broker route or authorize any GitHub setting or
+workflow run.
+
+- **A — repository and group policy:** `livecanary/sdk.go` requires the
+  installed and current repository to be private and rejects a runner group
+  with public access enabled. `g02-auth/broker_api.go` also requires a private
+  repository. The public proposal therefore fails before Scale Set creation.
+  Supporting it needs a versioned policy change and independent security
+  review.
+- **B — caller source binding:** `FULL_SHA` pins only the reusable callee. The
+  template and its test do not bind the approved public caller `head_sha`.
+  Existing private-run verification compares observed `head_sha` with the
+  controller approval, but the public route has no contract or mismatch tests
+  proving how that expected SHA would be chosen and enforced.
+- **C — approval state:** the candidate environment is on a hosted job. Broker
+  preflight verifies run identity/status and callee reference, but does not
+  observe the environment deployment or approval-job result. A YAML
+  environment reference is not broker admission evidence.
+
+The current private target remains separate: private `main` is unprotected and
+its pinned callee requires `github.ref_protected`, so its current workflow also
+fails closed. Exact offline evidence still needed before another route can be
+proposed is a reviewed A policy, route-specific exact caller-SHA positive and
+negative tests for B, and a C contract that the broker can verify (or a design
+that makes no environment-approval claim). No broker, SDK, or workflow policy
+source was changed for this HOLD. Default #1 and private group #3 are unchanged;
+issue #1 stays OPEN and Project #2 stays In progress.
 
 The focused test first failed on the missing actor and first-attempt guards;
 after they were added to both proposal templates, the selected `scripts` tests

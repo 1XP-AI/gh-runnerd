@@ -3400,11 +3400,12 @@ describe sharing access only from private repositories.
 The public-caller/private-callee route above is unsupported. A separate
 same-repository candidate now has inert caller and reusable-callee templates in
 `experiments/g01-canary-assets/`; both would run from public
-`1XP-AI/gh-runnerd`. This preserves the existing same-repository broker
-identity contract. A focused offline contract test checks the manual-only
-trigger, protected `main`, exact caller path, approved actor, first attempt,
-and a full-SHA reusable callee. Its initial missing-template failure and
-subsequent pass are recorded in the asset README.
+`1XP-AI/gh-runnerd`. This keeps caller and callee in one repository but does
+not pass the current private-only broker admission. A focused offline contract
+test checks the manual-only trigger, guard expressions, and a full-SHA
+reusable-callee placeholder. Its initial missing-template failure and
+subsequent pass are recorded in the asset README; it does not establish active
+branch protection, caller-SHA binding, or broker acceptance.
 
 Read-only `gh` checks show that current runner group #3 selects only private
 `1XP-AI/gh-runnerd-canary`, rejects public repositories, restricts workflows to
@@ -3428,3 +3429,33 @@ References: [public-repository ruleset availability](https://docs.github.com/en/
 [runner-group repository/workflow restrictions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),
 [protected-ref context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context),
 and [self-hosted runner security guidance](https://docs.github.com/en/actions/reference/security/secure-use).
+
+### Independent review result — 2026-12-17
+
+Independent GPT-5.6 Luna Max review returned **HOLD** for local proposal
+`e1b49dc`. Keep it inert; it is not a supported G01 route.
+
+1. **A — public admission is unsupported:** `livecanary/sdk.go` rejects a
+   public installed/current repository and rejects a runner group with public
+   access enabled. `g02-auth/broker_api.go` also requires a private repository.
+   The public proposal therefore cannot reach Scale Set creation. Supporting
+   it needs an explicit versioned policy and security review.
+2. **B — caller SHA is not bound by this proposal:** `FULL_SHA` pins the callee,
+   not the caller. The shared private run verifier compares observed
+   `head_sha` with the controller's `WorkflowSHA`, but the public path has no
+   explicit approval contract or positive/mismatch tests showing how that
+   expected SHA is selected and enforced.
+3. **C — environment approval is not observed:** run preflight checks run
+   identity/status and the referenced callee. It does not query the hosted
+   approval job or environment deployment status. The YAML environment gate
+   does not establish broker admission.
+
+The static candidate test covers only YAML shape; it does not cover A/B/C. The
+configured private target also remains inactive: its main branch is unprotected
+and the selected callee requires `github.ref_protected`. Exact offline evidence
+still needed is a reviewed A policy, route-specific exact caller-SHA positive
+and negative tests for B, and a broker-verifiable approval contract for C (or
+a design with no environment-approval claim). No broker/SDK/workflow policy
+source or live setting was changed from this review. Read-only checks confirm
+Default group #1 and private group #3 are unchanged. Issue #1 remains OPEN and
+Project #2 remains In progress.
