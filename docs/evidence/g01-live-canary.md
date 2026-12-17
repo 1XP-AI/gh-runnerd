@@ -3459,3 +3459,24 @@ a design with no environment-approval claim). No broker/SDK/workflow policy
 source or live setting was changed from this review. Read-only checks confirm
 Default group #1 and private group #3 are unchanged. Issue #1 remains OPEN and
 Project #2 remains In progress.
+
+### Private canary workflow runner-target inventory — 2026-12-17
+
+Read-only `gh` inspection was repeated at immutable private canary `main`
+commit `3b555b3398fbb2b989df51b031681f95b13a6e33` to check whether any current
+workflow explicitly targets Default group #1:
+
+- `canary.yml` is a caller with no `runs-on`; its `concurrency.group` value is
+  not a runner-group selector. It calls the reusable canary workflow.
+- `canary-runner.yml` explicitly requests runner group `gh-runnerd-canary` and
+  label `g01-0a91314103f04c8384fb6d82cb2273f7`.
+- `metadata-observation-reusable.yml` and `pr-quick-check.yml` use
+  `ubuntu-latest`. `metadata-observation-caller.yml` has no direct
+  `runs-on`/self-hosted target.
+
+This snapshot contains no explicit Default runner target in those five workflow
+files. It is not an organization policy preventing a future workflow from
+targeting Default: group #1 remains `visibility=all` with workflow restrictions
+disabled. The canary callee still requires `github.ref_protected == true`, and
+the private `main` branch remains unprotected, so the current run fails closed.
+No workflow was dispatched and no runner-group setting changed.
