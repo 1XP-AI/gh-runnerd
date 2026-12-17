@@ -3480,3 +3480,39 @@ targeting Default: group #1 remains `visibility=all` with workflow restrictions
 disabled. The canary callee still requires `github.ref_protected == true`, and
 the private `main` branch remains unprotected, so the current run fails closed.
 No workflow was dispatched and no runner-group setting changed.
+
+### Private Free-plan protection and broker approval boundary — 2026-12-17
+
+Fresh read-only `gh` checks report private canary `main` at
+`3b555b3398fbb2b989df51b031681f95b13a6e33`, `protected: false`, and no Actions
+environments. Default group #1 remains unrestricted and unchanged; dedicated
+group #3 remains selected-only for the private canary and its pinned runner
+workflow, with zero registered runners. The callee still requires
+`github.ref_protected == true`.
+
+GitHub documents branch protection and rulesets for private repositories as
+requiring Pro, Team or Enterprise. Private-repository environments also require
+Pro, Team or Enterprise; on Free, required reviewers are only available for
+public repositories. See the GitHub documentation for
+[protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches),
+[rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets),
+and [environment review](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments).
+The current private Free-plan target therefore cannot satisfy the checked-in
+protected-ref guard or provide a private environment-review gate. Do not
+dispatch this candidate or remove the guard to force a run.
+
+Source review of the experimental v3 broker path confirms that it compares the
+raw controller-approval digest with an exact grant in the linked
+`PublicPolicy`; grant selection binds the repository, run, ref, workflow SHA and
+path, phase, owner nonce, target group and group-policy digest. The actor ID is
+covered by that raw approval digest and is separately compared with the
+observed run. The observer also requires `workflow_dispatch`, attempt 1, the
+private same-repository identity and the exact reusable-callee reference.
+These are offline source checks. They do not establish production authority
+for the linked policy, signing-key custody, broker-only deployment or
+trust-root provisioning. Adding another signature to the approval file alone
+would not close those production gates.
+
+No workflow, repository, group, runner, credential, Scale Set or host setting
+was changed, and no workflow was dispatched. Issue #1 remains OPEN and Project
+#2 remains In progress.
