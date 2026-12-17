@@ -203,6 +203,19 @@ func TestVerifyRunAcceptsGitHubWorkflowRunResponseShape(t *testing.T) {
 	}
 }
 
+func TestVerifyRunAcceptsBareWorkflowPathFromREST(t *testing.T) {
+	a := approval()
+	a.WorkflowRef = "refs/heads/main"
+	run := observationRun(a)
+	run["path"] = a.WorkflowPath
+	api := observationFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(run)
+	})
+	if err := api.VerifyRun(context.Background(), a, a.WorkflowRunID); err != nil {
+		t.Fatalf("valid bare workflow path from workflow-run REST response was rejected: %v", err)
+	}
+}
+
 func TestVerifyRunRejectsUnboundRefAndInactiveRun(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -240,7 +253,6 @@ func TestVerifyRunRejectsMalformedWorkflowPathSuffix(t *testing.T) {
 		name string
 		path string
 	}{
-		{name: "missing suffix", path: ".github/workflows/canary.yml"},
 		{name: "empty suffix", path: ".github/workflows/canary.yml@"},
 		{name: "forbidden character", path: ".github/workflows/canary.yml@main?other"},
 		{name: "double dot", path: ".github/workflows/canary.yml@release/../main"},

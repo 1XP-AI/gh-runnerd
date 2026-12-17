@@ -16,10 +16,13 @@ var actionsHost = regexp.MustCompile(`^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.actions\.git
 var workflowPath = regexp.MustCompile(`^\.github/workflows/[a-zA-Z0-9_-]+\.ya?ml$`)
 var phases = []string{"create", "before-ack", "after-ack", "before-acquire", "acquire-loss", "jit-loss", "drain", "inspect", "cleanup", "session-replacement", "before-jit"}
 
-// GitHub's workflow-run REST path appends the ref that supplied the workflow
-// definition. That can differ from the branch selected for workflow_dispatch,
-// so compare the file path here and bind the selected branch through head_branch.
+// GitHub's workflow-run REST path may include the workflow-definition ref, but
+// observed responses can also contain only the file path. Bind the selected
+// dispatch branch and commit through the run's head fields independently.
 func workflowRunPathMatches(path, expectedPath string) bool {
+	if path == expectedPath {
+		return true
+	}
 	prefix := expectedPath + "@"
 	if !strings.HasPrefix(path, prefix) {
 		return false
