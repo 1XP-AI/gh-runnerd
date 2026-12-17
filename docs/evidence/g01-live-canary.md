@@ -3256,3 +3256,59 @@ state was changed, and no workflow was dispatched. The issue remains OPEN and
 Project #2 remains In progress. See GitHub's
 [workflow_dispatch event contract](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
 and [workflow-run REST API](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run).
+
+### Immutable workflow-source binding candidate — 2026-12-17
+
+The REST run observer cannot establish immutable workflow-source identity from
+`path`, `head_sha`, and `head_branch` alone. The workflow-run `path` may be bare
+or may include a mutable `@<definition-ref>` suffix. A read-only `gh api`
+inspection of a previously recorded historical canary run returned a bare
+`.github/workflows/canary.yml` path and an empty `referenced_workflows` array;
+that completed baseline run is not current canary acceptance. Separately,
+`workflow_dispatch` associates `GITHUB_SHA` with the last commit on its selected
+ref. Neither response shape nor selected-ref SHA proves that the workflow
+definition itself came from the approved commit. PR #202 currently rejects a
+bare path fail-closed, so it will not accept that observed response shape; this
+does not close the source-provenance gate.
+
+An offline design candidate is a broker-verified GitHub OIDC identity token
+presented by a short-lived admission job before any runner-management or
+Scale-Set effect. The broker would validate the fixed GitHub issuer and a
+request-specific audience, signature and time claims, then bind the approved
+repository ID, run ID and attempt, actor ID, ref, workflow ref and
+`workflow_sha`. For the selected reusable-workflow path, it would also require
+the exact approved `job_workflow_ref` and `job_workflow_sha`. GitHub documents
+`workflow_sha` as the workflow-file commit and `job_workflow_sha` as the
+reusable-workflow-file commit. The existing signed broker receipt and durable
+admission ledger would bind that verified identity to the exact G01 request;
+missing claims, wrong commits, wrong audience, expired tokens and replayed run
+attempts must refuse before credential access or provider effects. Raw OIDC
+tokens must not enter logs, journals, worker environments or repository data.
+
+This is a proposed offline contract, not a verifier implementation, trust-root
+approval, production provenance proof, or authorization to request an OIDC
+token. Signature-key discovery/rotation, issuer trust, audience policy,
+replay-state durability and credential custody still need an independently
+reviewed implementation. OIDC admission also does not constrain arbitrary
+workflow jobs that bypass the broker and target the repository-visible Default
+group. Because Default group #1 remains `visibility: all` with workflow
+restriction disabled, and the private canary's branch protection is unavailable
+under its current plan, no canary job is safe to dispatch while preserving the
+existing Default group unchanged. Keep that group and its runner untouched;
+do not treat this OIDC proposal as clearing the live gate. Issue #1 remains
+OPEN and Project #2 remains In progress.
+
+References: GitHub's [OIDC claim reference](https://docs.github.com/en/actions/reference/security/oidc)
+defines `workflow_sha`, `job_workflow_sha`, `repository_id`, `run_id`,
+`run_attempt`, and `actor_id`; the [workflow_dispatch contract](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+defines the selected-ref SHA behavior. No workflow, group, runner, Scale Set,
+credential, or host-service state was changed, and no token was requested.
+
+An independent `gpt-5.6-luna/max` review found the claim distinction and
+historical bare-path observation accurate, but returned **HOLD for G01
+acceptance and live execution**. Exact issuer/signature/audience/freshness and
+workflow-identity validation, durable replay binding, and enforcement before
+credential/provider effects have not been implemented. The review also
+confirmed that OIDC admission cannot block a separate workflow job from
+targeting visible Default group #1. The documentation is a candidate contract,
+not proof that its controls exist.
