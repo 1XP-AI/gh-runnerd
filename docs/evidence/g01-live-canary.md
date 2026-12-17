@@ -3394,3 +3394,37 @@ References: GitHub's [reusable-workflow access matrix](https://docs.github.com/e
 limits public callers to public workflow repositories. The [private repository
 Actions access settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#allowing-access-to-components-in-a-private-repository)
 describe sharing access only from private repositories.
+
+### Public same-repository candidate — 2026-12-17 (local proposal)
+
+The public-caller/private-callee route above is unsupported. A separate
+same-repository candidate now has inert caller and reusable-callee templates in
+`experiments/g01-canary-assets/`; both would run from public
+`1XP-AI/gh-runnerd`. This preserves the existing same-repository broker
+identity contract. A focused offline contract test checks the manual-only
+trigger, protected `main`, exact caller path, approved actor, first attempt,
+and a full-SHA reusable callee. Its initial missing-template failure and
+subsequent pass are recorded in the asset README.
+
+Read-only `gh` checks show that current runner group #3 selects only private
+`1XP-AI/gh-runnerd-canary`, rejects public repositories, restricts workflows to
+the private reusable callee at
+`e9bc03f29f5c69dec5526bb79f87e62f8851cb58`, and has zero runners. Private
+canary `main` and public `gh-runnerd` `main` are both unprotected. Default group
+#1 remains `visibility=all` with workflow restrictions off. No group, branch
+ruleset, environment, repository, workflow, credential, runner, Scale Set, or
+host-service setting was changed; no workflow was dispatched.
+
+The candidate would need a separate non-Default group restricted to the public
+repository and one full-SHA reusable callee, an active protected-`main` ruleset,
+and a configured environment approval. GitHub warns that public repositories
+are generally unsafe for self-hosted runners; the proposed group and workflow
+guards need exact-policy review and live denial checks before execution. The
+proposal does not resolve production trust-root, broker-only, conditional
+cleanup, runtime-isolation, or live-canary gates. Issue #1 remains OPEN and
+Project #2 remains In progress.
+
+References: [public-repository ruleset availability](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets),
+[runner-group repository/workflow restrictions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),
+[protected-ref context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context),
+and [self-hosted runner security guidance](https://docs.github.com/en/actions/reference/security/secure-use).

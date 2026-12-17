@@ -5,7 +5,9 @@ It does not install or dispatch a workflow, create a runner group, launch a
 worker, or authorize any live operation. G01 remains open until actual approved
 server/runtime evidence is collected.
 
-The only G01 target is private `1XP-AI/gh-runnerd-canary`. The existing
+The currently configured G01 target is private `1XP-AI/gh-runnerd-canary`. A
+public-source route below is an inactive candidate, not a configured target.
+The existing
 `1xp-gh-runnerd-test` App is owned and installed in `1XP-AI`. As of the
 2026-12-16 update below, its installation grants `actions: write`,
 `metadata: read`, and `organization_self_hosted_runners: write`, with repository
@@ -135,14 +137,62 @@ target. Do not remove this guard to make them run.
 
 Independent Luna Max review on 2026-12-16 returned HOLD for this private-target
 route. A public caller cannot invoke this private reusable callee, and
-actor/path/ref checks do not bind an immutable caller commit. A possible
-Free-plan alternative would move both caller and callee to public workflow
-code, add a separate runner group that explicitly allows public repositories
-with a one-entry full-SHA workflow allowlist, and extend the controller's run
-policy to admit a public repository only under exact preapproved caller-SHA and
-run binding. That changes the trust boundary and is not implemented or
-authorized. Keep the existing workflow fail-closed until a reviewed caller
-design and exact candidate are approved.
+actor/path/ref checks do not bind an immutable caller commit. The alternative
+below keeps caller and callee in the same public repository; it changes the
+trust boundary and is not authorized for installation or execution.
+
+### Public same-repository workflow candidate — inactive
+
+The templates `canary-public-caller.proposal.yml.template` and
+`canary-public-runner.proposal.yml.template` put both workflows in public
+`1XP-AI/gh-runnerd`. This avoids the public-caller/private-callee restriction
+and preserves the broker's same-repository caller/callee binding. It does not
+make the route live-ready: the branch, repository, actor, exact caller SHA,
+workflow run ID, callee SHA, and broker approval still have to match before a
+worker is admitted.
+
+Before any installation or dispatch, the proposed route requires all of the
+following:
+
+1. An active ruleset on the public repository's `main` that requires a reviewed
+   pull request. Verify that `github.ref_protected` is true on the exact caller
+   run. GitHub Free supports rulesets for public repositories.
+2. A separate organization runner group named `gh-runnerd-public-canary`,
+   leaving Default #1 and current private group #3 unchanged. Select only
+   `1XP-AI/gh-runnerd`, enable public-repository access, keep workflow
+   restrictions enabled, and allow only
+   `1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@<full SHA>`.
+   Do not register a runner until the group and workflow policy have been
+   independently reviewed.
+3. A configured `g01-public-canary-approval` environment with required
+   reviewers. The YAML reference alone does not create an approval gate.
+4. Replace `G01_APPROVED_ACTOR_ID` with the specifically authorized numeric
+   actor ID. The trusted controller must bind the exact caller SHA, run ID,
+   actor, callee path/SHA, and first attempt before the canary job can reach the
+   Scale Set. Keep all App credentials in the trusted controller; the public
+   workflows receive none.
+5. Keep pull-request validation on hosted runners. The public canary caller
+   has only `workflow_dispatch`, and the reusable job requires the protected
+   `main` ref, exact workflow path, approved actor, and first attempt.
+
+GitHub warns that self-hosted runners should almost never be used for public
+repositories because untrusted pull-request code can compromise a persistent
+runner. The selected-repository group, single reusable-workflow allowlist,
+protected `main`, and dispatch-only caller reduce exposure, but they do not
+provide hostile-code isolation. If those controls cannot be established and
+verified, do not use this route. No group, ruleset, environment, repository,
+runner, credential, workflow, or Scale Set setting was changed; no workflow was
+dispatched. Default #1 and private group #3 remain untouched.
+
+The initial contract test failed because the candidate caller template was
+absent; after adding both inactive templates it passed with Go 1.27.4. This
+checks the static workflow contract only, not GitHub's runner-group enforcement,
+branch protection, actor identity, broker admission, or live behavior.
+
+Sources: [public repository ruleset availability](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets),
+[runner group repository and workflow restrictions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),
+[protected-ref context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context),
+and [self-hosted runner security guidance](https://docs.github.com/en/actions/reference/security/secure-use).
 
 The focused test first failed on the missing actor and first-attempt guards;
 after they were added to both proposal templates, the selected `scripts` tests
