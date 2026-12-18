@@ -1,7 +1,6 @@
 # INERT template. Install only in 1XP-AI/gh-runnerd-public-canary after review.
-# Replace the worker pin with the immutable commit that contains
-# canary-public-runner.yml in that test repository. Set G01_PUBLIC_CALLER_SHA
-# to the later commit containing this caller workflow.
+# The worker pin is the reviewed immutable commit in the public test repo.
+# Set G01_PUBLIC_CALLER_SHA to the later commit containing this caller.
 name: G01 public-source canary caller
 run-name: G01 public-source canary
 
@@ -26,4 +25,4 @@ jobs:
       github.ref_protected == true &&
       github.actor_id == '927149' &&
       github.run_attempt == '1'
-    uses: 1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@REVIEWED_TEST_WORKFLOW_SHA
+    uses: 1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@ac8314209e98298285d8a38861fed9d7ec7eb584

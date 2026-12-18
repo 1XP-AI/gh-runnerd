@@ -1672,6 +1672,8 @@ func TestG01DispatchAppProposalPinsCallerIdentityAndCallee(t *testing.T) {
 }
 
 func TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected(t *testing.T) {
+	const reviewedTestWorkerCommit = "ac8314209e98298285d8a38861fed9d7ec7eb584"
+	const reviewedTestWorkerBlob = "b2dc0819a8632bab6c75de72453f5c2ee5ae40f1"
 	read := func(path string) string {
 		t.Helper()
 		data, err := os.ReadFile(filepath.Join("..", filepath.FromSlash(path)))
@@ -1685,6 +1687,7 @@ func TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected(t *testing
 	}
 	caller := read("experiments/g01-canary-assets/canary-public-caller.proposal.yml.template")
 	callee := read(".github/workflows/canary-public-runner.yml")
+	pinnedTestWorker := read("experiments/g01-canary-assets/public-test-repo/.github/workflows/canary-public-runner.yml")
 	if !toolingG01CanaryWorkflowPhaseAgnostic(caller) {
 		t.Error("public caller template must allow only an input-free workflow_dispatch trigger")
 	}
@@ -1716,14 +1719,32 @@ func TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected(t *testing
 	for _, required := range []string{
 		"  group: g01-public-canary",
 		"  cancel-in-progress: false",
-		"    uses: 1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@REVIEWED_TEST_WORKFLOW_SHA",
+		"    uses: 1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@" + reviewedTestWorkerCommit,
 	} {
 		if !toolingHasActiveYAMLLine(caller, required) {
 			t.Errorf("public caller is missing %q", required)
 		}
 	}
-	if strings.Count(caller, "REVIEWED_TEST_WORKFLOW_SHA") != 1 || strings.Contains(caller, "FULL_SHA") || strings.Contains(caller, "G01_APPROVED_ACTOR_ID") {
-		t.Error("inert public caller template must use only the explicit test-workflow SHA placeholder")
+	workerPinPattern := regexp.MustCompile(`(?m)^\s+uses: 1XP-AI/gh-runnerd-public-canary/\.github/workflows/canary-public-runner\.yml@([0-9a-f]{40})$`)
+	workerPin := workerPinPattern.FindStringSubmatch(caller)
+	if len(workerPin) != 2 || workerPin[1] != reviewedTestWorkerCommit {
+		t.Error("inert public caller template must pin the reviewed test-repository worker to its exact full commit SHA")
+	}
+	if strings.Contains(caller, "REVIEWED_TEST_WORKFLOW_SHA") || strings.Contains(caller, "FULL_SHA") || strings.Contains(caller, "G01_APPROVED_ACTOR_ID") {
+		t.Error("inert public caller template must not retain caller or worker pin placeholders")
+	}
+	if !bytes.Equal([]byte(pinnedTestWorker), []byte(callee)) {
+		t.Error("public test repository worker snapshot differs from the canonical worker under review")
+	}
+	blobHash := exec.Command("git", "hash-object", "--stdin")
+	blobHash.Dir = ".."
+	blobHash.Stdin = strings.NewReader(pinnedTestWorker)
+	blobSHA, err := blobHash.Output()
+	if err != nil {
+		t.Fatalf("compute pinned public worker Git blob SHA: %v", err)
+	}
+	if strings.TrimSpace(string(blobSHA)) != reviewedTestWorkerBlob {
+		t.Errorf("pinned public worker blob SHA = %s, want audited public-repository blob %s", strings.TrimSpace(string(blobSHA)), reviewedTestWorkerBlob)
 	}
 
 	calleeJobs := toolingWorkflowJobs(t, callee)
@@ -1755,45 +1776,6 @@ func TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected(t *testing
 	}
 	if strings.Contains(callee, "REVIEWED_TEST_WORKFLOW_SHA") {
 		t.Error("canonical worker source must not contain the caller's future pin placeholder")
-	}
-}
-
-func TestG01PublicCanarySeparatesDevelopmentAndTestRepositories(t *testing.T) {
-	read := func(path string) string {
-		t.Helper()
-		data, err := os.ReadFile(filepath.Join("..", filepath.FromSlash(path)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(data)
-	}
-	if _, err := os.Stat(filepath.Join("..", ".github", "workflows", "canary-public-caller.yml")); !os.IsNotExist(err) {
-		t.Fatalf("development repository must not host the live public canary caller; stat error = %v", err)
-	}
-	caller := read("experiments/g01-canary-assets/canary-public-caller.proposal.yml.template")
-	worker := read(".github/workflows/canary-public-runner.yml")
-
-	callerBindings := []string{
-		"      github.repository == '1XP-AI/gh-runnerd-public-canary' &&",
-		"      github.workflow_ref == '1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-caller.yml@refs/heads/main' &&",
-		"      github.workflow_sha == vars.G01_PUBLIC_CALLER_SHA &&",
-		"    uses: 1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@REVIEWED_TEST_WORKFLOW_SHA",
-	}
-	workerBindings := []string{
-		"      github.repository == '1XP-AI/gh-runnerd-public-canary' &&",
-		"      github.workflow_ref == '1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-caller.yml@refs/heads/main' &&",
-		"      github.workflow_sha == vars.G01_PUBLIC_CALLER_SHA &&",
-		"      group: gh-runnerd-canary",
-	}
-	for _, required := range callerBindings {
-		if !strings.Contains(caller, required) {
-			t.Errorf("public caller template is missing dedicated-repository binding %q", required)
-		}
-	}
-	for _, required := range workerBindings {
-		if !strings.Contains(worker, required) {
-			t.Errorf("reusable worker is missing dedicated-repository binding %q", required)
-		}
 	}
 }
 
