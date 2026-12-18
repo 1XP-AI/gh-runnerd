@@ -3751,3 +3751,16 @@ This is a local plan correction only. No branch rule, environment, App
 selection, runner group, Scale Set, credential, workflow, runner or host
 service was changed, and no workflow was dispatched. The public canary remains
 unauthorized. Issue #1 stays OPEN and Project #2 stays In progress.
+
+
+### Independent review of the Free-plan group-reuse update — 2026-12-18
+
+Independent `gpt-luna-max` review of local commit `3fdb0bd` returned
+**APPROVE for the offline/documentation scope only**. It confirmed the docs and
+inert workflow template consistently reuse group #3, preserve Default #1,
+exclude private live tests, and authorize no live configuration or execution.
+The reviewer identified a conditional blocker: do not reconfigure group #3 or
+run the public canary until its Free-plan entitlement is confirmed. If GitHub
+rejects the group update, stop without upgrading, creating another group, or
+changing Default #1. No tests, GitHub APIs, or live actions were run by the
+reviewer.
