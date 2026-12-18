@@ -18,7 +18,7 @@
       "tdd": [
         "Red: fake session server reproduces ACK-before-callback crash and missing lifecycle callback.",
         "Cover pre/post ACK, acquisition, >50 events, repeated/stale statistics, 202, 401/403/429, callback failure and session replacement with deterministic barriers.",
-        "Test idle-assignment races while drain withdraws capacity; mocks alone cannot prove server deregistration/acquisition behavior. Run an explicitly authorized disposable public live canary on 1XP-AI/gh-runnerd before closing the gate; private-repository live testing is excluded under the GitHub Free plan. Require protected main, a required-reviewer environment and a dedicated public-only non-Default runner group restricted to the exact reusable workflow full SHA; preserve Default and exclude fork/pull-request jobs."
+        "Test idle-assignment races while drain withdraws capacity; mocks alone cannot prove server deregistration/acquisition behavior. Run an explicitly authorized disposable public live canary on 1XP-AI/gh-runnerd before closing the gate; private-repository live testing is excluded under the GitHub Free plan. Require protected main, a required-reviewer environment and existing non-Default runner group #3 reconfigured for only the public repository and exact reusable workflow full SHA; do not create another group, preserve Default, and exclude fork/pull-request jobs. Stop if Free blocks reconfiguring #3; do not upgrade or change Default."
       ],
       "acceptance": [
         "Record exact module/runner versions and supported JIT bootstrap transports, including any secret exposure.",

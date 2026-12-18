@@ -12,12 +12,18 @@ Keep these assets inert until the public route passes independent review and
 its live configuration is verified under separate authorization. The route
 must use only manual `workflow_dispatch`, a protected
 `main`, exact actor and first-attempt checks, immutable caller SHA/path and
-pinned-callee binding, broker-verified environment approval, and a dedicated
-non-Default runner group restricted to the exact public workflow. Do not run
-fork or pull-request code on the self-hosted worker, expose secrets in public
-logs/artifacts, or repurpose Default group #1. Leave private runner group #3
-unchanged. This scope update does not authorize any live GitHub, runner,
-credential, Scale Set, or host-service operation.
+pinned-callee binding, broker-verified environment approval, and the existing
+non-Default runner group #3 (`gh-runnerd-canary`) restricted to the exact public
+workflow. Reconfigure #3 to select only `1XP-AI/gh-runnerd`, allow public
+repositories, and retain workflow restrictions; remove the private canary from
+its selected repositories. This reuses the existing group instead of requiring
+creation of another organization group. If GitHub Free blocks the change, stop
+without upgrading, creating a group, or changing Default #1. Do not run fork or
+pull-request code on the self-hosted worker, expose secrets in public
+logs/artifacts, or repurpose Default group #1. No live setting has been changed
+under this plan; the current #3 configuration remains private-only pending
+separate authorization. This scope update does not authorize any live GitHub,
+runner, credential, Scale Set, or host-service operation.
 
 The public proposal remains inert. Its versioned public repository/group
 admission, immutable caller/callee binding, and environment-approval observer
@@ -190,21 +196,24 @@ following:
 1. An active ruleset on the public repository's `main` that requires a reviewed
    pull request. Verify that `github.ref_protected` is true on the exact caller
    run. GitHub Free supports rulesets for public repositories.
-2. A separate organization runner group named `gh-runnerd-public-canary`,
-   leaving Default #1 and current private group #3 unchanged. Select only
-   `1XP-AI/gh-runnerd`, enable public-repository access, keep workflow
+2. Reconfigure existing non-Default group #3 (`gh-runnerd-canary`); do not
+   create a new organization runner group. Keep `Default` #1 unchanged. Select
+   only `1XP-AI/gh-runnerd`, enable public-repository access, keep workflow
    restrictions enabled, and allow only
    `1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@<full SHA>`.
-   Do not register a runner until the group and workflow policy have been
-   independently reviewed.
+   Remove private `1XP-AI/gh-runnerd-canary` from group #3. Do not register a
+   runner until the group and workflow policy have been independently reviewed.
 3. A configured `g01-public-canary-approval` environment with required
    reviewers. The YAML reference alone does not create an approval gate.
-4. Replace `G01_APPROVED_ACTOR_ID` with the specifically authorized numeric
+4. Limit the existing `1xp-gh-runnerd-test` App installation's selected
+   repositories to `1XP-AI/gh-runnerd`; private `gh-runnerd-canary` is not part
+   of the live-test scope. Keep this App out of workflow dispatch.
+5. Replace `G01_APPROVED_ACTOR_ID` with the specifically authorized numeric
    actor ID. The trusted controller must bind the exact caller SHA, run ID,
    actor, callee path/SHA, and first attempt before the canary job can reach the
    Scale Set. Keep all App credentials in the trusted controller; the public
    workflows receive none.
-5. Keep pull-request validation on hosted runners. The public canary caller
+6. Keep pull-request validation on hosted runners. The public canary caller
    has only `workflow_dispatch`, and the reusable job requires the protected
    `main` ref, exact workflow path, approved actor, and first attempt.
 
@@ -215,7 +224,8 @@ protected `main`, and dispatch-only caller reduce exposure, but they do not
 provide hostile-code isolation. If those controls cannot be established and
 verified, do not use this route. No group, ruleset, environment, repository,
 runner, credential, workflow, or Scale Set setting was changed; no workflow was
-dispatched. Default #1 and private group #3 remain untouched.
+dispatched. Default #1 remains untouched; group #3 remains in its recorded
+private-only state until separately authorized reconfiguration.
 
 The initial static contract test checked the workflow template only. The newer
 offline observer tests cover repository visibility, public runner-group

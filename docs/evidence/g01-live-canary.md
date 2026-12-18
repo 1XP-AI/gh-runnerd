@@ -3714,3 +3714,40 @@ minutes to release resources and is not claimed as passing. No private GitHub
 repository was used for testing; existing private-profile cases are offline
 fixtures only. Issue #1 remains OPEN and Project #2 remains In progress until
 the separately authorized public canary acceptance is satisfied.
+
+
+### Free-plan reuse of existing non-Default runner group — 2026-12-18
+
+The public Free-plan route no longer requires creating another organization
+runner group. Read-only `gh` checks show that existing group #3
+(`gh-runnerd-canary`) has no runners, is selected-only, blocks public
+repositories, restricts workflow use, and currently selects only private
+`1XP-AI/gh-runnerd-canary`. Both the private canary and public `gh-runnerd`
+repository runner inventories are empty. The proposed Free-plan configuration
+reuses group #3 for only public `1XP-AI/gh-runnerd`, enables public-repository
+access, and pins the exact public reusable-workflow path and full SHA; the
+private canary is removed from that group's selected repositories. Default
+group #1 and its runners remain untouched. No group setting was changed.
+
+The official [runner-group management guide](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access)
+lists GitHub Free in its feature eligibility, while its organization-group
+creation subsection says that only GitHub Team can create additional
+organization-level groups. The [runner-groups concept page](https://docs.github.com/en/actions/concepts/runners/runner-groups)
+also names GitHub Team for organization-level groups. Reusing the existing
+group avoids depending on group creation. Whether this existing group's public
+repository policy can be changed under the current Free entitlement remains
+unverified; if GitHub rejects that update, stop without upgrading or changing
+Default.
+
+Read-only `gh` state also shows public `gh-runnerd/main` is unprotected and its
+only environment is `copilot`; neither is the required G01 gate. GitHub
+documents required-reviewer environments for public repositories on Free in
+its [deployment review guide](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments).
+The existing `1xp-gh-runnerd-test` App installation currently selects both the
+public repository and private canary. Before any public canary, narrow that
+selection to `1XP-AI/gh-runnerd`; no private-repository live test is in scope.
+
+This is a local plan correction only. No branch rule, environment, App
+selection, runner group, Scale Set, credential, workflow, runner or host
+service was changed, and no workflow was dispatched. The public canary remains
+unauthorized. Issue #1 stays OPEN and Project #2 stays In progress.
