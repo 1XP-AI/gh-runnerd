@@ -144,6 +144,7 @@ func (a *SDKAPI) observeRESTJob(ctx context.Context, attempt int, previous restJ
 	if err != nil || out.Response.Outcome == observationNotFound {
 		return out, err
 	}
+	environmentApprovalVerified := a.approval.GroupPolicy.AllowsPublicRepositories()
 	prefix := "/repos/" + a.approval.Organization + "/" + a.approval.Repository + "/actions/"
 	var list struct {
 		Count *int               `json:"total_count"`
@@ -162,7 +163,9 @@ func (a *SDKAPI) observeRESTJob(ctx context.Context, attempt int, previous restJ
 	}
 	var candidate observedJobWire
 	if a.approval.GroupPolicy.AllowsPublicRepositories() {
-		selected, pending, selectErr := selectPublicCanaryJob(*list.Jobs, a.approval)
+		// observeApprovedRun above verifies the exact environment policy and
+		// required reviewer approval before a public worker can be selected.
+		selected, pending, selectErr := selectPublicCanaryJob(*list.Jobs, a.approval, environmentApprovalVerified)
 		if selectErr != nil {
 			return out, selectErr
 		}
@@ -234,15 +237,24 @@ func (j observedJobWire) validIdentity(a Approval) bool {
 	return true
 }
 
-// selectPublicCanaryJob distinguishes the public caller's hosted environment
-// approval job from the one reusable-workflow worker. It refuses ambiguous or
-// failed approval jobs and keeps eventual-consistency gaps pending.
-func selectPublicCanaryJob(jobs []observedJobWire, a Approval) (observedJobWire, bool, error) {
+// selectPublicCanaryJob selects the public reusable-workflow worker after the
+// caller verifies the exact GitHub environment approval. A single worker job
+// is expected when the environment gate is attached directly to that job; the
+// legacy separate approval-job shape remains supported. It refuses ambiguous
+// or failed approval jobs and keeps eventual-consistency gaps pending.
+func selectPublicCanaryJob(jobs []observedJobWire, a Approval, environmentApprovalVerified bool) (observedJobWire, bool, error) {
 	if !a.GroupPolicy.AllowsPublicRepositories() || len(jobs) > 2 {
 		return observedJobWire{}, false, ErrRemote
 	}
 	if len(jobs) == 0 {
 		return observedJobWire{}, true, nil
+	}
+	if len(jobs) == 1 && jobs[0].Name != "approval" {
+		workerJob := jobs[0]
+		if !environmentApprovalVerified || !observationName(workerJob.Name) || !workerJob.valid(a) {
+			return observedJobWire{}, false, ErrRemote
+		}
+		return workerJob, false, nil
 	}
 	var approvalJob *observedJobWire
 	var workerJob *observedJobWire
@@ -269,7 +281,7 @@ func selectPublicCanaryJob(jobs []observedJobWire, a Approval) (observedJobWire,
 		}
 		return observedJobWire{}, true, nil
 	}
-	if workerJob == nil || approvalJob.ID == workerJob.ID || !workerJob.valid(a) {
+	if !environmentApprovalVerified || workerJob == nil || approvalJob.ID == workerJob.ID || !workerJob.valid(a) {
 		return observedJobWire{}, false, ErrRemote
 	}
 	if approvalJob.Status != "completed" {

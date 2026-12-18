@@ -199,7 +199,7 @@ func TestObserveRESTJobRejectsSourceAndAttemptAmbiguity(t *testing.T) {
 	}
 }
 
-func TestObservePublicRESTJobSelectsCanaryAfterHostedApproval(t *testing.T) {
+func TestObservePublicRESTJobSelectsCanaryAfterEnvironmentApproval(t *testing.T) {
 	a := approval()
 	a.WorkflowPath = ".github/workflows/canary-public-caller.yml"
 	a.WorkflowSHA = strings.Repeat("b", 40)
@@ -215,6 +215,7 @@ func TestObservePublicRESTJobSelectsCanaryAfterHostedApproval(t *testing.T) {
 		EnvironmentProtectedBranches: true,
 		EnvironmentBranchRef:         "refs/heads/main",
 	}
+	var environmentPolicyObserved, environmentApprovalObserved bool
 	api := observationFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+credentials(a).VerificationToken {
 			t.Error("public job observation used the wrong authority")
@@ -224,6 +225,7 @@ func TestObservePublicRESTJobSelectsCanaryAfterHostedApproval(t *testing.T) {
 		case "/repos/fixture-org/canary/actions/runs/5":
 			body = approvedReusableWorkflowRun(a)
 		case "/repos/fixture-org/canary/environments/" + a.GroupPolicy.EnvironmentName:
+			environmentPolicyObserved = true
 			body = map[string]any{
 				"id": 1001, "name": a.GroupPolicy.EnvironmentName,
 				"protection_rules": []any{
@@ -233,19 +235,22 @@ func TestObservePublicRESTJobSelectsCanaryAfterHostedApproval(t *testing.T) {
 				"deployment_branch_policy": map[string]any{"protected_branches": true, "custom_branch_policies": false},
 			}
 		case "/repos/fixture-org/canary/actions/runs/5/approvals":
+			if !environmentPolicyObserved {
+				t.Error("environment policy was not checked before its approval")
+			}
+			environmentApprovalObserved = true
 			body = []any{map[string]any{
 				"state":        "approved",
 				"environments": []any{map[string]any{"id": 1001, "name": a.GroupPolicy.EnvironmentName}},
 				"user":         map[string]any{"id": a.GroupPolicy.EnvironmentReviewerID},
 			}}
 		case "/repos/fixture-org/canary/actions/runs/5/attempts/1/jobs":
-			approvalJob := map[string]any{
-				"id": 701, "name": "approval", "run_id": a.WorkflowRunID, "run_attempt": 1,
-				"head_sha": a.WorkflowSHA, "status": "completed", "conclusion": "success",
+			if !environmentPolicyObserved || !environmentApprovalObserved {
+				t.Error("worker jobs were observed before environment policy and approval")
 			}
 			workerJob := observationJob(a)
 			workerJob["name"] = "canary / canary"
-			body = map[string]any{"total_count": 2, "jobs": []any{approvalJob, workerJob}}
+			body = map[string]any{"total_count": 1, "jobs": []any{workerJob}}
 		case "/repos/fixture-org/canary/actions/jobs/9007199254740995":
 			workerJob := observationJob(a)
 			workerJob["name"] = "canary / canary"
@@ -263,14 +268,14 @@ func TestObservePublicRESTJobSelectsCanaryAfterHostedApproval(t *testing.T) {
 
 	got, err := api.observeRESTJob(context.Background(), 1, 0)
 	if err != nil {
-		t.Fatalf("public two-job run was refused: %v", err)
+		t.Fatalf("single public worker job after environment approval was refused: %v", err)
 	}
 	if got.ID != restJobID(9007199254740995) || got.RunnerGroupID == nil || *got.RunnerGroupID != int64(a.RunnerGroupID) || got.Response.Outcome != observationPresent {
 		t.Fatalf("public reusable job was not selected: %+v", got)
 	}
 }
 
-func TestSelectPublicCanaryJobRequiresOneSuccessfulHostedApproval(t *testing.T) {
+func TestSelectPublicCanaryJobRequiresVerifiedEnvironmentApproval(t *testing.T) {
 	a := approval()
 	a.GroupPolicy = publicFixtureGroupPolicy(a)
 	attempt := 1
@@ -282,25 +287,29 @@ func TestSelectPublicCanaryJobRequiresOneSuccessfulHostedApproval(t *testing.T) 
 	workerJob := observedJobWire{ID: 702, Name: "canary / canary", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "queued", RunnerGroupID: &groupID}
 
 	cases := []struct {
-		name         string
-		jobs         []observedJobWire
-		wantPending  bool
-		wantError    bool
-		wantWorkerID restJobID
+		name                        string
+		jobs                        []observedJobWire
+		environmentApprovalVerified bool
+		wantPending                 bool
+		wantError                   bool
+		wantWorkerID                restJobID
 	}{
 		{name: "approval job not started", jobs: []observedJobWire{{ID: 701, Name: "approval", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "in_progress"}}, wantPending: true},
 		{name: "approval job alone", jobs: []observedJobWire{approvalJob}, wantPending: true},
 		{name: "approval failed", jobs: []observedJobWire{{ID: 701, Name: "approval", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "completed", Conclusion: &failure}}, wantError: true},
 		{name: "approval used canary group", jobs: []observedJobWire{{ID: 701, Name: "approval", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "completed", Conclusion: &success, RunnerGroupID: &groupID}}, wantError: true},
 		{name: "worker without approval", jobs: []observedJobWire{workerJob}, wantError: true},
+		{name: "single worker after exact environment approval", jobs: []observedJobWire{workerJob}, environmentApprovalVerified: true, wantWorkerID: workerJob.ID},
+		{name: "single worker with invalid name", jobs: []observedJobWire{{ID: 702, Name: "canary\n/ canary", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "queued", RunnerGroupID: &groupID}}, environmentApprovalVerified: true, wantError: true},
 		{name: "duplicate approval jobs", jobs: []observedJobWire{approvalJob, approvalJob}, wantError: true},
-		{name: "worker has wrong group", jobs: []observedJobWire{approvalJob, {ID: 702, Name: "canary / canary", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "queued", RunnerGroupID: &otherGroupID}}, wantError: true},
-		{name: "approval and worker share identity", jobs: []observedJobWire{approvalJob, {ID: approvalJob.ID, Name: "canary / canary", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "queued", RunnerGroupID: &groupID}}, wantError: true},
-		{name: "exact approved worker", jobs: []observedJobWire{approvalJob, workerJob}, wantWorkerID: workerJob.ID},
+		{name: "two-job worker without environment approval", jobs: []observedJobWire{approvalJob, workerJob}, wantError: true},
+		{name: "worker has wrong group", jobs: []observedJobWire{approvalJob, {ID: 702, Name: "canary / canary", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "queued", RunnerGroupID: &otherGroupID}}, environmentApprovalVerified: true, wantError: true},
+		{name: "approval and worker share identity", jobs: []observedJobWire{approvalJob, {ID: approvalJob.ID, Name: "canary / canary", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "queued", RunnerGroupID: &groupID}}, environmentApprovalVerified: true, wantError: true},
+		{name: "exact approved worker", jobs: []observedJobWire{approvalJob, workerJob}, environmentApprovalVerified: true, wantWorkerID: workerJob.ID},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			selected, pending, err := selectPublicCanaryJob(tc.jobs, a)
+			selected, pending, err := selectPublicCanaryJob(tc.jobs, a, tc.environmentApprovalVerified)
 			if (err != nil) != tc.wantError || pending != tc.wantPending || selected.ID != tc.wantWorkerID {
 				t.Fatalf("selection = (%+v, pending=%v, err=%v), want error=%v pending=%v worker=%d", selected, pending, err, tc.wantError, tc.wantPending, tc.wantWorkerID)
 			}
