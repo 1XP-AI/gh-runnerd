@@ -39,7 +39,7 @@ on `g01-public-canary-approval`, so review gates the self-hosted job. The
 controller separately verifies the configured required reviewer, protected
 branch rule, recorded approval, caller SHA and path, run ID, actor, and first
 attempt before creating a Scale Set. The worker is pinned to full commit SHA
-`ca0f1b32494eeee27296dedd9e098c0d1488f949` and uses only group
+`a3eb7b4749ff9903616ad35270aa17b18f28107e` and uses only group
 `gh-runnerd-canary`; merge must preserve that commit. It has no checkout,
 external action, secret reference, or network command; it checks the disposable
 ARM64 runner and emits a bounded heartbeat.

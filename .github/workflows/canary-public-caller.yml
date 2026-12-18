@@ -22,4 +22,4 @@ jobs:
       github.ref_protected == true &&
       github.actor_id == '927149' &&
       github.run_attempt == '1'
-    uses: 1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@ca0f1b32494eeee27296dedd9e098c0d1488f949
+    uses: 1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@a3eb7b4749ff9903616ad35270aa17b18f28107e

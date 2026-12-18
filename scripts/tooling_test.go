@@ -1769,6 +1769,7 @@ func TestG01PublicSameRepositoryProposalIsProtectedAndInert(t *testing.T) {
 }
 
 func TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected(t *testing.T) {
+	const reviewedCalleeCommit = "a3eb7b4749ff9903616ad35270aa17b18f28107e"
 	read := func(name string) string {
 		t.Helper()
 		data, err := os.ReadFile(filepath.Join("..", ".github", "workflows", name))
@@ -1810,15 +1811,32 @@ func TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected(t *testing
 	for _, required := range []string{
 		"  group: g01-public-canary",
 		"  cancel-in-progress: false",
-		"    uses: 1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@ca0f1b32494eeee27296dedd9e098c0d1488f949",
+		"    uses: 1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@" + reviewedCalleeCommit,
 	} {
 		if !toolingHasActiveYAMLLine(caller, required) {
 			t.Errorf("public caller is missing %q", required)
 		}
 	}
 	calleePattern := regexp.MustCompile(`(?m)^\s+uses: 1XP-AI/gh-runnerd/\.github/workflows/canary-public-runner\.yml@([0-9a-f]{40})$`)
-	if matches := calleePattern.FindStringSubmatch(caller); len(matches) != 2 || matches[1] != "ca0f1b32494eeee27296dedd9e098c0d1488f949" {
+	var pinnedCalleeBytes []byte
+	pinnedCalleeUnavailableInShallowCheckout := false
+	if matches := calleePattern.FindStringSubmatch(caller); len(matches) != 2 || matches[1] != reviewedCalleeCommit {
 		t.Error("public caller must pin the reviewed reusable workflow to its exact commit SHA")
+	} else {
+		pinned := exec.Command("git", "show", matches[1]+":.github/workflows/canary-public-runner.yml")
+		pinned.Dir = ".."
+		var err error
+		pinnedCalleeBytes, err = pinned.Output()
+		if err != nil {
+			shallow := exec.Command("git", "rev-parse", "--is-shallow-repository")
+			shallow.Dir = ".."
+			shallowBytes, shallowErr := shallow.Output()
+			if shallowErr == nil && strings.TrimSpace(string(shallowBytes)) == "true" {
+				pinnedCalleeUnavailableInShallowCheckout = true
+			} else {
+				t.Fatalf("read pinned reusable workflow %s: %v", matches[1], err)
+			}
+		}
 	}
 	if strings.Contains(caller, "FULL_SHA") || strings.Contains(caller, "G01_APPROVED_ACTOR_ID") {
 		t.Error("active public caller must not retain proposal placeholders")
@@ -1850,6 +1868,12 @@ func TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected(t *testing
 		if strings.Contains(caller, forbidden) || strings.Contains(callee, forbidden) {
 			t.Errorf("active public canary must not include %q", forbidden)
 		}
+	}
+	if pinnedCalleeUnavailableInShallowCheckout {
+		t.Skip("full-depth PR quick-check verifies pinned workflow content; post-merge CI checkout is shallow")
+	}
+	if string(pinnedCalleeBytes) != callee {
+		t.Error("pinned reusable workflow content differs from the guarded worker under review")
 	}
 }
 

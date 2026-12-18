@@ -3911,7 +3911,7 @@ progress until live acceptance.
 
 The issue branch based on merged main `76d28e88b9a03be4512398240569fddd5f01d1d7`
 contains a manual-only public caller and same-repository reusable worker. The
-worker commit is `ca0f1b32494eeee27296dedd9e098c0d1488f949`; the caller pins that
+worker commit is `a3eb7b4749ff9903616ad35270aa17b18f28107e`; the caller pins that
 exact commit, so merge this candidate with a merge commit to keep the callee
 SHA reachable. Both workflow guards require repository `1XP-AI/gh-runnerd`,
 the public visibility bit, protected `main`, the exact caller path, a
@@ -3947,6 +3947,15 @@ was still present, then passed after moving the gate. `actionlint`,
 `make fmt-check`, and `git diff --check` passed locally. This does not verify
 the live environment, variable, group, App installation, or caller branch
 protection; none was changed.
+
+The review also found that the caller still pinned the earlier worker commit,
+which lacked the new public guard and environment. The contract test now reads
+the callee file from the exact pinned Git commit and compares it byte-for-byte
+with the guarded worker under review. It failed while the caller still used the
+old pin; the caller and evidence now point to
+`a3eb7b4749ff9903616ad35270aa17b18f28107e`, the commit containing those worker
+changes. The PR quick-check uses a full-depth checkout for this object-level
+assertion. A fresh exact-head Codex review and independent review are required.
 
 These are candidate-branch source changes, not live qualification. Read-only
 state remains: public main has no protection ruleset; the required-reviewer
