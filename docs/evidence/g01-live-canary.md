@@ -3820,3 +3820,38 @@ Sources: [ARC runner-scale-set destinations](https://docs.github.com/en/actions/
 
 This is a local documentation decision only. No tests or mutating GitHub,
 runner-group, App, Scale Set, credential, or host-service operations were run.
+
+
+### Supported G01 offline partition gate — 2026-12-18
+
+The direct `go test -tags g01_pair_fixture ./... -count=1` invocation was not
+the repository's supported full G01 gate. It bypassed current-source TEST
+helper preparation and three command fixtures correctly refused to run without
+those owned helpers; that run is not evidence of an implementation failure or
+a passing gate.
+
+The supported partitioned gate prepared race-instrumented current-source TEST
+helpers in an owned temporary directory, then ran the reviewed ACK,
+acquisition, drain, JIT, terminal, storage and complementary fixture
+partitions, plus vet. It passed with exit code 0:
+
+```sh
+GO=/path/to/go1.27.4-darwin-arm64/bin/go \
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOMAXPROCS=2 TMPDIR=/Volumes/worktree/.cache \
+OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset \
+bash scripts/check-offline-experiments.sh
+# offline experiment checks passed: 1 module(s)
+```
+
+The Go 1.27.4 binary path above is intentionally a placeholder; the run used
+the locally available Go 1.27.4 darwin/arm64 toolchain. Build and module caches
+were kept under `/Volumes/worktree/.cache`, and the script removed its owned
+temporary helper directory. This gate used synthetic local fixtures only; no
+private-repository live test, GitHub write, workflow dispatch, credential,
+runner, Scale Set or host-service operation occurred. It does not qualify
+provider-side conditional deletion, production trust-root custody, the public
+runtime/isolation, or the live canary. Issue #1 remains OPEN and Project #2
+remains In progress.
