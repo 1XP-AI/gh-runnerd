@@ -24,7 +24,7 @@ active Goal or close G01.
 
 ## R1 critical path
 
-Foreground MVP on this Mac: one org, existing Linux-container backend, capacity one, manual App. The command may target private repositories, but Free-plan R1 live qualification uses only public `1XP-AI/gh-runnerd`; private-repository live testing is excluded. Daemon/install/service are not implemented and are not R1.
+Foreground MVP on this Mac: one org, existing Linux-container backend, capacity one, manual App. The command may target private repositories, but Free-plan R1 live qualification uses only the dedicated public `1XP-AI/gh-runnerd-public-canary` test repository; `1XP-AI/gh-runnerd` remains the development repository and private-repository live testing is excluded. Daemon/install/service are not implemented and are not R1.
 
 User-visible R1 scope is not independently deliverable: #68 production waits for full G02 #2, which remains classified R3. Completing #67 does not complete G02. Release placement names original-scope ownership; it is not a claim of stage independence.
 
@@ -36,7 +36,7 @@ User-visible R1 scope is not independently deliverable: #68 production waits for
 | G01h | [#71](https://github.com/1XP-AI/gh-runnerd/issues/71) | Experiment-only idle-drain observation under the single current G01 Goal; no second Goal or parent completion | #60 (closed) | In progress |
 | P66 | [#66](https://github.com/1XP-AI/gh-runnerd/issues/66) | Delivery-plan documentation | none | Done |
 | G13-R1 | [#68](https://github.com/1XP-AI/gh-runnerd/issues/68) | R1 subset of G13 #13. Native blockers #60, #66, #67. Until full G01 #1 and G02 #2 pass, authorized work is a reviewed minimal contract and offline evidence only; production implementation starts only then. Not a G01/G02/G04 bypass. Completing #67 does not complete G02. Live recovery stays on #1→#69 | #60, #66, #67 | Blocked |
-| G16-R1 | [#69](https://github.com/1XP-AI/gh-runnerd/issues/69) | R1 subset of G16 #16: public `gh-runnerd` canary plus required recovery; no private live test under Free | #1, #68 | Blocked |
+| G16-R1 | [#69](https://github.com/1XP-AI/gh-runnerd/issues/69) | R1 subset of G16 #16: public `gh-runnerd-public-canary` test-repository canary plus required recovery; `gh-runnerd` remains development, and no private live test under Free | #1, #68 | Blocked |
 
 #68 must not start production implementation while natively blocked or while full G01 #1 or G02 #2 remain open. Native `blockedBy` stays #60/#66/#67; do not add #1/#2 without an explicit ask. Completing a child does not complete G02, G04–G15 or G16. Full G02 stays R3; that cross-release prerequisite is why R1 cannot ship independently.
 

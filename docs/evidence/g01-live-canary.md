@@ -1,7 +1,9 @@
 # G01 live-canary evidence and current plan
 
-Current target scope: any separately authorized canary will target public
-`1XP-AI/gh-runnerd` under GitHub Free. Private-repository tests are excluded.
+Current target scope: any separately authorized canary will target the dedicated
+public test repository `1XP-AI/gh-runnerd-public-canary` under GitHub Free. The
+development repository `1XP-AI/gh-runnerd` is not the test target.
+Private-repository tests are excluded.
 The private-target records below are historical evidence and do not define
 current acceptance. The current public-only readiness state and missing
 configuration are recorded in the final dated section.
@@ -11,9 +13,10 @@ named environment and reviewed immutable harness/workflow commit**. Registering
 live resources, minting JIT and running workflows require that authorization.
 Do not count offline fixture results as live acceptance for the checklist below.
 
-Current public caller-bound workflow review and runner-group readback are
-recorded in the final dated section. Dedicated group #3 has zero runners and no
-public canary run exists; this document does not authorize execution.
+Current public caller-bound workflow proposal and runner-group readback are
+recorded in the final dated section. The public test repository has no caller
+or canary run; dedicated group #3 has zero runners. This document does not
+authorize execution.
 
 A separate [tagged controller phase driver](g01-live-driver.md) now provides a
 reviewable executable for bounded controller operations. It has not run live and
@@ -4097,3 +4100,45 @@ read-only organization group response was used only to inspect policy; no
 private repository was queried or tested. No GitHub setting, workflow, runner,
 Scale Set, credential, or host service was changed. The private-repository
 exclusion and Default group #1 preservation remain in force.
+
+
+### Separate public canary repository — 2026-12-18
+
+The maintainer clarified that `1XP-AI/gh-runnerd` is the development
+repository, not the G01 test target, and authorized creating a separate public
+test repository. At initial creation, `1XP-AI/gh-runnerd-public-canary` had
+only a README and no Actions workflows; nothing had been dispatched. This
+clarification supersedes earlier same-day target references to the development
+repository in this evidence history; those entries remain historical records.
+
+The current G01 design keeps both caller and reusable worker in the public test
+repository because the offline broker policy binds their identities to the
+same repository. `1XP-AI/gh-runnerd` keeps the worker source and inert caller
+template; its active caller workflow is removed in this change. Public test
+repository [PR #1](https://github.com/1XP-AI/gh-runnerd-public-canary/pull/1)
+added the worker using the same-repository-only `workflow_call` trigger. Codex
+reviewed exact PR head
+`4aa6ecb558ad93aee7ea1f53faee640d11d482c3` with no findings; it merged as
+`ac8314209e98298285d8a38861fed9d7ec7eb584`. The GitHub Contents API returned
+worker blob `b2dc0819a8632bab6c75de72453f5c2ee5ae40f1`, byte-identical to the
+canonical source. The caller template pins that exact full commit SHA and an
+offline contract checks both the pin and worker blob/content. The test
+repository currently has no caller, rulesets, environments or variables; no
+workflow run exists.
+
+Fresh read-only checks show issue #1 remains OPEN and Project #2 remains In
+progress. Existing runner group #3 (`gh-runnerd-canary`) remains selected-only
+and does not allow public repositories. No runner-group setting was changed;
+Default group #1 remains the default and was not touched. The public test
+repository's `main` is unprotected and has no environment or variables. Before
+a canary, it still needs a protected `main`, required-reviewer environment,
+caller-SHA variable, an App installation scoped to the public test repository,
+and group #3 reconfigured for that repository and its exact worker SHA. If
+GitHub Free rejects group #3's
+public policy, stop without upgrading or changing Default #1. Actual workflow
+dispatch remains separately gated by concrete authorization. Private-repository
+testing remains excluded.
+
+Issue #1's live-canary target sentence was updated through `gh` to name the
+dedicated public test repository; its state remains OPEN and Project #2 remains
+In progress.

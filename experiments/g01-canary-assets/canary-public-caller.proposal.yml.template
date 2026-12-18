@@ -1,6 +1,6 @@
-# INERT proposal only. Do not render, install, or dispatch before exact-source review.
-# Caller and reusable callee both live in public 1XP-AI/gh-runnerd.
-# Protect main with a repository ruleset before any dispatch.
+# INERT template. Install only in 1XP-AI/gh-runnerd-public-canary after review.
+# The worker pin is the reviewed immutable commit in the public test repo.
+# Set G01_PUBLIC_CALLER_SHA to the later commit containing this caller.
 name: G01 public-source canary caller
 run-name: G01 public-source canary
 
@@ -14,31 +14,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  approval:
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.repository == '1XP-AI/gh-runnerd' &&
-      github.ref == 'refs/heads/main' &&
-      github.workflow_ref == '1XP-AI/gh-runnerd/.github/workflows/canary-public-caller.yml@refs/heads/main' &&
-      github.ref_protected == true &&
-      github.actor_id == 'G01_APPROVED_ACTOR_ID' &&
-      github.run_attempt == '1'
-    runs-on: ubuntu-latest
-    environment: g01-public-canary-approval
-    permissions: {}
-    steps:
-      - name: Record protected-environment approval
-        shell: bash
-        run: printf '%s\n' 'g01_environment_approved=true'
-
   canary:
-    needs: approval
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      github.repository == '1XP-AI/gh-runnerd' &&
+      github.repository == '1XP-AI/gh-runnerd-public-canary' &&
+      github.event.repository.private == false &&
       github.ref == 'refs/heads/main' &&
-      github.workflow_ref == '1XP-AI/gh-runnerd/.github/workflows/canary-public-caller.yml@refs/heads/main' &&
+      github.workflow_ref == '1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-caller.yml@refs/heads/main' &&
+      github.workflow_sha == vars.G01_PUBLIC_CALLER_SHA &&
       github.ref_protected == true &&
-      github.actor_id == 'G01_APPROVED_ACTOR_ID' &&
+      github.actor_id == '927149' &&
       github.run_attempt == '1'
-    uses: 1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@FULL_SHA
+    uses: 1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@ac8314209e98298285d8a38861fed9d7ec7eb584
