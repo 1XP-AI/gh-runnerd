@@ -3980,3 +3980,88 @@ the App to the public repository, and
 reconfigure only group #3 for that repository plus the exact worker SHA before
 separately authorizing a public canary. Private-repository live testing remains
 outside this GitHub Free scope.
+
+
+### GitHub Free public-only acceptance status — 2026-12-18
+
+This update supersedes earlier private-canary target and test-plan snapshots for
+current G01 acceptance. A test against a private GitHub repository is excluded;
+the sole live target is public `1XP-AI/gh-runnerd`. Existing synthetic fixtures
+are local offline tests, not private-repository tests and not live acceptance
+evidence.
+
+GitHub documents branch protection and repository rulesets for public
+repositories on GitHub Free, and required-reviewer environments for public
+repositories on Free. The runner-group documentation supports managing groups
+and changing repository access; another section contradicts this for creating
+additional organization groups. This plan creates no group and reuses only
+existing group #3. If Free does not allow its public-repository policy, stop
+without a plan upgrade or any change to Default #1. See the official [branch
+protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches),
+[rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets),
+[environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments),
+and [runner-group access](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access)
+guides.
+
+GitHub warns that self-hosted runners on public repositories can execute
+dangerous code from forks. The reviewed public workflow is `workflow_dispatch`
+only, requires the protected `main` ref, exact caller workflow path/SHA,
+maintainer actor and first attempt, and references
+`g01-public-canary-approval` on the self-hosted job. That workflow reference
+does not create a required-reviewer rule: the environment and its protection
+are currently absent, so they must be configured before making the caller
+eligible. The workflow contains no checkout, third-party action, secret read,
+or network command. This narrows the dispatch path; it does not qualify
+isolation against hostile code or remove the general risk of a public self-hosted
+runner. Do not enable pull-request or fork execution on this runner group.
+
+PR #205 merged from reviewed head
+`f55ab6a7025f47ba092bd76b7ba221d9c8a77b4e` as main commit
+`f5fee955bb6fb3c00c81667475104c4ef3c3b3ec`. Post-merge Public CI run
+[`50218963450`](https://github.com/1XP-AI/gh-runnerd/actions/runs/50218963450)
+completed successfully on that main SHA. This validates the hosted source and
+fixtures; it is not a canary run.
+
+Fresh read-only `gh` checks on 2026-12-18, limited to the public repository and
+organization runner-group metadata, show:
+
+- Public `main` is at `f5fee955bb6fb3c00c81667475104c4ef3c3b3ec`. Its branch-
+  protection endpoint returned 404 and its repository ruleset list is empty;
+  `github.ref_protected` therefore cannot pass yet.
+- The repository has only the unrelated `copilot` Actions environment. The
+  required-reviewer environment `g01-public-canary-approval` does not exist.
+- Repository variable `G01_PUBLIC_CALLER_SHA` is absent.
+- Existing group #3 `gh-runnerd-canary` is selected-repository scoped, does not
+  allow public repositories, and currently has zero runners. Group #1 remains
+  the default group, visible to all repositories, with public access disabled;
+  no group policy was changed.
+- No workflow was dispatched. No private GitHub repository was contacted or
+  tested, and no branch rule, environment, variable, App installation, runner,
+  Scale Set, credential, or host setting was changed.
+
+The public-only path still needs, in order: (1) create
+`g01-public-canary-approval` with a required reviewer who did not dispatch the
+run, self-review prevention, and a `main`-only deployment branch policy; (2) add
+a Free-plan-compatible rule that protects `main`; (3) reconfigure existing
+group #3 to select only the public repository, allow public access, and restrict
+jobs to the pinned public worker workflow; and (4) narrow the GitHub App
+installation to the public repository. Only after verifying those gates should
+`G01_PUBLIC_CALLER_SHA` be set to the current main commit containing the caller
+(currently `f5fee955bb6fb3c00c81667475104c4ef3c3b3ec`). The user-provided
+installation screenshot showed both the public repository and the private
+canary selected; the private repository is not a test target. None of these
+live settings has been changed. If group #3 cannot be configured under Free,
+stop and keep Default #1 unchanged.
+
+The pinned `github.com/actions/scaleset` version remains v0.5.0. The upstream
+[release page](https://github.com/actions/scaleset/releases) still identifies
+v0.5.0 as latest, and its [delete API](https://github.com/actions/scaleset/blob/v0.5.0/client.go)
+accepts a Scale Set ID without a server-side version/ETag condition. The driver
+therefore continues to quarantine deletion unless a supported conditional
+adapter exists; do not substitute an undocumented request or an
+observe-then-delete sequence.
+Authenticated production provenance and trust-root authority, broker-only
+execution, trusted runtime/isolation/resource qualification, JIT acquisition
+and drain behavior, provider-side conditional cleanup, and exact separately
+authorized public canary evidence remain open. Keep issue #1 OPEN and Project #2
+In progress. No private-repository test is required for these remaining gates.
