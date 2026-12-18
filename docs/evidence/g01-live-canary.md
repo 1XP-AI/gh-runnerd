@@ -4121,10 +4121,10 @@ reviewed exact PR head
 `4aa6ecb558ad93aee7ea1f53faee640d11d482c3` with no findings; it merged as
 `ac8314209e98298285d8a38861fed9d7ec7eb584`. The GitHub Contents API returned
 worker blob `b2dc0819a8632bab6c75de72453f5c2ee5ae40f1`, byte-identical to the
-canonical source. The caller template pins that exact full commit SHA and an
-offline contract checks both the pin and worker blob/content. The test
-repository currently has no caller, rulesets, environments or variables; no
-workflow run exists.
+canonical source. At this initial checkpoint, the caller template pinned that
+exact full commit SHA and an offline contract checked both the pin and worker
+blob/content. The test repository had no caller, rulesets, environments or
+variables, and no workflow run existed.
 
 Fresh read-only checks show issue #1 remains OPEN and Project #2 remains In
 progress. Existing runner group #3 (`gh-runnerd-canary`) remains selected-only
@@ -4142,3 +4142,47 @@ testing remains excluded.
 Issue #1's live-canary target sentence was updated through `gh` to name the
 dedicated public test repository; its state remains OPEN and Project #2 remains
 In progress.
+
+
+### Public caller and protected test-repository access — 2026-12-18
+
+Public test repository [PR #2](https://github.com/1XP-AI/gh-runnerd-public-canary/pull/2)
+added a manual-only caller. GitHub Codex reviewed exact PR head
+`2749b9f63d73ff40a477e792b28cb9eb2d4bf506` without findings; it merged as
+`0e00fcbe3a11706a518ab107a1d6246095c742e7`. The caller pins the reusable
+worker to full commit
+`ac8314209e98298285d8a38861fed9d7ec7eb584`. No workflow run exists.
+
+The public test repository is `1XP-AI/gh-runnerd-public-canary`; the development
+repository remains `1XP-AI/gh-runnerd`. The org plan read-back reports Free.
+GitHub Public CI run
+[`50249399195`](https://github.com/1XP-AI/gh-runnerd/actions/runs/50249399195)
+completed successfully on development-repository main commit
+`7b2f8bddc8ae06e4d03dec2811606f698b5d406f`.
+
+Preparatory GitHub settings were applied only to the public test repository and
+dedicated organization runner group #3:
+
+- Active ruleset #29884877 targets the default branch, requires pull requests
+  and one approval, dismisses stale approvals after pushes, requires approval
+  after the latest push and resolution of review threads, and has no bypass
+  actors. GitHub Free permits repository rulesets on public repositories.
+- Environment `g01-public-canary-approval` has three existing repository
+  administrators as eligible reviewers, prevents self-review, prevents
+  administrator bypass, and allows only `main` deployments.
+- Runner group #3 `gh-runnerd-canary` now selects only
+  `1XP-AI/gh-runnerd-public-canary`, allows public repositories, and permits
+  only `1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml`
+  at full commit `ac8314209e98298285d8a38861fed9d7ec7eb584`. It still has zero
+  runners. Default runner group #1 was read back and left unchanged.
+- `G01_PUBLIC_CALLER_SHA` remains absent so the manual caller stays fail-closed.
+  The App installation's selected-repository list could not be verified with
+  the current `gh` OAuth scopes; no App setting or OAuth scope was changed.
+
+No runner or Scale Set was registered, no JIT configuration was minted, no
+workflow was dispatched, and no host service was touched. Actual canary
+execution remains separately gated. App installation access to the public test
+repository, trusted runtime/isolation and resource qualification, production
+provenance and trust roots, JIT acquisition and drain, and provider-side
+conditional cleanup remain open. Issue #1 stays OPEN and Project #2 stays In
+progress; private-repository testing remains excluded.
