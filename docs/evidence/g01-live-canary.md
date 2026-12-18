@@ -3652,12 +3652,14 @@ App screenshot shows selected repository access for `1XP-AI/gh-runnerd` and
 
 Issue #1 is OPEN and Project #2 is In progress. Independent local security
 review is pending. Live acceptance still requires an independently reviewed
-exact source, protected public `main`, a new public-only dedicated runner group
-restricted to the reviewed workflow SHA, the configured required-reviewer
-environment, a trusted disposable runtime and cleanup evidence, and separate
-concrete authorization for the live canary. Preserve Default group #1 and
-private group #3. No push, PR, workflow dispatch, credential, Scale Set,
-runner-group, environment, branch-rule, or host-service operation occurred.
+exact source, protected public `main`, existing non-Default group #3
+(`gh-runnerd-canary`) reconfigured for only public `1XP-AI/gh-runnerd` and the
+reviewed workflow SHA, the configured required-reviewer environment, a trusted
+disposable runtime and cleanup evidence, and separate concrete authorization
+for the live canary. Preserve Default group #1 and its runners; the private
+canary is excluded from this Free-plan path. No push, PR, workflow dispatch,
+credential, Scale Set, runner-group, environment, branch-rule, or host-service
+operation occurred.
 
 
 ### Independent local review triage — 2026-12-18
@@ -3855,3 +3857,51 @@ runner, Scale Set or host-service operation occurred. It does not qualify
 provider-side conditional deletion, production trust-root custody, the public
 runtime/isolation, or the live canary. Issue #1 remains OPEN and Project #2
 remains In progress.
+
+
+### PR #204 Codex finding triage — 2026-12-18
+
+Codex's completed review of exact PR head
+`c4c2f3e62cead6238891e217aa080c0ac5928f88` reported three P2 findings. All
+three applied to the intended public Free-plan route and were reproduced or
+verified before the local candidate correction:
+
+1. [Controller preparation rejected public policy v4](https://github.com/1XP-AI/gh-runnerd/pull/204#discussion_r4971830994).
+   The new v4 fixture first failed with `ErrApproval`. The compiled-root gate
+   now accepts supported v3/v4 reusable-callee policies while retaining exact
+   root equality. Its fixture verifies the public v4 roots, broker binding,
+   and `prepareWithControllerRootBinding` receipt.
+2. [Workflow contract expected a nonexistent group name](https://github.com/1XP-AI/gh-runnerd/pull/204#discussion_r4971831002).
+   The contract test now expects existing group #3 (`gh-runnerd-canary`),
+   matching the inert public runner template and Free-plan reuse decision.
+3. [REST observer rejected the hosted approval plus worker jobs](https://github.com/1XP-AI/gh-runnerd/pull/204#discussion_r4971831012).
+   The public-profile observer now identifies exactly one successful hosted
+   `approval` job and one reusable worker, keeps incomplete transitions pending,
+   rejects failed/ambiguous/group-mismatched approval jobs, and corroborates the
+   worker's exact job name and run identity on detail read. The two-job fixture
+   first failed with `ErrRemote`; focused positive and negative cases now pass.
+
+The focused race checks passed for the public-v4 preparation, public two-job
+selection and its failure cases, and the exact workflow contract assertion.
+The supported partitioned G01 offline gate passed with all production source
+changes in the candidate tree; it ran only local synthetic fixtures and vet,
+with Go caches under `/Volumes/worktree/.cache`. A final test-only assertion was
+added after that gate to exercise the preparation wrapper; the focused race
+check for that test passed separately. Existing private-profile cases were
+offline fixtures; no private GitHub repository was contacted. `make fmt-check`
+and `git diff --check` passed. A preliminary read-only Luna Max pass found no
+P0-P2 code blocker but did not replace exact immutable-head review. Hosted PR
+checks are also still required for the pushed candidate.
+
+Read-only `gh` verification on 2026-12-18 showed zero runner groups visible to
+public `1XP-AI/gh-runnerd`; Default #1 remains `default: true` and
+`allows_public_repositories: false`. Group #3 remains public-disabled and
+selected only for private `1XP-AI/gh-runnerd-canary`. No GitHub setting changed.
+GitHub documents runner-group management for Free organizations and required
+reviewers for public repositories ([runner groups](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),
+[deployment reviews](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments));
+whether group #3 can be reconfigured under this organization's Free entitlement
+is still unverified. The existing App selection also includes the private
+canary per the supplied screenshot; narrow it to the public repository before
+any separately authorized public canary. Keep issue #1 OPEN and Project #2 In
+progress until live acceptance.

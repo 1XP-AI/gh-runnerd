@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
 )
 
 func TestObserveRESTRunnerRejectsIncompleteOrAmbiguousFields(t *testing.T) {
@@ -193,6 +195,115 @@ func TestObserveRESTJobRejectsSourceAndAttemptAmbiguity(t *testing.T) {
 				}
 			}
 			assertObservationSecretSafe(t, got, err)
+		})
+	}
+}
+
+func TestObservePublicRESTJobSelectsCanaryAfterHostedApproval(t *testing.T) {
+	a := approval()
+	a.WorkflowPath = ".github/workflows/canary-public-caller.yml"
+	a.WorkflowSHA = strings.Repeat("b", 40)
+	a.WorkflowActorID = 42
+	a.GroupPolicy = handoff.GroupPolicy{
+		Version:                      3,
+		OrganizationID:               101,
+		Workflow:                     "fixture-org/canary/.github/workflows/canary-public-runner.yml@" + strings.Repeat("a", 40),
+		RepositoryVisibility:         "public",
+		EnvironmentName:              "g01-public-canary-approval",
+		EnvironmentReviewerID:        73,
+		EnvironmentPreventSelfReview: true,
+		EnvironmentProtectedBranches: true,
+		EnvironmentBranchRef:         "refs/heads/main",
+	}
+	api := observationFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+credentials(a).VerificationToken {
+			t.Error("public job observation used the wrong authority")
+		}
+		var body any
+		switch r.URL.Path {
+		case "/repos/fixture-org/canary/actions/runs/5":
+			body = approvedReusableWorkflowRun(a)
+		case "/repos/fixture-org/canary/environments/" + a.GroupPolicy.EnvironmentName:
+			body = map[string]any{
+				"id": 1001, "name": a.GroupPolicy.EnvironmentName,
+				"protection_rules": []any{
+					map[string]any{"type": "required_reviewers", "prevent_self_review": true, "reviewers": []any{map[string]any{"type": "User", "reviewer": map[string]any{"id": a.GroupPolicy.EnvironmentReviewerID}}}},
+					map[string]any{"type": "branch_policy"},
+				},
+				"deployment_branch_policy": map[string]any{"protected_branches": true, "custom_branch_policies": false},
+			}
+		case "/repos/fixture-org/canary/actions/runs/5/approvals":
+			body = []any{map[string]any{
+				"state":        "approved",
+				"environments": []any{map[string]any{"id": 1001, "name": a.GroupPolicy.EnvironmentName}},
+				"user":         map[string]any{"id": a.GroupPolicy.EnvironmentReviewerID},
+			}}
+		case "/repos/fixture-org/canary/actions/runs/5/attempts/1/jobs":
+			approvalJob := map[string]any{
+				"id": 701, "name": "approval", "run_id": a.WorkflowRunID, "run_attempt": 1,
+				"head_sha": a.WorkflowSHA, "status": "completed", "conclusion": "success",
+			}
+			workerJob := observationJob(a)
+			workerJob["name"] = "canary / canary"
+			body = map[string]any{"total_count": 2, "jobs": []any{approvalJob, workerJob}}
+		case "/repos/fixture-org/canary/actions/jobs/9007199254740995":
+			workerJob := observationJob(a)
+			workerJob["name"] = "canary / canary"
+			body = workerJob
+		default:
+			t.Errorf("unexpected public job observation path %q", r.URL.Path)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if err := json.NewEncoder(w).Encode(body); err != nil {
+			t.Error("encode public job observation")
+		}
+	})
+	api.approval = a
+
+	got, err := api.observeRESTJob(context.Background(), 1, 0)
+	if err != nil {
+		t.Fatalf("public two-job run was refused: %v", err)
+	}
+	if got.ID != restJobID(9007199254740995) || got.RunnerGroupID == nil || *got.RunnerGroupID != int64(a.RunnerGroupID) || got.Response.Outcome != observationPresent {
+		t.Fatalf("public reusable job was not selected: %+v", got)
+	}
+}
+
+func TestSelectPublicCanaryJobRequiresOneSuccessfulHostedApproval(t *testing.T) {
+	a := approval()
+	a.GroupPolicy = publicFixtureGroupPolicy(a)
+	attempt := 1
+	groupID := int64(a.RunnerGroupID)
+	otherGroupID := groupID + 1
+	success := "success"
+	failure := "failure"
+	approvalJob := observedJobWire{ID: 701, Name: "approval", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "completed", Conclusion: &success}
+	workerJob := observedJobWire{ID: 702, Name: "canary / canary", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "queued", RunnerGroupID: &groupID}
+
+	cases := []struct {
+		name         string
+		jobs         []observedJobWire
+		wantPending  bool
+		wantError    bool
+		wantWorkerID restJobID
+	}{
+		{name: "approval job not started", jobs: []observedJobWire{{ID: 701, Name: "approval", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "in_progress"}}, wantPending: true},
+		{name: "approval job alone", jobs: []observedJobWire{approvalJob}, wantPending: true},
+		{name: "approval failed", jobs: []observedJobWire{{ID: 701, Name: "approval", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "completed", Conclusion: &failure}}, wantError: true},
+		{name: "approval used canary group", jobs: []observedJobWire{{ID: 701, Name: "approval", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "completed", Conclusion: &success, RunnerGroupID: &groupID}}, wantError: true},
+		{name: "worker without approval", jobs: []observedJobWire{workerJob}, wantError: true},
+		{name: "duplicate approval jobs", jobs: []observedJobWire{approvalJob, approvalJob}, wantError: true},
+		{name: "worker has wrong group", jobs: []observedJobWire{approvalJob, {ID: 702, Name: "canary / canary", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "queued", RunnerGroupID: &otherGroupID}}, wantError: true},
+		{name: "approval and worker share identity", jobs: []observedJobWire{approvalJob, {ID: approvalJob.ID, Name: "canary / canary", RunID: a.WorkflowRunID, RunAttempt: &attempt, HeadSHA: a.WorkflowSHA, Status: "queued", RunnerGroupID: &groupID}}, wantError: true},
+		{name: "exact approved worker", jobs: []observedJobWire{approvalJob, workerJob}, wantWorkerID: workerJob.ID},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			selected, pending, err := selectPublicCanaryJob(tc.jobs, a)
+			if (err != nil) != tc.wantError || pending != tc.wantPending || selected.ID != tc.wantWorkerID {
+				t.Fatalf("selection = (%+v, pending=%v, err=%v), want error=%v pending=%v worker=%d", selected, pending, err, tc.wantError, tc.wantPending, tc.wantWorkerID)
+			}
 		})
 	}
 }

@@ -119,6 +119,7 @@ func (a *SDKAPI) observeRESTRunner(ctx context.Context, id restRunnerID, name st
 
 type observedJobWire struct {
 	ID            restJobID     `json:"id"`
+	Name          string        `json:"name"`
 	RunID         int64         `json:"run_id"`
 	RunAttempt    *int          `json:"run_attempt"`
 	HeadSHA       string        `json:"head_sha"`
@@ -152,14 +153,27 @@ func (a *SDKAPI) observeRESTJob(ctx context.Context, attempt int, previous restJ
 	if err != nil || out.Response.Outcome == observationNotFound {
 		return out, err
 	}
-	if list.Count == nil || list.Jobs == nil || *list.Count != len(*list.Jobs) || len(*list.Jobs) > 1 {
+	if list.Count == nil || list.Jobs == nil || *list.Count != len(*list.Jobs) || (!a.approval.GroupPolicy.AllowsPublicRepositories() && len(*list.Jobs) > 1) {
 		return out, ErrRemote
 	}
 	if len(*list.Jobs) == 0 {
 		out.Response.Outcome = observationPending
 		return out, nil
 	}
-	candidate := (*list.Jobs)[0]
+	var candidate observedJobWire
+	if a.approval.GroupPolicy.AllowsPublicRepositories() {
+		selected, pending, selectErr := selectPublicCanaryJob(*list.Jobs, a.approval)
+		if selectErr != nil {
+			return out, selectErr
+		}
+		if pending {
+			out.Response.Outcome = observationPending
+			return out, nil
+		}
+		candidate = selected
+	} else {
+		candidate = (*list.Jobs)[0]
+	}
 	if !candidate.valid(a.approval) || (previous != 0 && candidate.ID != previous) {
 		return out, ErrRemote
 	}
@@ -171,7 +185,8 @@ func (a *SDKAPI) observeRESTJob(ctx context.Context, attempt int, previous restJ
 	// The list's path fixes its attempt, but this unscoped exact GET must
 	// explicitly corroborate it. The optional wire field is required by this
 	// experiment's evidence policy, not guaranteed to be present by GitHub.
-	if detail.RunAttempt == nil || !detail.valid(a.approval) || detail.ID != candidate.ID || !samePositiveAssociation(candidate, detail) || !jobProgresses(candidate, detail) {
+	if detail.RunAttempt == nil || !detail.valid(a.approval) || detail.ID != candidate.ID || !samePositiveAssociation(candidate, detail) || !jobProgresses(candidate, detail) ||
+		(a.approval.GroupPolicy.AllowsPublicRepositories() && detail.Name != candidate.Name) {
 		return out, ErrRemote
 	}
 	out.ID, out.RunID, out.Attempt, out.HeadSHA = detail.ID, detail.RunID, *detail.RunAttempt, detail.HeadSHA
@@ -185,6 +200,13 @@ func (a *SDKAPI) observeRESTJob(ctx context.Context, attempt int, previous restJ
 }
 
 func (j observedJobWire) valid(a Approval) bool {
+	if !j.validIdentity(a) {
+		return false
+	}
+	return j.RunnerGroupID == nil || *j.RunnerGroupID == 0 || *j.RunnerGroupID == int64(a.RunnerGroupID)
+}
+
+func (j observedJobWire) validIdentity(a Approval) bool {
 	if j.ID <= 0 || j.RunID != a.WorkflowRunID || j.HeadSHA != a.WorkflowSHA || (j.RunAttempt != nil && *j.RunAttempt != 1) {
 		return false
 	}
@@ -209,7 +231,54 @@ func (j observedJobWire) valid(a Approval) bool {
 	if j.RunnerName != nil && *j.RunnerName != "" && !observationName(*j.RunnerName) {
 		return false
 	}
-	return j.RunnerGroupID == nil || *j.RunnerGroupID == 0 || *j.RunnerGroupID == int64(a.RunnerGroupID)
+	return true
+}
+
+// selectPublicCanaryJob distinguishes the public caller's hosted environment
+// approval job from the one reusable-workflow worker. It refuses ambiguous or
+// failed approval jobs and keeps eventual-consistency gaps pending.
+func selectPublicCanaryJob(jobs []observedJobWire, a Approval) (observedJobWire, bool, error) {
+	if !a.GroupPolicy.AllowsPublicRepositories() || len(jobs) > 2 {
+		return observedJobWire{}, false, ErrRemote
+	}
+	if len(jobs) == 0 {
+		return observedJobWire{}, true, nil
+	}
+	var approvalJob *observedJobWire
+	var workerJob *observedJobWire
+	for index := range jobs {
+		job := &jobs[index]
+		if job.Name == "approval" {
+			if approvalJob != nil {
+				return observedJobWire{}, false, ErrRemote
+			}
+			approvalJob = job
+		} else {
+			if workerJob != nil || !observationName(job.Name) {
+				return observedJobWire{}, false, ErrRemote
+			}
+			workerJob = job
+		}
+	}
+	if approvalJob == nil || !approvalJob.validIdentity(a) || (approvalJob.RunnerGroupID != nil && *approvalJob.RunnerGroupID != 0) {
+		return observedJobWire{}, false, ErrRemote
+	}
+	if len(jobs) == 1 {
+		if approvalJob.Status == "completed" && (approvalJob.Conclusion == nil || *approvalJob.Conclusion != "success") {
+			return observedJobWire{}, false, ErrRemote
+		}
+		return observedJobWire{}, true, nil
+	}
+	if workerJob == nil || approvalJob.ID == workerJob.ID || !workerJob.valid(a) {
+		return observedJobWire{}, false, ErrRemote
+	}
+	if approvalJob.Status != "completed" {
+		return observedJobWire{}, true, nil
+	}
+	if approvalJob.Conclusion == nil || *approvalJob.Conclusion != "success" {
+		return observedJobWire{}, false, ErrRemote
+	}
+	return *workerJob, false, nil
 }
 
 // Within this one sample, positive list associations cannot be contradicted or

@@ -192,7 +192,7 @@ func PrepareJournal(directory string, a Approval, phase string) (PreparationRece
 // compared with this value, never used as the source of the receipt.
 func controllerExperimentRootBinding() (handoff.RootBinding, error) {
 	policy, workflow, issuer, err := handoff.DecodePublicPolicy([]byte(controllerExperimentPolicyJSON), "controller", time.Now())
-	if err != nil || policy.Version != 3 || policy.Source != handoff.ReusableCalleeSource {
+	if err != nil || (policy.Version != 3 && policy.Version != 4) || policy.Source != handoff.ReusableCalleeSource {
 		return handoff.RootBinding{}, ErrApproval
 	}
 	actual, err := handoff.NewRootBinding(workflow, issuer)

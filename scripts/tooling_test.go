@@ -1742,7 +1742,7 @@ func TestG01PublicSameRepositoryProposalIsProtectedAndInert(t *testing.T) {
 	for _, required := range append(guardLines,
 		"  workflow_call:",
 		"permissions: {}",
-		"      group: gh-runnerd-public-canary",
+		"      group: gh-runnerd-canary",
 		"      labels: g01-0a91314103f04c8384fb6d82cb2273f7",
 		"    timeout-minutes: 10",
 	) {
