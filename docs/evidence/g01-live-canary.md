@@ -3676,9 +3676,41 @@ and run approval history, but the JIT and session-replacement guards did not
 allowlist all three reads. The earlier **APPROVE offline** verdict is therefore
 superseded; `dd9ca58` is held for that defect. The local correction adds those
 exact verification reads to both bounded paths and updates the JIT journal
-read-count invariant. Focused public-profile, JIT-boundary, session-replacement,
-and legacy-v2 tests now pass offline. The corrected candidate still requires a
-fresh independent exact-head review; no GitHub, runner, credential, Scale Set,
-or host operation occurred. Issue #1 remains OPEN and Project #2 remains In
-progress pending reviewed offline evidence and the separately authorized public
-canary acceptance.
+read-count invariant.
+
+The corrected source commit
+`a0aafc20c7c8bbf04d402546d6ed774e2342957e` received **APPROVE for the offline
+diff only** from an independent `gpt-luna-max` review. It found no P0/P1/P2
+issues. Its P3 suggestion was to add JIT and session-replacement fixtures for
+the public profile with `organization-only` management scope. That scope is not
+selected for the current repository-scoped installation, and the bounded
+source review found the corresponding six-read count consistent; the optional
+fixture is not part of this acceptance profile. The review performed no GitHub,
+credential, runner, Scale Set, or host operation.
+
+The regression test first failed before the correction because the public
+preflight allowlist contained only the workflow-run GET and omitted the
+environment and approval-history GETs. These commands ran from
+`experiments/g01-scaleset` with Go 1.27.4 and caches under
+`/Volumes/worktree/.cache`:
+
+```sh
+# Before the fix: expected failure showing the two missing allowlist reads.
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache go test ./livecanary -run '^TestScopedPreflightRequestsPublicProfileIncludesApprovalReads$' -count=1
+
+# After the fix: focused public-profile preflight checks.
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache go test ./livecanary -run '^(TestScopedPreflightRequestsPublicProfileIncludesApprovalReads|TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval)$' -count=1
+
+# After the fix: exact JIT/session boundary checks for public v3 and legacy v2.
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache go test -tags g01_pair_fixture ./livecanary -run '^(TestJITBoundaryV3PreflightPermitsPublicApprovalReads|TestSessionReplacementV3PreflightPermitsPublicApprovalReads|TestJITBoundaryV2PreflightPermitsWorkflowRunRead|TestSessionReplacementV2PreflightPermitsWorkflowRunRead)$' -count=1
+
+# Full default module tests passed; not the full tagged matrix.
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache go test ./... -count=1
+```
+
+The full default `experiments/g01-scaleset` module command passed. A broader
+`go test -tags g01_pair_fixture ./... -count=1` run was stopped after five
+minutes to release resources and is not claimed as passing. No private GitHub
+repository was used for testing; existing private-profile cases are offline
+fixtures only. Issue #1 remains OPEN and Project #2 remains In progress until
+the separately authorized public canary acceptance is satisfied.
