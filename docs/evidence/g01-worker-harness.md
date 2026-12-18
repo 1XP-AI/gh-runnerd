@@ -234,8 +234,10 @@ checks cover replacement/permission changes between connect and transmission,
 Default/tagged tests and independent source review are necessary preparation.
 They do not establish actual image startup, resource enforcement, GitHub job
 assignment, runner self-removal, cleanup completeness or protocol refresh/loss
-semantics. Those observations require the still-pending, explicitly approved
-private canary. Keep G01 open until its separate evidence plan is satisfied.
+semantics. Those live observations require the still-pending, explicitly
+authorized public-only G01 canary on `1XP-AI/gh-runnerd`; private-repository
+tests are excluded under GitHub Free. See `g01-live-canary.md` for current
+public gates. Keep G01 open until its separate evidence plan is satisfied.
 
 Primary contracts:
 
