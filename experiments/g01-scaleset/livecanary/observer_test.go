@@ -113,13 +113,14 @@ func assertObservationSecretSafe(t *testing.T, got any, err error) {
 	}
 }
 func observationRun(a Approval) map[string]any {
-	repo := map[string]any{"id": a.RepositoryID, "private": true, "fork": false}
-	head := map[string]any{"id": a.RepositoryID, "private": true, "fork": false}
+	private := !a.GroupPolicy.AllowsPublicRepositories()
+	repo := map[string]any{"id": a.RepositoryID, "private": private, "fork": false}
+	head := map[string]any{"id": a.RepositoryID, "private": private, "fork": false}
 	return map[string]any{"id": a.WorkflowRunID, "head_sha": a.WorkflowSHA, "head_branch": "main", "event": "workflow_dispatch", "status": "in_progress", "path": a.WorkflowPath + "@main", "run_attempt": 1, "actor": map[string]any{"id": a.WorkflowActorID}, "repository": repo, "head_repository": head}
 }
 func approvedReusableWorkflowRun(a Approval) map[string]any {
 	run := observationRun(a)
-	if a.GroupPolicy.Version == 2 {
+	if a.GroupPolicy.Version >= 2 {
 		parts := strings.Split(a.GroupPolicy.Workflow, "@")
 		if len(parts) == 2 {
 			run["referenced_workflows"] = []any{map[string]any{"path": a.GroupPolicy.Workflow, "sha": parts[1]}}

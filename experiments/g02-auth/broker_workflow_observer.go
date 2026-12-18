@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
 )
 
 // The observer has only one fixed-origin, read-only operation. It holds neither
@@ -31,6 +34,72 @@ type workflowRunObservation struct {
 
 type workflowRunActor struct {
 	ID int64 `json:"id"`
+}
+
+type workflowEnvironmentReviewer struct {
+	Type     string `json:"type"`
+	Reviewer struct {
+		ID int64 `json:"id"`
+	} `json:"reviewer"`
+}
+
+type workflowEnvironmentProtectionRule struct {
+	Type              string                        `json:"type"`
+	PreventSelfReview *bool                         `json:"prevent_self_review"`
+	Reviewers         []workflowEnvironmentReviewer `json:"reviewers"`
+}
+
+type workflowEnvironmentObservation struct {
+	ID                     int64                               `json:"id"`
+	Name                   string                              `json:"name"`
+	ProtectionRules        []workflowEnvironmentProtectionRule `json:"protection_rules"`
+	DeploymentBranchPolicy *struct {
+		ProtectedBranches    *bool `json:"protected_branches"`
+		CustomBranchPolicies *bool `json:"custom_branch_policies"`
+	} `json:"deployment_branch_policy"`
+}
+
+type workflowApprovalObservation struct {
+	State        *string `json:"state"`
+	Environments []struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"environments"`
+	User *struct {
+		ID int64 `json:"id"`
+	} `json:"user"`
+}
+
+func matchesPublicEnvironmentPolicy(observed workflowEnvironmentObservation, policy handoff.GroupPolicy) bool {
+	if policy.Version != 3 || !policy.AllowsPublicRepositories() || observed.ID < 1 || observed.Name != policy.EnvironmentName || len(observed.ProtectionRules) != 2 || observed.DeploymentBranchPolicy == nil || observed.DeploymentBranchPolicy.ProtectedBranches == nil || !*observed.DeploymentBranchPolicy.ProtectedBranches || observed.DeploymentBranchPolicy.CustomBranchPolicies == nil || *observed.DeploymentBranchPolicy.CustomBranchPolicies {
+		return false
+	}
+	var reviewerRule, branchRule bool
+	for _, rule := range observed.ProtectionRules {
+		switch rule.Type {
+		case "required_reviewers":
+			if reviewerRule || rule.PreventSelfReview == nil || !*rule.PreventSelfReview || len(rule.Reviewers) != 1 || rule.Reviewers[0].Type != "User" || rule.Reviewers[0].Reviewer.ID != policy.EnvironmentReviewerID {
+				return false
+			}
+			reviewerRule = true
+		case "branch_policy":
+			if branchRule {
+				return false
+			}
+			branchRule = true
+		default:
+			return false
+		}
+	}
+	return reviewerRule && branchRule
+}
+
+func matchesPublicEnvironmentApproval(observed []workflowApprovalObservation, environmentID int64, policy handoff.GroupPolicy, actorID int64) bool {
+	if policy.Version != 3 || environmentID < 1 || policy.EnvironmentReviewerID < 1 || actorID < 1 || actorID == policy.EnvironmentReviewerID || len(observed) != 1 {
+		return false
+	}
+	approval := observed[0]
+	return approval.State != nil && *approval.State == "approved" && approval.User != nil && approval.User.ID == policy.EnvironmentReviewerID && len(approval.Environments) == 1 && approval.Environments[0].ID == environmentID && approval.Environments[0].Name == policy.EnvironmentName
 }
 
 func workflowRunPath(repository string, runID int64) string {
@@ -76,7 +145,7 @@ func (o *workflowRunObserver) observe(ctx context.Context, grant reviewedWorkflo
 		return run, errBroker
 	}
 	parts := strings.Split(grant.Request.Repository, "/")
-	a := BrokerApproval{Organization: parts[0], Repository: parts[1], OrganizationID: grant.OrganizationID, RepositoryID: grant.RepositoryID}
+	a := BrokerApproval{Organization: parts[0], Repository: parts[1], OrganizationID: grant.OrganizationID, RepositoryID: grant.RepositoryID, GroupPolicy: grant.GroupPolicy}
 	api := brokerAPI{client: o.client}
 	var target any = &run
 	var raw json.RawMessage
@@ -91,6 +160,21 @@ func (o *workflowRunObserver) observe(ctx context.Context, grant reviewedWorkflo
 	}
 	if !run.matches(a, grant.Request.WorkflowRunID, grant.Request.WorkflowSHA, grant.Request.WorkflowPath, grant.Request.WorkflowRef, grant.WorkflowActorID) {
 		return workflowRunObservation{}, errBroker
+	}
+	if grant.GroupPolicy.Version == 3 {
+		if ctx.Err() != nil {
+			return workflowRunObservation{}, errBroker
+		}
+		environmentPath := "/repos/" + grant.Request.Repository + "/environments/" + url.PathEscape(grant.GroupPolicy.EnvironmentName)
+		var environment workflowEnvironmentObservation
+		if api.call(ctx, "GET", environmentPath, "Bearer "+token, nil, 200, &environment) != nil || !matchesPublicEnvironmentPolicy(environment, grant.GroupPolicy) {
+			return workflowRunObservation{}, errBroker
+		}
+		var approvals []workflowApprovalObservation
+		approvalPath := workflowRunPath(grant.Request.Repository, grant.Request.WorkflowRunID) + "/approvals"
+		if api.call(ctx, "GET", approvalPath, "Bearer "+token, nil, 200, &approvals) != nil || !matchesPublicEnvironmentApproval(approvals, environment.ID, grant.GroupPolicy, grant.WorkflowActorID) {
+			return workflowRunObservation{}, errBroker
+		}
 	}
 	return run, nil
 }

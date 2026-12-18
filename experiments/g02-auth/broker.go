@@ -81,7 +81,7 @@ const (
 )
 
 func (a BrokerApproval) validate(now time.Time) error {
-	if !a.GroupPolicy.Valid(a.Organization+"/"+a.Repository, "") || (a.GroupPolicy.Version == 2 && (a.GroupPolicy.OrganizationID != a.OrganizationID || a.Mode == "discover-actions-host")) {
+	if !a.GroupPolicy.Valid(a.Organization+"/"+a.Repository, "") || (a.GroupPolicy.Version >= 2 && (a.GroupPolicy.OrganizationID != a.OrganizationID || a.Mode == "discover-actions-host")) {
 		return errBroker
 	}
 	if a.ManagementScope != "" && a.ManagementScope != organizationOnlyManagementScope {

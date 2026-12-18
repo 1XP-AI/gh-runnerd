@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
 )
 
 func unresolvedResponse(endpoint string) observationResponse {
@@ -77,6 +80,72 @@ type observedRepository struct {
 	Fork    *bool `json:"fork"`
 }
 
+type observedEnvironmentReviewer struct {
+	Type     string `json:"type"`
+	Reviewer struct {
+		ID int64 `json:"id"`
+	} `json:"reviewer"`
+}
+
+type observedEnvironmentRule struct {
+	Type              string                        `json:"type"`
+	PreventSelfReview *bool                         `json:"prevent_self_review"`
+	Reviewers         []observedEnvironmentReviewer `json:"reviewers"`
+}
+
+type observedEnvironment struct {
+	ID              int64                     `json:"id"`
+	Name            string                    `json:"name"`
+	ProtectionRules []observedEnvironmentRule `json:"protection_rules"`
+	BranchPolicy    *struct {
+		ProtectedBranches    *bool `json:"protected_branches"`
+		CustomBranchPolicies *bool `json:"custom_branch_policies"`
+	} `json:"deployment_branch_policy"`
+}
+
+type observedEnvironmentApproval struct {
+	State        *string `json:"state"`
+	Environments []struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"environments"`
+	User *struct {
+		ID int64 `json:"id"`
+	} `json:"user"`
+}
+
+func matchesObservedPublicEnvironment(environment observedEnvironment, policy handoff.GroupPolicy) bool {
+	if policy.Version != 3 || !policy.AllowsPublicRepositories() || environment.ID < 1 || environment.Name != policy.EnvironmentName || len(environment.ProtectionRules) != 2 || environment.BranchPolicy == nil || environment.BranchPolicy.ProtectedBranches == nil || !*environment.BranchPolicy.ProtectedBranches || environment.BranchPolicy.CustomBranchPolicies == nil || *environment.BranchPolicy.CustomBranchPolicies {
+		return false
+	}
+	var reviewerRule, branchRule bool
+	for _, rule := range environment.ProtectionRules {
+		switch rule.Type {
+		case "required_reviewers":
+			if reviewerRule || rule.PreventSelfReview == nil || !*rule.PreventSelfReview || len(rule.Reviewers) != 1 || rule.Reviewers[0].Type != "User" || rule.Reviewers[0].Reviewer.ID != policy.EnvironmentReviewerID {
+				return false
+			}
+			reviewerRule = true
+		case "branch_policy":
+			if branchRule {
+				return false
+			}
+			branchRule = true
+		default:
+			return false
+		}
+	}
+	return reviewerRule && branchRule
+}
+
+func matchesObservedPublicApproval(approvals []observedEnvironmentApproval, environmentID int64, policy handoff.GroupPolicy, actorID int64) bool {
+	if policy.Version != 3 || environmentID < 1 || policy.EnvironmentReviewerID < 1 || actorID < 1 || actorID == policy.EnvironmentReviewerID || len(approvals) != 1 {
+		return false
+	}
+	approval := approvals[0]
+	return approval.State != nil && *approval.State == "approved" && approval.User != nil && approval.User.ID == policy.EnvironmentReviewerID && len(approval.Environments) == 1 && approval.Environments[0].ID == environmentID && approval.Environments[0].Name == policy.EnvironmentName
+}
+
 func (r observedRepository) policyValue() repository {
 	return repository{ID: r.ID, Private: r.Private != nil && *r.Private, Fork: r.Fork != nil && *r.Fork}
 }
@@ -105,8 +174,22 @@ func (a *SDKAPI) observeApprovedRunFor(ctx context.Context, approval Approval, i
 	run := workflowRun{ID: wire.ID, HeadSHA: wire.HeadSHA, HeadBranch: wire.HeadBranch, Event: wire.Event, Status: wire.Status, Path: wire.Path, RunAttempt: wire.RunAttempt, Actor: wire.Actor, Repository: wire.Repository.policyValue(), HeadRepository: wire.HeadRepository.policyValue()}
 	if wire.Repository.Private == nil || wire.Repository.Fork == nil || wire.HeadRepository.Private == nil || wire.HeadRepository.Fork == nil ||
 		!matchesApprovedRun(approval, id, run) ||
-		(approval.GroupPolicy.Version == 2 && !matchesApprovedReusableWorkflowReference(wire.ReferencedWorkflows, approval)) {
+		(approval.GroupPolicy.Version >= 2 && !matchesApprovedReusableWorkflowReference(wire.ReferencedWorkflows, approval)) {
 		return out, ErrRemote
+	}
+	if approval.GroupPolicy.Version == 3 {
+		environmentPath := "/repos/" + approval.Organization + "/" + approval.Repository + "/environments/" + url.PathEscape(approval.GroupPolicy.EnvironmentName)
+		var environment observedEnvironment
+		environmentResult, err := a.observationGET(ctx, environmentPath, a.credentials.VerificationToken, "rest_environment", &environment)
+		if err != nil || environmentResult.Status != http.StatusOK || !matchesObservedPublicEnvironment(environment, approval.GroupPolicy) {
+			return out, ErrRemote
+		}
+		var approvals []observedEnvironmentApproval
+		approvalPath := workflowRunAPIPath(approval, id) + "/approvals"
+		approvalResult, err := a.observationGET(ctx, approvalPath, a.credentials.VerificationToken, "rest_environment_approvals", &approvals)
+		if err != nil || approvalResult.Status != http.StatusOK || !matchesObservedPublicApproval(approvals, environment.ID, approval.GroupPolicy, approval.WorkflowActorID) {
+			return out, ErrRemote
+		}
 	}
 	return out, nil
 }
@@ -115,7 +198,7 @@ func (a *SDKAPI) observeApprovedRunFor(ctx context.Context, approval Approval, i
 // response must contain exactly that immutable reference before the controller
 // may admit the run; a mutable ref or an omitted/ambiguous array is not proof.
 func matchesApprovedReusableWorkflowReference(raw json.RawMessage, approval Approval) bool {
-	if approval.GroupPolicy.Version != 2 || len(raw) == 0 || !uniqueKeys(json.NewDecoder(bytes.NewReader(raw))) {
+	if (approval.GroupPolicy.Version != 2 && approval.GroupPolicy.Version != 3) || len(raw) == 0 || !uniqueKeys(json.NewDecoder(bytes.NewReader(raw))) {
 		return false
 	}
 	var entries []json.RawMessage

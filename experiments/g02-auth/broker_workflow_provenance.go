@@ -18,13 +18,27 @@ const workflowProvenanceSource = "github-rest-workflow-v1"
 // from an Attest argument or inferred from GitHub workflow inputs.
 type reviewedWorkflowGrant struct {
 	Request                      BrokerProvenanceRequest
+	GroupPolicy                  handoff.GroupPolicy
 	OrganizationID, RepositoryID int64
 	WorkflowActorID              int64
 	ExpiresAt                    time.Time
 }
 
 func (g reviewedWorkflowGrant) valid() bool {
-	return g.Request.Valid() && (g.Request.Version == 0 && g.Request.Source == workflowProvenanceSource || g.Request.Version == 2 && g.Request.Source == handoff.ReusableCalleeSource) && brokerWorkflowRunHeadBranchMatchesRef(strings.TrimPrefix(g.Request.WorkflowRef, "refs/heads/"), g.Request.WorkflowRef) && g.OrganizationID > 0 && g.RepositoryID > 0 && g.WorkflowActorID > 0 && !g.ExpiresAt.IsZero()
+	if !g.Request.Valid() || !(g.Request.Version == 0 && g.Request.Source == workflowProvenanceSource || g.Request.Version == 2 && g.Request.Source == handoff.ReusableCalleeSource) || !brokerWorkflowRunHeadBranchMatchesRef(strings.TrimPrefix(g.Request.WorkflowRef, "refs/heads/"), g.Request.WorkflowRef) || g.OrganizationID < 1 || g.RepositoryID < 1 || g.WorkflowActorID < 1 || g.ExpiresAt.IsZero() {
+		return false
+	}
+	if g.GroupPolicy == (handoff.GroupPolicy{}) {
+		return true // Legacy offline fixtures have no group-policy observation.
+	}
+	if !g.GroupPolicy.Valid(g.Request.Repository, "") || g.GroupPolicy.OrganizationID != g.OrganizationID {
+		return false
+	}
+	if g.GroupPolicy.Version == 3 {
+		callee := g.Request.Callee
+		return g.Request.Version == 2 && g.GroupPolicy.Workflow == callee.Repository+"/"+callee.WorkflowPath+"@"+callee.SHA && g.Request.WorkflowRef == g.GroupPolicy.EnvironmentBranchRef
+	}
+	return g.GroupPolicy.Version == 2
 }
 
 type receiptSigner interface {

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
 	"github.com/actions/scaleset"
 	"github.com/google/uuid"
 )
@@ -22,6 +23,20 @@ func credentials(a Approval) Credentials {
 		c.Metadata = ""
 	}
 	return c
+}
+
+func publicFixtureGroupPolicy(a Approval) handoff.GroupPolicy {
+	return handoff.GroupPolicy{
+		Version:                      3,
+		OrganizationID:               101,
+		Workflow:                     a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40),
+		RepositoryVisibility:         "public",
+		EnvironmentName:              "g01-public-canary-approval",
+		EnvironmentReviewerID:        74,
+		EnvironmentPreventSelfReview: true,
+		EnvironmentProtectedBranches: true,
+		EnvironmentBranchRef:         "refs/heads/main",
+	}
 }
 
 func TestAuthoritySplitAndPolicyRejection(t *testing.T) {
@@ -91,6 +106,86 @@ func TestAuthoritySplitAndPolicyRejection(t *testing.T) {
 			}
 			if (err == nil) != (fault == "") {
 				t.Fatal("remote approval boundary failed")
+			}
+		})
+	}
+}
+
+func TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval(t *testing.T) {
+	for _, fault := range []string{"", "private-installation", "private-current", "missing-visibility", "public-group-disabled", "default-group", "private-run", "no-approval", "wrong-reviewer", "self-review-enabled", "unprotected-branch"} {
+		t.Run(fault, func(t *testing.T) {
+			a := approval()
+			calleeSHA := strings.Repeat("d", 40)
+			a.GroupPolicy = handoff.GroupPolicy{
+				Version: 3, OrganizationID: 101,
+				Workflow:             a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + calleeSHA,
+				RepositoryVisibility: "public", EnvironmentName: "g01-public-canary-approval", EnvironmentReviewerID: 74,
+				EnvironmentPreventSelfReview: true, EnvironmentProtectedBranches: true, EnvironmentBranchRef: "refs/heads/main",
+			}
+			c := credentials(a)
+			groupPath := "/orgs/" + a.Organization + "/actions/runner-groups/" + fmt.Sprint(a.RunnerGroupID)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				verify := strings.Contains(r.URL.Path, "/actions/runs/") || strings.Contains(r.URL.Path, "/environments/")
+				wantToken := c.InstallationToken
+				if verify {
+					wantToken = c.VerificationToken
+				}
+				if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+wantToken {
+					t.Errorf("unexpected read authority: %s %s", r.Method, r.URL.Path)
+				}
+				repo := map[string]any{"id": a.RepositoryID, "full_name": a.Organization + "/" + a.Repository, "private": false, "fork": false}
+				if (fault == "private-run" && strings.Contains(r.URL.Path, "/actions/runs/") && !strings.HasSuffix(r.URL.Path, "/approvals")) || (fault == "private-installation" && r.URL.Path == "/installation/repositories") || (fault == "private-current" && r.URL.Path == "/repos/"+a.Organization+"/"+a.Repository) {
+					repo["private"] = true
+				}
+				group := map[string]any{"id": a.RunnerGroupID, "visibility": "selected", "default": fault == "default-group", "allows_public_repositories": fault != "public-group-disabled", "inherited": false, "restricted_to_workflows": true, "selected_workflows": []string{a.GroupPolicy.Workflow}}
+				var body any
+				switch {
+				case r.URL.Path == workflowRunAPIPath(a, a.WorkflowRunID):
+					body = map[string]any{"id": a.WorkflowRunID, "head_sha": a.WorkflowSHA, "head_branch": "main", "path": a.WorkflowPath + "@main", "event": "workflow_dispatch", "status": "in_progress", "run_attempt": 1, "actor": map[string]any{"id": a.WorkflowActorID}, "repository": repo, "head_repository": repo, "referenced_workflows": []any{map[string]any{"path": a.GroupPolicy.Workflow, "sha": calleeSHA}}}
+				case r.URL.Path == "/repos/"+a.Organization+"/"+a.Repository+"/environments/"+a.GroupPolicy.EnvironmentName:
+					preventSelfReview, protected := true, true
+					if fault == "self-review-enabled" {
+						preventSelfReview = false
+					}
+					if fault == "unprotected-branch" {
+						protected = false
+					}
+					body = map[string]any{"id": 1001, "name": a.GroupPolicy.EnvironmentName, "protection_rules": []any{map[string]any{"type": "required_reviewers", "prevent_self_review": preventSelfReview, "reviewers": []any{map[string]any{"type": "User", "reviewer": map[string]any{"id": a.GroupPolicy.EnvironmentReviewerID}}}}, map[string]any{"type": "branch_policy"}}, "deployment_branch_policy": map[string]any{"protected_branches": protected, "custom_branch_policies": false}}
+				case r.URL.Path == workflowRunAPIPath(a, a.WorkflowRunID)+"/approvals":
+					if fault == "no-approval" {
+						body = []any{}
+					} else {
+						reviewerID := a.GroupPolicy.EnvironmentReviewerID
+						if fault == "wrong-reviewer" {
+							reviewerID++
+						}
+						body = []any{map[string]any{"state": "approved", "environments": []any{map[string]any{"id": 1001, "name": a.GroupPolicy.EnvironmentName}}, "user": map[string]any{"id": reviewerID}}}
+					}
+				case r.URL.Path == "/installation/repositories":
+					if fault == "missing-visibility" {
+						delete(repo, "private")
+					}
+					body = map[string]any{"total_count": 1, "repositories": []any{repo}}
+				case r.URL.Path == "/repos/"+a.Organization+"/"+a.Repository:
+					body = repo
+				case r.URL.Path == "/orgs/"+a.Organization+"/actions/runner-groups" && r.URL.Query().Get("visible_to_repository") == a.Repository:
+					body = map[string]any{"total_count": 1, "runner_groups": []any{map[string]any{"id": a.RunnerGroupID}}}
+				case r.URL.Path == groupPath:
+					body = group
+				case r.URL.Path == groupPath+"/repositories":
+					body = map[string]any{"total_count": 1, "repositories": []any{repo}}
+				default:
+					t.Errorf("unexpected preflight read: %s", r.URL.Path)
+					http.NotFound(w, r)
+					return
+				}
+				_ = json.NewEncoder(w).Encode(body)
+			}))
+			defer server.Close()
+			api := &SDKAPI{rest: server.Client(), baseURL: server.URL, approval: a, credentials: c}
+			err := api.Preflight(context.Background(), a)
+			if (err == nil) != (fault == "") {
+				t.Fatalf("public preflight accepted=%v want=%v", err == nil, fault == "")
 			}
 		})
 	}

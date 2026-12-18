@@ -160,6 +160,23 @@ func newBaselineFixtureWithCreate(t *testing.T, change func(string, any) any, in
 			stage = "source"
 			f.sources.Add(1)
 			body = approvedReusableWorkflowRun(f.a)
+		case f.a.GroupPolicy.Version == 3 && r.URL.Path == "/repos/"+f.a.Organization+"/"+f.a.Repository+"/environments/"+f.a.GroupPolicy.EnvironmentName:
+			if r.Header.Get("Authorization") != "Bearer "+c.VerificationToken {
+				t.Error("wrong public environment verification authority")
+			}
+			body = map[string]any{
+				"id": 1001, "name": f.a.GroupPolicy.EnvironmentName,
+				"protection_rules": []any{
+					map[string]any{"type": "required_reviewers", "prevent_self_review": true, "reviewers": []any{map[string]any{"type": "User", "reviewer": map[string]any{"id": f.a.GroupPolicy.EnvironmentReviewerID}}}},
+					map[string]any{"type": "branch_policy"},
+				},
+				"deployment_branch_policy": map[string]any{"protected_branches": true, "custom_branch_policies": false},
+			}
+		case f.a.GroupPolicy.Version == 3 && r.URL.Path == workflowRunAPIPath(f.a, f.a.WorkflowRunID)+"/approvals":
+			if r.Header.Get("Authorization") != "Bearer "+c.VerificationToken {
+				t.Error("wrong environment approval verification authority")
+			}
+			body = []any{map[string]any{"state": "approved", "environments": []any{map[string]any{"id": 1001, "name": f.a.GroupPolicy.EnvironmentName}}, "user": map[string]any{"id": f.a.GroupPolicy.EnvironmentReviewerID}}}
 		case r.URL.Path == "/orgs/"+f.a.Organization+"/actions/runner-groups" && r.URL.Query().Get("visible_to_repository") == f.a.Repository:
 			body = map[string]any{"total_count": 1, "runner_groups": []any{map[string]any{"id": f.a.RunnerGroupID}}}
 		default:

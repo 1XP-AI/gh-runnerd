@@ -1,4 +1,5 @@
-# INERT proposal only. Do not render, install, or dispatch before exact-source review.
+# ARCHIVED private-target proposal. Private live tests are excluded from the
+# current Free-plan goal. Do not render, install, or dispatch this template.
 name: G01 private protocol canary
 run-name: G01 __G01_OWNER_NONCE__
 

@@ -26,9 +26,18 @@ README are intended interfaces, not a runnable product or a stability claim.
 The original product envelope is deliberately bounded and is now sequenced as
 three maintainer-accepted releases ([PLAN.md](PLAN.md#approved-delivery-releases)):
 
-- **R1 Internal MVP:** this Mac, one organization, one private test repository,
-  the existing reviewed Linux-container backend, concurrency one, manual App,
-  foreground command. Full G01 ACK/acquisition/JIT recovery remains required.
+- **R1 Internal MVP:** this Mac, one organization, the already-public
+  `1XP-AI/gh-runnerd` test repository under the GitHub Free plan, the existing
+  reviewed Linux-container backend, concurrency one, manual App, foreground
+  command. Private-repository live testing is excluded. G01 live testing is
+  manual-only from protected `main`, requires a required-reviewer environment
+  and existing non-Default runner group #3 (`gh-runnerd-canary`) reconfigured
+  for only the public repository and exact reusable-workflow full SHA. Keep
+  public-repository access and workflow restrictions enabled; exclude the
+  private canary repository. Do not run fork or pull-request code. Preserve
+  Default group #1 and its runners. If Free-plan policy blocks reconfiguring
+  group #3, stop without upgrading, creating another group, or changing
+  Default. Full G01 ACK/acquisition/JIT recovery remains required.
   Full G02 #2 remains a mandatory pre-release evidence gate for the R1 command
   path and stays classified R3; R1 is not independently deliverable until that
   gate passes. Completing #67 does not complete G02. Daemon/install/launchd
@@ -679,13 +688,16 @@ workflow, Docker/Lima, Keychain or launchd operation):
 
 ## Live-operation gate
 
-The next live integration draft remains a paired private canary after current
-G01 recovery evidence and the R1 command path exist. PR #55 / G01f is already
-merged and does not by itself authorize live work. It must use a reviewed
-immutable commit, a disposable private repository/App installation, scoped
-runner-group access and explicit maintainer authorization for the concrete
-target. No live authorization is present in this handoff. Issue #69 tracks R1
-qualification and stays blocked by #1 and #68.
+For the current GitHub Free scope, the next G01 live integration uses only the
+public `1XP-AI/gh-runnerd` repository; private-repository live testing is
+excluded. PR #55 / G01f is already merged and does not by itself authorize live
+work. The candidate must use a reviewed immutable commit, a required-reviewer
+environment, the existing non-Default runner group #3 reconfigured for only the
+public repository and exact reusable-workflow SHA, and explicit maintainer
+authorization for the concrete target. If Free blocks reconfiguring group #3,
+stop without upgrading, creating another group, or changing Default #1. No live
+authorization is present in this handoff. Issue #69 tracks R1 qualification
+and stays blocked by #1 and #68.
 
 Until that authorization exists, an agent may build offline fakes, local temporary
 SQLite journals, private TLS/Unix fixtures and static tooling checks. It may not

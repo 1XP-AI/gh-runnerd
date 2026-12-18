@@ -351,6 +351,54 @@ func TestControllerExperimentRootBindingUsesCompiledPolicy(t *testing.T) {
 	}
 }
 
+func TestControllerExperimentRootBindingSupportsPublicV4Policy(t *testing.T) {
+	fixture := newControllerV3HandoffFixture(t, "create")
+	var policy handoff.PublicPolicy
+	if err := json.Unmarshal(fixture.policyRaw, &policy); err != nil {
+		t.Fatal("decode reusable controller fixture")
+	}
+	policy.Version = 4
+	group := fixture.approval.GroupPolicy
+	group.Version = 3
+	group.RepositoryVisibility = "public"
+	group.EnvironmentName = "g01-public-canary-approval"
+	group.EnvironmentReviewerID = 73
+	group.EnvironmentPreventSelfReview = true
+	group.EnvironmentProtectedBranches = true
+	group.EnvironmentBranchRef = "refs/heads/main"
+	request := policy.Grants[0].Request
+	group.Workflow = request.Callee.Repository + "/" + request.Callee.WorkflowPath + "@" + request.Callee.SHA
+	policy.Grants[0].GroupPolicySHA256 = group.GrantDigest(request, fixture.approval.RepositoryID, int64(fixture.approval.RunnerGroupID), fixture.approval.ManagementScope)
+	if policy.Grants[0].GroupPolicySHA256 == "" {
+		t.Fatal("public v4 controller fixture has an invalid group policy binding")
+	}
+	raw, err := json.Marshal(policy)
+	if err != nil {
+		t.Fatal("encode public v4 controller fixture")
+	}
+	oldPolicy := controllerExperimentPolicyJSON
+	defer func() { controllerExperimentPolicyJSON = oldPolicy }()
+	controllerExperimentPolicyJSON = string(raw)
+
+	expected, err := handoff.NewRootBinding(fixture.workflow, fixture.issuer)
+	if err != nil {
+		t.Fatal("construct public v4 controller roots")
+	}
+	actual, err := controllerExperimentRootBinding()
+	if err != nil || !actual.Equal(expected) {
+		t.Fatalf("public v4 controller roots were refused: binding=%+v err=%v", actual, err)
+	}
+	if err := VerifyControllerExperimentRootBinding(expected); err != nil {
+		t.Fatalf("public v4 controller verification refused the broker binding: %v", err)
+	}
+	prepared, err := prepareWithControllerRootBinding(expected, func() (PreparationReceipt, error) {
+		return PreparationReceipt{Version: 1, Status: "controller_journal_prepared", Phase: "create"}, nil
+	})
+	if err != nil || prepared.RootBinding == nil || !prepared.RootBinding.Equal(expected) {
+		t.Fatalf("public v4 controller preparation refused the broker binding: receipt=%+v err=%v", prepared, err)
+	}
+}
+
 func stringsToBytes(value byte, length int) []byte {
 	data := make([]byte, length)
 	for i := range data {

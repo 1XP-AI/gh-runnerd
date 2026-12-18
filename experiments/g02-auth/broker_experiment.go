@@ -31,7 +31,9 @@ func selectBrokerExperiment(files BrokerFiles, now time.Time) (brokerExperimentS
 	if _, e = readBrokerPrivateJSON(files.ApprovalPath, &a); e != nil || a.validate(now) != nil || a.Mode != "controller" && a.Mode != "paired-terminal" || a.Phase == "cleanup" {
 		return brokerExperimentSelection{}, errBroker
 	}
-	if a.GroupPolicy == (handoff.GroupPolicy{}) || a.GroupPolicy.Version != 2 || !a.GroupPolicy.Valid(a.Organization+"/"+a.Repository, "") || p.Version != 3 || p.Source != handoff.ReusableCalleeSource {
+	legacyPrivate := a.GroupPolicy.Version == 2 && p.Version == 3
+	publicFree := a.GroupPolicy.Version == 3 && p.Version == 4
+	if a.GroupPolicy == (handoff.GroupPolicy{}) || (!legacyPrivate && !publicFree) || !a.GroupPolicy.Valid(a.Organization+"/"+a.Repository, "") || p.Source != handoff.ReusableCalleeSource {
 		return brokerExperimentSelection{}, errBroker
 	}
 	var c controllerApproval
@@ -145,7 +147,7 @@ func runBrokerExperimentOwned(parent context.Context, files BrokerFiles, input, 
 	}
 	workflowSigner, issuerSigner := &experimentalSigner{}, &experimentalSigner{}
 	defer func() { clear(workflowSigner.key); clear(issuerSigner.key) }()
-	assembly := &brokerHandoffAssembly{experimental: true, signer: issuerSigner, issuer: selected.issuer, workflow: selected.workflow, request: selected.grant.Request, grant: reviewedWorkflowGrant{Request: selected.grant.Request, OrganizationID: selected.grant.OrganizationID, RepositoryID: selected.grant.RepositoryID, WorkflowActorID: selected.controller.WorkflowActorID, ExpiresAt: selected.grant.ExpiresAt}, source: selected.grant.Request.Source, launch: func(context.Context, *issuedControllerHandoff, string) error { return errBroker }}
+	assembly := &brokerHandoffAssembly{experimental: true, signer: issuerSigner, issuer: selected.issuer, workflow: selected.workflow, request: selected.grant.Request, grant: reviewedWorkflowGrant{Request: selected.grant.Request, GroupPolicy: selected.controller.GroupPolicy, OrganizationID: selected.grant.OrganizationID, RepositoryID: selected.grant.RepositoryID, WorkflowActorID: selected.controller.WorkflowActorID, ExpiresAt: selected.grant.ExpiresAt}, source: selected.grant.Request.Source, launch: func(context.Context, *issuedControllerHandoff, string) error { return errBroker }}
 	api.provenanceFactory = func(check func() error) (BrokerProvenanceAdapter, error) {
 		if ctx.Err() != nil {
 			return nil, errBroker
@@ -166,7 +168,7 @@ func runBrokerExperimentOwned(parent context.Context, files BrokerFiles, input, 
 		if e != nil || check() != nil || ctx.Err() != nil {
 			return nil, errBroker
 		}
-		grant := reviewedWorkflowGrant{Request: selected.grant.Request, OrganizationID: selected.grant.OrganizationID, RepositoryID: selected.grant.RepositoryID, WorkflowActorID: selected.controller.WorkflowActorID, ExpiresAt: selected.grant.ExpiresAt}
+		grant := reviewedWorkflowGrant{Request: selected.grant.Request, GroupPolicy: selected.controller.GroupPolicy, OrganizationID: selected.grant.OrganizationID, RepositoryID: selected.grant.RepositoryID, WorkflowActorID: selected.controller.WorkflowActorID, ExpiresAt: selected.grant.ExpiresAt}
 		return newWorkflowProvenanceAdapter(grant, newWorkflowRunObserver(api.client.Transport), func(c context.Context) (string, error) {
 			if c.Err() != nil || check() != nil {
 				return "", errBroker

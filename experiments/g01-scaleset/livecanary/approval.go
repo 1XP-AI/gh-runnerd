@@ -60,7 +60,7 @@ func (a Approval) setName() string    { return "g01-" + a.OwnerNonce }
 func (a Approval) workerName() string { return a.setName() + "-worker-1" }
 
 func (a Approval) Validate(now time.Time) error {
-	if a.RetainScaleSet && (a.GroupPolicy.Version != 2 || a.WorkflowRunID <= 0 || a.WorkflowRef == "") {
+	if a.RetainScaleSet && ((a.GroupPolicy.Version != 2 && a.GroupPolicy.Version != 3) || a.WorkflowRunID <= 0 || a.WorkflowRef == "") {
 		return ErrApproval
 	}
 	if a.WorkflowRunID > 0 && !strings.HasPrefix(a.WorkflowRef, "refs/heads/") {

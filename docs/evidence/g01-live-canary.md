@@ -3394,3 +3394,514 @@ References: GitHub's [reusable-workflow access matrix](https://docs.github.com/e
 limits public callers to public workflow repositories. The [private repository
 Actions access settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#allowing-access-to-components-in-a-private-repository)
 describe sharing access only from private repositories.
+
+### Public same-repository candidate — 2026-12-17 (local proposal)
+
+The public-caller/private-callee route above is unsupported. A separate
+same-repository candidate now has inert caller and reusable-callee templates in
+`experiments/g01-canary-assets/`; both would run from public
+`1XP-AI/gh-runnerd`. This keeps caller and callee in one repository but does
+not pass the current private-only broker admission. A focused offline contract
+test checks the manual-only trigger, guard expressions, and a full-SHA
+reusable-callee placeholder. Its initial missing-template failure and
+subsequent pass are recorded in the asset README; it does not establish active
+branch protection, caller-SHA binding, or broker acceptance.
+
+Read-only `gh` checks show that current runner group #3 selects only private
+`1XP-AI/gh-runnerd-canary`, rejects public repositories, restricts workflows to
+the private reusable callee at
+`e9bc03f29f5c69dec5526bb79f87e62f8851cb58`, and has zero runners. Private
+canary `main` and public `gh-runnerd` `main` are both unprotected. Default group
+#1 remains `visibility=all` with workflow restrictions off. No group, branch
+ruleset, environment, repository, workflow, credential, runner, Scale Set, or
+host-service setting was changed; no workflow was dispatched.
+
+The candidate would need a separate non-Default group restricted to the public
+repository and one full-SHA reusable callee, an active protected-`main` ruleset,
+and a configured environment approval. GitHub warns that public repositories
+are generally unsafe for self-hosted runners; the proposed group and workflow
+guards need exact-policy review and live denial checks before execution. The
+proposal does not resolve production trust-root, broker-only, conditional
+cleanup, runtime-isolation, or live-canary gates. Issue #1 remains OPEN and
+Project #2 remains In progress.
+
+References: [public-repository ruleset availability](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets),
+[runner-group repository/workflow restrictions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),
+[protected-ref context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context),
+and [self-hosted runner security guidance](https://docs.github.com/en/actions/reference/security/secure-use).
+
+### Independent review result — 2026-12-17
+
+Independent GPT-5.6 Luna Max review returned **HOLD** for local proposal
+`e1b49dc`. Keep it inert; it is not a supported G01 route.
+
+1. **A — public admission is unsupported:** `livecanary/sdk.go` rejects a
+   public installed/current repository and rejects a runner group with public
+   access enabled. `g02-auth/broker_api.go` also requires a private repository.
+   The public proposal therefore cannot reach Scale Set creation. Supporting
+   it needs an explicit versioned policy and security review.
+2. **B — caller SHA is not bound by this proposal:** `FULL_SHA` pins the callee,
+   not the caller. The shared private run verifier compares observed
+   `head_sha` with the controller's `WorkflowSHA`, but the public path has no
+   explicit approval contract or positive/mismatch tests showing how that
+   expected SHA is selected and enforced.
+3. **C — environment approval is not observed:** run preflight checks run
+   identity/status and the referenced callee. It does not query the hosted
+   approval job or environment deployment status. The YAML environment gate
+   does not establish broker admission.
+
+The static candidate test covers only YAML shape; it does not cover A/B/C. The
+configured private target also remains inactive: its main branch is unprotected
+and the selected callee requires `github.ref_protected`. Exact offline evidence
+still needed is a reviewed A policy, route-specific exact caller-SHA positive
+and negative tests for B, and a broker-verifiable approval contract for C (or
+a design with no environment-approval claim). No broker/SDK/workflow policy
+source or live setting was changed from this review. Read-only checks confirm
+Default group #1 and private group #3 are unchanged. Issue #1 remains OPEN and
+Project #2 remains In progress.
+
+### Private canary workflow runner-target inventory — 2026-12-17
+
+Read-only `gh` inspection was repeated at immutable private canary `main`
+commit `3b555b3398fbb2b989df51b031681f95b13a6e33` to check whether any current
+workflow explicitly targets Default group #1:
+
+- `canary.yml` is a caller with no `runs-on`; its `concurrency.group` value is
+  not a runner-group selector. It calls the reusable canary workflow.
+- `canary-runner.yml` explicitly requests runner group `gh-runnerd-canary` and
+  label `g01-0a91314103f04c8384fb6d82cb2273f7`.
+- `metadata-observation-reusable.yml` and `pr-quick-check.yml` use
+  `ubuntu-latest`. `metadata-observation-caller.yml` has no direct
+  `runs-on`/self-hosted target.
+
+This snapshot contains no explicit Default runner target in those five workflow
+files. It is not an organization policy preventing a future workflow from
+targeting Default: group #1 remains `visibility=all` with workflow restrictions
+disabled. The canary callee still requires `github.ref_protected == true`, and
+the private `main` branch remains unprotected, so the current run fails closed.
+No workflow was dispatched and no runner-group setting changed.
+
+### Private Free-plan protection and broker approval boundary — 2026-12-17
+
+Fresh read-only `gh` checks report private canary `main` at
+`3b555b3398fbb2b989df51b031681f95b13a6e33`, `protected: false`, and no Actions
+environments. Default group #1 remains unrestricted and unchanged; dedicated
+group #3 remains selected-only for the private canary and its pinned runner
+workflow, with zero registered runners. The callee still requires
+`github.ref_protected == true`.
+
+Direct read-only calls to both
+`gh api /repos/1XP-AI/gh-runnerd-canary/branches/main/protection` and
+`gh api /repos/1XP-AI/gh-runnerd-canary/rulesets` returned HTTP 403 with
+GitHub's message: `Upgrade to GitHub Pro or make this repository public.` A
+separate read of the branch returned `protected: false`, and the environment
+list returned `total_count: 0`. These current responses confirm that the
+private Free-plan target cannot satisfy the checked-in protected-ref gate; no
+setting was changed.
+
+GitHub documents branch protection and rulesets for private repositories as
+requiring Pro, Team or Enterprise. Private-repository environments also require
+Pro, Team or Enterprise; on Free, required reviewers are only available for
+public repositories. See the GitHub documentation for
+[protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches),
+[rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets),
+and [environment review](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments).
+The current private Free-plan target therefore cannot satisfy the checked-in
+protected-ref guard or provide a private environment-review gate. Do not
+dispatch this candidate or remove the guard to force a run.
+
+Source review of the experimental v3 broker path confirms that it compares the
+raw controller-approval digest with an exact grant in the linked
+`PublicPolicy`; grant selection binds the repository, run, ref, workflow SHA and
+path, phase, owner nonce, target group and group-policy digest. The actor ID is
+covered by that raw approval digest and is separately compared with the
+observed run. The observer also requires `workflow_dispatch`, attempt 1, the
+private same-repository identity and the exact reusable-callee reference.
+These are offline source checks. They do not establish production authority
+for the linked policy, signing-key custody, broker-only deployment or
+trust-root provisioning. Adding another signature to the approval file alone
+would not close those production gates.
+
+No workflow, repository, group, runner, credential, Scale Set or host setting
+was changed, and no workflow was dispatched. Issue #1 remains OPEN and Project
+#2 remains In progress.
+
+
+### Broker-verifiable environment approval API evidence — 2026-12-17
+
+The 2026-12-17 GitHub REST documentation check found a read-only path to
+observe the human approval required by the inactive public same-repository
+candidate:
+
+- `GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals` returns the review
+  state, approved environment(s), and reviewer user for that exact run.
+- `GET /repos/{owner}/{repo}/environments/{environment_name}` returns
+  protection rules, including required reviewer IDs and the self-review
+  setting. The environment response and deployment-branch-policy endpoints
+  expose branch restrictions.
+- These read operations require repository `Actions: read`. No deployment
+  write permission is needed to observe approval. A pending-deployments GET is
+  also available as an additional fail-closed check.
+
+Therefore GitHub provides enough read-only facts for a broker contract to
+require the expected environment's approval on the exact run, verify the
+approver against the configured reviewer identity, and recheck the environment
+reviewer and branch policy before management-token mint or Scale Set effects.
+This is endpoint-capability evidence only. No API was called for a workflow
+run, no broker observer or test was added, and no approval/environment state
+was verified live. The public candidate remains inactive and review HOLDs A
+(versioned public repo/group admission), B (caller-SHA selection and tests),
+and C (observer implementation and positive/negative tests). The current
+private-only policy remains unchanged. Default group #1 and private group #3
+were not modified; no workflow, group, credential, runner, Scale Set, or host
+service operation occurred. Issue #1 stays OPEN and Project #2 stays In
+progress.
+
+Sources: [workflow-run approval history](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run),
+[get an environment](https://docs.github.com/en/rest/deployments/environments#get-an-environment),
+[get pending deployments](https://docs.github.com/en/rest/actions/workflow-runs#get-pending-deployments-for-a-workflow-run),
+and [deployment branch policies](https://docs.github.com/en/rest/deployments/branch-policies).
+
+
+### Read-only runner-group preservation recheck — 2026-12-17
+
+GitHub CLI reads of the organization runner-group objects confirmed the
+pre-experiment baseline:
+
+- Default group #1 is still named `Default`, with `visibility=all`,
+  `restricted_to_workflows=false`, `selected_workflows=[]`, and
+  `default=true`. Its runner inventory contains one online macOS runner, ID
+  93. This runner and group were not changed.
+- Dedicated group #3 is still named `gh-runnerd-canary`, selected-only,
+  non-default, with public repositories disabled and workflow restriction
+  enabled. It selects only `1XP-AI/gh-runnerd-canary` and the full-SHA workflow
+  `1XP-AI/gh-runnerd-canary/.github/workflows/canary-runner.yml@e9bc03f29f5c69dec5526bb79f87e62f8851cb58`.
+  Its runner inventory is empty.
+
+These are read-only configuration and inventory observations, not a live
+qualification. No group, runner, workflow, credential, Scale Set, repository,
+or host-service setting was changed. Do not use or modify Default group #1 for
+G01. Issue #1 remains OPEN and Project #2 remains In progress.
+
+
+### Free-plan scope correction — 2026-12-18
+
+The user selected a Free-plan-compatible route and excluded private-repository
+canary execution from G01 acceptance. Use the already-public
+`1XP-AI/gh-runnerd` repository for any future live test. Do not change the
+visibility of `1XP-AI/gh-runnerd-canary`; do not upgrade the organization.
+
+Fresh read-only `gh` checks found public `gh-runnerd/main` at
+`1cbf294e770e568778d4c901800de707abd0ab71`, `protected=false`, and one existing
+Actions environment named `copilot`. That environment is not the proposed G01
+approval environment. Runner group #3 still selects only the private canary
+repository and has no runners; preserve it. Default group #1 remains all-repo,
+unrestricted, with its existing Mac runner. No repository, environment, runner
+group, App, workflow, credential, Scale Set, or host setting was changed.
+
+GitHub's current documentation confirms that public repositories on Free can
+use protected branches, rulesets, and required-reviewer environments. At the
+time this scope correction was recorded, the public proposal still had three
+offline gaps: (A) signed public-repository and public-enabled dedicated-group
+admission, (B) route-specific proof that the exact caller commit/path is bound
+to the observed run, and (C) broker verification of the exact run's approved
+environment, configured reviewer, self-review setting, and protected-branch
+deployment policy before any management-token mint or Scale Set effect. The
+following entry records the offline implementation and test results that
+address those gaps; live configuration and acceptance remain open.
+
+The public workflow must remain manual-only, require protected `main`, bind the
+expected actor and first attempt, pin the reusable callee by full SHA, and use a
+new dedicated non-Default runner group restricted to that exact workflow. Do
+not run fork or pull-request code on it. Independent review and live gates
+remain required. No live workflow, runner, credential, Scale Set,
+branch-protection, environment, or runner-group operation is authorized by this
+scope correction. Issue #1 stays OPEN and Project #2 stays In progress.
+
+
+### Free-plan public-route offline implementation — 2026-12-18
+
+The offline candidate now has versioned public-repository and public-enabled
+runner-group admission, binds the approved caller request to the exact public
+reusable callee, and requires the exact G01 environment reviewer and an
+approved review for the same workflow run before broker provenance can be
+signed. Scale Set preflight independently checks the public repository, runner
+group, environment reviewer policy, protected-branch deployment policy, and
+that run's approval. Existing private-profile v2/v3 behavior remains supported
+for offline compatibility fixtures; no private-repository live test was run or
+included in this scope.
+
+Go 1.27.4 module checks passed with caches directed to
+`/Volumes/worktree/.cache`:
+
+- `GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache go test ./...` in `experiments/g02-auth`.
+- The same command in `experiments/g01-scaleset`.
+- Focused public-profile and legacy-provenance tests, including positive and
+  negative environment/reviewer cases, passed. `git diff --check` passed.
+
+These are local offline tests, not live qualification. Fresh read-only `gh`
+checks on 2026-12-18 confirmed `1XP-AI/gh-runnerd` is public (repository ID
+`1359970375`), `main` is not protected, the repository has no rulesets, and its
+only Actions environment is `copilot`. No runner group is currently visible to
+that public repository. Group #3 still selects only private
+`1XP-AI/gh-runnerd-canary` and has zero runners. The organization lists only
+Default group #1 and group #3; Default #1 remains the default, unrestricted
+group. No GitHub configuration or runner was changed. The supplied post-save
+App screenshot shows selected repository access for `1XP-AI/gh-runnerd` and
+`1XP-AI/gh-runnerd-canary`; private-repository execution remains out of scope.
+
+Issue #1 is OPEN and Project #2 is In progress. Independent local security
+review is pending. Live acceptance still requires an independently reviewed
+exact source, protected public `main`, existing non-Default group #3
+(`gh-runnerd-canary`) reconfigured for only public `1XP-AI/gh-runnerd` and the
+reviewed workflow SHA, the configured required-reviewer environment, a trusted
+disposable runtime and cleanup evidence, and separate concrete authorization
+for the live canary. Preserve Default group #1 and its runners; the private
+canary is excluded from this Free-plan path. No push, PR, workflow dispatch,
+credential, Scale Set, runner-group, environment, branch-rule, or host-service
+operation occurred.
+
+
+### Independent local review triage — 2026-12-18
+
+The exact-head review of `dd9ca583ac363a014c40fac54e68e583fe889cb7` first
+returned HOLD with a P1 claiming that a valid environment could not pass because
+`branch_policy` is absent from `protection_rules`. That finding was withdrawn
+after checking GitHub's documented [Get an environment response](https://docs.github.com/en/rest/deployments/environments#get-an-environment),
+which shows a `branch_policy` rule in `protection_rules` and a separate
+`deployment_branch_policy` object. The stale-status P2 was also withdrawn after
+the evidence wording above was clarified.
+
+A subsequent exact-head pass of the same commit found a separate valid P1:
+public-profile preflight reads the workflow run, required-reviewer environment
+and run approval history, but the JIT and session-replacement guards did not
+allowlist all three reads. The earlier **APPROVE offline** verdict is therefore
+superseded; `dd9ca58` is held for that defect. The local correction adds those
+exact verification reads to both bounded paths and updates the JIT journal
+read-count invariant.
+
+The corrected source commit
+`a0aafc20c7c8bbf04d402546d6ed774e2342957e` received **APPROVE for the offline
+diff only** from an independent `gpt-luna-max` review. It found no P0/P1/P2
+issues. Its P3 suggestion was to add JIT and session-replacement fixtures for
+the public profile with `organization-only` management scope. That scope is not
+selected for the current repository-scoped installation, and the bounded
+source review found the corresponding six-read count consistent; the optional
+fixture is not part of this acceptance profile. The review performed no GitHub,
+credential, runner, Scale Set, or host operation.
+
+The regression test first failed before the correction because the public
+preflight allowlist contained only the workflow-run GET and omitted the
+environment and approval-history GETs. These commands ran from
+`experiments/g01-scaleset` with Go 1.27.4 and caches under
+`/Volumes/worktree/.cache`:
+
+```sh
+# Before the fix: expected failure showing the two missing allowlist reads.
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache go test ./livecanary -run '^TestScopedPreflightRequestsPublicProfileIncludesApprovalReads$' -count=1
+
+# After the fix: focused public-profile preflight checks.
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache go test ./livecanary -run '^(TestScopedPreflightRequestsPublicProfileIncludesApprovalReads|TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval)$' -count=1
+
+# After the fix: exact JIT/session boundary checks for public v3 and legacy v2.
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache go test -tags g01_pair_fixture ./livecanary -run '^(TestJITBoundaryV3PreflightPermitsPublicApprovalReads|TestSessionReplacementV3PreflightPermitsPublicApprovalReads|TestJITBoundaryV2PreflightPermitsWorkflowRunRead|TestSessionReplacementV2PreflightPermitsWorkflowRunRead)$' -count=1
+
+# Full default module tests passed; not the full tagged matrix.
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache go test ./... -count=1
+```
+
+The full default `experiments/g01-scaleset` module command passed. A broader
+`go test -tags g01_pair_fixture ./... -count=1` run was stopped after five
+minutes to release resources and is not claimed as passing. No private GitHub
+repository was used for testing; existing private-profile cases are offline
+fixtures only. Issue #1 remains OPEN and Project #2 remains In progress until
+the separately authorized public canary acceptance is satisfied.
+
+
+### Free-plan reuse of existing non-Default runner group — 2026-12-18
+
+The public Free-plan route no longer requires creating another organization
+runner group. Read-only `gh` checks show that existing group #3
+(`gh-runnerd-canary`) has no runners, is selected-only, blocks public
+repositories, restricts workflow use, and currently selects only private
+`1XP-AI/gh-runnerd-canary`. Both the private canary and public `gh-runnerd`
+repository runner inventories are empty. The proposed Free-plan configuration
+reuses group #3 for only public `1XP-AI/gh-runnerd`, enables public-repository
+access, and pins the exact public reusable-workflow path and full SHA; the
+private canary is removed from that group's selected repositories. Default
+group #1 and its runners remain untouched. No group setting was changed.
+
+The official [runner-group management guide](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access)
+lists GitHub Free in its feature eligibility, while its organization-group
+creation subsection says that only GitHub Team can create additional
+organization-level groups. The [runner-groups concept page](https://docs.github.com/en/actions/concepts/runners/runner-groups)
+also names GitHub Team for organization-level groups. Reusing the existing
+group avoids depending on group creation. Whether this existing group's public
+repository policy can be changed under the current Free entitlement remains
+unverified; if GitHub rejects that update, stop without upgrading or changing
+Default.
+
+Read-only `gh` state also shows public `gh-runnerd/main` is unprotected and its
+only environment is `copilot`; neither is the required G01 gate. GitHub
+documents required-reviewer environments for public repositories on Free in
+its [deployment review guide](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments).
+The existing `1xp-gh-runnerd-test` App installation currently selects both the
+public repository and private canary. Before any public canary, narrow that
+selection to `1XP-AI/gh-runnerd`; no private-repository live test is in scope.
+
+This is a local plan correction only. No branch rule, environment, App
+selection, runner group, Scale Set, credential, workflow, runner or host
+service was changed, and no workflow was dispatched. The public canary remains
+unauthorized. Issue #1 stays OPEN and Project #2 stays In progress.
+
+
+### Independent review of the Free-plan group-reuse update — 2026-12-18
+
+Independent `gpt-luna-max` review of local commit `3fdb0bd` returned
+**APPROVE for the offline/documentation scope only**. It confirmed the docs and
+inert workflow template consistently reuse group #3, preserve Default #1,
+exclude private live tests, and authorize no live configuration or execution.
+The reviewer identified a conditional blocker: do not reconfigure group #3 or
+run the public canary until its Free-plan entitlement is confirmed. If GitHub
+rejects the group update, stop without upgrading, creating another group, or
+changing Default #1. No tests, GitHub APIs, or live actions were run by the
+reviewer.
+
+
+### R1 private live-test exclusion aligned with issue #69 — 2026-12-18
+
+The Free-plan scope now applies to both the G01 #1 canary and its R1 recovery
+qualification child #69. Issue #69 and its Project Goal now name the public
+`1XP-AI/gh-runnerd` canary as the only live-test repository and explicitly
+exclude private-repository live tests. #69 remains OPEN and Project Blocked by
+#1/#68; no status or dependency changed. Its public canary does not qualify
+private-repository behavior or close the full two-organization R3 scope of #16.
+
+The corresponding local R1 summaries in `README.md`, `docs/PLAN.md`,
+`docs/BACKLOG.md`, `docs/HANDOFF.md`, and `docs/backlog.json` now use the same
+scope. Readback through `gh` confirmed the issue body and Project Goal update.
+Default group #1 remains unchanged. No runner-group, App, branch-rule,
+environment, credential, Scale Set, runner, workflow, or host-service setting
+was changed, and no private or public live test was run. Documentation checks
+were limited to `git diff --check` and `jq empty docs/backlog.json`; no tests
+were run.
+
+
+### Independent review of public-only R1 qualification — 2026-12-18
+
+Independent `gpt-luna-max` review of local commit `458d852` returned
+**APPROVE for the documentation/offline scope only**. It confirmed #69 uses
+only public `1XP-AI/gh-runnerd`, private live tests are excluded, reuse of
+existing non-Default group #3 is conditional on Free allowing the policy
+update, Default #1 is preserved, and full #16 two-organization R3 acceptance
+remains unchanged. The review did not authorize live operations. No tests,
+GitHub APIs, or live actions were run by the reviewer.
+
+
+### Repository-scoped Scale Set alternative — 2026-12-18
+
+GitHub documents Scale Sets at repository, organization, and enterprise scope.
+A repository-scoped Scale Set could avoid creating or changing an organization
+runner group, but it does not preserve the selected-workflow SHA restriction
+that group #3 provides. GitHub's authentication reference also requires the
+GitHub App `administration` permission for repository runner management,
+compared with `organization_self_hosted_runners` for organization runners.
+That is a broader permission change and a different security boundary, so this
+is not an automatic fallback for the public canary.
+
+GitHub warns that self-hosted runners should almost never be used with public
+repositories because forked pull requests can compromise the host. Keep the
+current R1 candidate on existing organization group #3, public
+`1XP-AI/gh-runnerd` only, with public access and the exact reviewed workflow
+SHA restriction. Do not run fork or pull-request code on the canary runner. If
+Free rejects the group #3 policy update, stop and leave the live gate open; do
+not upgrade, create a group, touch Default #1, or switch to repository scope
+without a separate security review and explicit authorization.
+
+Sources: [ARC runner-scale-set destinations](https://docs.github.com/en/actions/how-tos/manage-runners/use-actions-runner-controller/deploy-runner-scale-sets#choosing-runner-destinations), [self-hosted runner authentication](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#authentication-requirements), and [GitHub Actions secure use](https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners).
+
+This is a local documentation decision only. No tests or mutating GitHub,
+runner-group, App, Scale Set, credential, or host-service operations were run.
+
+
+### Supported G01 offline partition gate — 2026-12-18
+
+The direct `go test -tags g01_pair_fixture ./... -count=1` invocation was not
+the repository's supported full G01 gate. It bypassed current-source TEST
+helper preparation and three command fixtures correctly refused to run without
+those owned helpers; that run is not evidence of an implementation failure or
+a passing gate.
+
+The supported partitioned gate prepared race-instrumented current-source TEST
+helpers in an owned temporary directory, then ran the reviewed ACK,
+acquisition, drain, JIT, terminal, storage and complementary fixture
+partitions, plus vet. It passed with exit code 0:
+
+```sh
+GO=/path/to/go1.27.4-darwin-arm64/bin/go \
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOMAXPROCS=2 TMPDIR=/Volumes/worktree/.cache \
+OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset \
+bash scripts/check-offline-experiments.sh
+# offline experiment checks passed: 1 module(s)
+```
+
+The Go 1.27.4 binary path above is intentionally a placeholder; the run used
+the locally available Go 1.27.4 darwin/arm64 toolchain. Build and module caches
+were kept under `/Volumes/worktree/.cache`, and the script removed its owned
+temporary helper directory. This gate used synthetic local fixtures only; no
+private-repository live test, GitHub write, workflow dispatch, credential,
+runner, Scale Set or host-service operation occurred. It does not qualify
+provider-side conditional deletion, production trust-root custody, the public
+runtime/isolation, or the live canary. Issue #1 remains OPEN and Project #2
+remains In progress.
+
+
+### PR #204 Codex finding triage — 2026-12-18
+
+Codex's completed review of exact PR head
+`c4c2f3e62cead6238891e217aa080c0ac5928f88` reported three P2 findings. All
+three applied to the intended public Free-plan route and were reproduced or
+verified before the local candidate correction:
+
+1. [Controller preparation rejected public policy v4](https://github.com/1XP-AI/gh-runnerd/pull/204#discussion_r4971830994).
+   The new v4 fixture first failed with `ErrApproval`. The compiled-root gate
+   now accepts supported v3/v4 reusable-callee policies while retaining exact
+   root equality. Its fixture verifies the public v4 roots, broker binding,
+   and `prepareWithControllerRootBinding` receipt.
+2. [Workflow contract expected a nonexistent group name](https://github.com/1XP-AI/gh-runnerd/pull/204#discussion_r4971831002).
+   The contract test now expects existing group #3 (`gh-runnerd-canary`),
+   matching the inert public runner template and Free-plan reuse decision.
+3. [REST observer rejected the hosted approval plus worker jobs](https://github.com/1XP-AI/gh-runnerd/pull/204#discussion_r4971831012).
+   The public-profile observer now identifies exactly one successful hosted
+   `approval` job and one reusable worker, keeps incomplete transitions pending,
+   rejects failed/ambiguous/group-mismatched approval jobs, and corroborates the
+   worker's exact job name and run identity on detail read. The two-job fixture
+   first failed with `ErrRemote`; focused positive and negative cases now pass.
+
+The focused race checks passed for the public-v4 preparation, public two-job
+selection and its failure cases, and the exact workflow contract assertion.
+The supported partitioned G01 offline gate passed with all production source
+changes in the candidate tree; it ran only local synthetic fixtures and vet,
+with Go caches under `/Volumes/worktree/.cache`. A final test-only assertion was
+added after that gate to exercise the preparation wrapper; the focused race
+check for that test passed separately. Existing private-profile cases were
+offline fixtures; no private GitHub repository was contacted. `make fmt-check`
+and `git diff --check` passed. A preliminary read-only Luna Max pass found no
+P0-P2 code blocker but did not replace exact immutable-head review. Hosted PR
+checks are also still required for the pushed candidate.
+
+Read-only `gh` verification on 2026-12-18 showed zero runner groups visible to
+public `1XP-AI/gh-runnerd`; Default #1 remains `default: true` and
+`allows_public_repositories: false`. Group #3 remains public-disabled and
+selected only for private `1XP-AI/gh-runnerd-canary`. No GitHub setting changed.
+GitHub documents runner-group management for Free organizations and required
+reviewers for public repositories ([runner groups](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),
+[deployment reviews](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments));
+whether group #3 can be reconfigured under this organization's Free entitlement
+is still unverified. The existing App selection also includes the private
+canary per the supplied screenshot; narrow it to the public repository before
+any separately authorized public canary. Keep issue #1 OPEN and Project #2 In
+progress until live acceptance.

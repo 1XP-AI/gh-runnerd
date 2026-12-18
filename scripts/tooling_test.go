@@ -1671,6 +1671,103 @@ func TestG01DispatchAppProposalPinsCallerIdentityAndCallee(t *testing.T) {
 	}
 }
 
+func TestG01PublicSameRepositoryProposalIsProtectedAndInert(t *testing.T) {
+	read := func(name string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join("..", "experiments", "g01-canary-assets", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	caller := read("canary-public-caller.proposal.yml.template")
+	callee := read("canary-public-runner.proposal.yml.template")
+	if !toolingG01CanaryWorkflowPhaseAgnostic(caller) {
+		t.Error("public proposal must allow exactly one input-free workflow_dispatch trigger")
+	}
+	for _, key := range []string{"on", "permissions", "concurrency", "jobs"} {
+		if count := toolingActiveYAMLMappingKeyCount(caller, key, 0); count != 1 {
+			t.Errorf("public caller has %d top-level %q keys, want exactly one", count, key)
+		}
+	}
+	callerJobs := toolingWorkflowJobs(t, caller)
+	if len(callerJobs) != 2 || callerJobs["approval"] == "" || callerJobs["canary"] == "" {
+		t.Fatalf("public caller jobs = %v, want approval and canary", toolingWorkflowJobNames(callerJobs))
+	}
+	approval := callerJobs["approval"]
+	canary := callerJobs["canary"]
+	guardLines := []string{
+		"      github.event_name == 'workflow_dispatch' &&",
+		"      github.repository == '1XP-AI/gh-runnerd' &&",
+		"      github.ref == 'refs/heads/main' &&",
+		"      github.workflow_ref == '1XP-AI/gh-runnerd/.github/workflows/canary-public-caller.yml@refs/heads/main' &&",
+		"      github.ref_protected == true &&",
+		"      github.actor_id == 'G01_APPROVED_ACTOR_ID' &&",
+		"      github.run_attempt == '1'",
+	}
+	for _, job := range []string{approval, canary} {
+		for _, required := range guardLines {
+			if !toolingHasActiveYAMLLine(job, required) {
+				t.Errorf("public caller job is missing fail-closed condition %q", required)
+			}
+		}
+	}
+	for _, required := range []string{
+		"  group: g01-public-canary",
+		"  cancel-in-progress: false",
+		"    runs-on: ubuntu-latest",
+		"    environment: g01-public-canary-approval",
+		"    permissions: {}",
+		"    needs: approval",
+		"    uses: 1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@FULL_SHA",
+	} {
+		if !toolingHasActiveYAMLLine(caller, required) {
+			t.Errorf("public caller proposal is missing %q", required)
+		}
+	}
+	if toolingActiveYAMLMappingKeyCount(caller, "uses", -1) != 1 || toolingActiveYAMLMappingKeyCount(caller, "run", -1) != 1 {
+		t.Error("public caller must contain one pinned reusable call and one no-op approval step")
+	}
+	if strings.Count(caller, "G01_APPROVED_ACTOR_ID") != 2 || strings.Count(caller, "FULL_SHA") != 1 {
+		t.Error("public caller must bind one approved actor in both jobs and one full-SHA callee placeholder")
+	}
+
+	calleeJobs := toolingWorkflowJobs(t, callee)
+	if len(calleeJobs) != 1 || calleeJobs["canary"] == "" {
+		t.Fatalf("public callee jobs = %v, want only canary", toolingWorkflowJobNames(calleeJobs))
+	}
+	if toolingActiveYAMLMappingKeyCount(callee, "on", 0) != 1 || toolingActiveYAMLMappingKeyCount(callee, "workflow_call", 2) != 1 {
+		t.Error("public callee must declare only the reusable workflow trigger")
+	}
+	for _, required := range append(guardLines,
+		"  workflow_call:",
+		"permissions: {}",
+		"      group: gh-runnerd-canary",
+		"      labels: g01-0a91314103f04c8384fb6d82cb2273f7",
+		"    timeout-minutes: 10",
+	) {
+		if !toolingHasActiveYAMLLine(callee, required) {
+			t.Errorf("public callee is missing %q", required)
+		}
+	}
+	if toolingActiveYAMLMappingKeyCount(callee, "uses", -1) != 0 || toolingActiveYAMLMappingKeyCount(callee, "run", -1) != 2 {
+		t.Error("public callee must use only two bounded inline checks, without actions")
+	}
+	if strings.Count(callee, "G01_APPROVED_ACTOR_ID") != 1 {
+		t.Error("public callee must bind exactly one approved actor placeholder")
+	}
+	for _, placeholder := range []string{"FULL_SHA", "OWNER/REPO"} {
+		if strings.Contains(callee, placeholder) {
+			t.Errorf("public callee must not contain caller-only placeholder %q", placeholder)
+		}
+	}
+	for _, forbidden := range []string{"secrets:", "with:", "actions/checkout", "container:", "services:", "docker.sock", "curl ", "wget "} {
+		if strings.Contains(caller, forbidden) || strings.Contains(callee, forbidden) {
+			t.Errorf("public proposal must not include %q", forbidden)
+		}
+	}
+}
+
 func TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAndComments(t *testing.T) {
 	workflowDispatchJobWithoutTrigger := `on:
   push:

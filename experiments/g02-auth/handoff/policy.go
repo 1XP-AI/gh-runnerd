@@ -33,7 +33,7 @@ func DecodePublicPolicy(data []byte, role string, now time.Time) (PublicPolicy, 
 	fail := func() (PublicPolicy, TrustRoot, IssuerRoot, error) {
 		return PublicPolicy{}, TrustRoot{}, IssuerRoot{}, ErrInvalid
 	}
-	if decodeExactObject(data, &p, 32768) != nil || (p.Version != 1 && p.Version != 2 && p.Version != 3) || p.Role != role || (role != "broker" && role != "controller") || ((p.Version != 3 && p.Source != "github-rest-workflow-v1") || (p.Version == 3 && p.Source != ReusableCalleeSource)) || len(p.Grants) < 1 || len(p.Grants) > 16 {
+	if decodeExactObject(data, &p, 32768) != nil || (p.Version != 1 && p.Version != 2 && p.Version != 3 && p.Version != 4) || p.Role != role || (role != "broker" && role != "controller") || ((p.Version != 3 && p.Version != 4 && p.Source != "github-rest-workflow-v1") || ((p.Version == 3 || p.Version == 4) && p.Source != ReusableCalleeSource)) || len(p.Grants) < 1 || len(p.Grants) > 16 {
 		return fail()
 	}
 	wk, e := hex.DecodeString(p.WorkflowPublicKey)
@@ -55,7 +55,7 @@ func DecodePublicPolicy(data []byte, role string, now time.Time) (PublicPolicy, 
 		if p.Version >= 2 {
 			g.GroupPolicySHA256 = strings.Repeat("0", 64)
 		}
-		if p.Version == 3 {
+		if p.Version >= 3 {
 			g.Request.Version = 2
 			g.Request.Callee = CalleeIdentity{Repository: "placeholder"}
 		}
@@ -65,14 +65,14 @@ func DecodePublicPolicy(data []byte, role string, now time.Time) (PublicPolicy, 
 		var f map[string]json.RawMessage
 		_ = json.Unmarshal(raw, &f)
 		var req Request
-		if p.Version == 3 {
+		if p.Version >= 3 {
 			req.Version = 2
 			req.Callee = CalleeIdentity{Repository: "placeholder"}
 		}
 		if decodeExactObject(f["request"], &req, 4096) != nil {
 			return fail()
 		}
-		if p.Version == 3 {
+		if p.Version >= 3 {
 			var requestFields map[string]json.RawMessage
 			_ = json.Unmarshal(f["request"], &requestFields)
 			var callee CalleeIdentity
@@ -84,14 +84,14 @@ func DecodePublicPolicy(data []byte, role string, now time.Time) (PublicPolicy, 
 	seen := map[Request]bool{}
 	for _, g := range p.Grants {
 		// Strict nested fields and duplicate keys are checked independently too.
-		if (p.Version == 1 && g.GroupPolicySHA256 != "") || (p.Version >= 2 && !sha256Hex.MatchString(g.GroupPolicySHA256)) || (p.Version == 3 && g.Request.Version != 2) || !g.Request.Valid() || g.Request.Source != p.Source || !strings.HasPrefix(g.Request.WorkflowRef, "refs/heads/") || g.OrganizationID < 1 || g.RepositoryID < 1 || !g.ExpiresAt.After(now) || g.ExpiresAt.After(now.Add(24*time.Hour)) || seen[g.Request] {
+		if (p.Version == 1 && g.GroupPolicySHA256 != "") || (p.Version >= 2 && !sha256Hex.MatchString(g.GroupPolicySHA256)) || (p.Version >= 3 && g.Request.Version != 2) || !g.Request.Valid() || g.Request.Source != p.Source || !strings.HasPrefix(g.Request.WorkflowRef, "refs/heads/") || g.OrganizationID < 1 || g.RepositoryID < 1 || !g.ExpiresAt.After(now) || g.ExpiresAt.After(now.Add(24*time.Hour)) || seen[g.Request] {
 			return fail()
 		}
 		if !(g.Mode == "controller" && g.Request.Phase == "create") && PhaseAudience(g.Mode, g.Request.Phase) == "" {
 			return fail()
 		}
 		key := g.Request
-		if p.Version == 3 {
+		if p.Version >= 3 {
 			key.Callee = CalleeIdentity{}
 			if seen[key] {
 				return fail()
@@ -119,12 +119,12 @@ func (p PublicPolicy) SelectGroup(mode string, request Request, digest string, n
 	return PhaseGrant{}, ErrInvalid
 }
 
-// SelectCallee selects a v3 grant using independently supplied caller fields.
+// SelectCallee selects a v3/v4 grant using independently supplied caller fields.
 // The caller must leave Callee empty; the selected compiled grant supplies it.
 // groupPolicy and target inputs must come from independent approval, never a
 // provider response or receipt. The digest binds those inputs to the full grant.
 func (p PublicPolicy) SelectCallee(mode string, caller Request, organizationID, repositoryID, groupID int64, managementScope string, groupPolicy GroupPolicy, now time.Time) (PhaseGrant, error) {
-	if p.Version != 3 || p.Source != ReusableCalleeSource || caller.Version != 2 || caller.Source != ReusableCalleeSource || caller.Callee != (CalleeIdentity{}) || organizationID < 1 || repositoryID < 1 || groupID < 1 || groupPolicy == (GroupPolicy{}) || groupPolicy.OrganizationID != organizationID {
+	if (p.Version != 3 && p.Version != 4) || p.Source != ReusableCalleeSource || caller.Version != 2 || caller.Source != ReusableCalleeSource || caller.Callee != (CalleeIdentity{}) || organizationID < 1 || repositoryID < 1 || groupID < 1 || groupPolicy == (GroupPolicy{}) || groupPolicy.OrganizationID != organizationID || (p.Version == 3 && groupPolicy.Version != 2) || (p.Version == 4 && (groupPolicy.Version != 3 || caller.WorkflowRef != groupPolicy.EnvironmentBranchRef)) {
 		return PhaseGrant{}, ErrInvalid
 	}
 	var result PhaseGrant

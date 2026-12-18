@@ -1,11 +1,50 @@
 # Inactive G01 workload assets
 
-This directory supplies an auditable workload for the private live experiment.
-It does not install or dispatch a workflow, create a runner group, launch a
-worker, or authorize any live operation. G01 remains open until actual approved
-server/runtime evidence is collected.
+## Current Free-plan scope — 2026-12-18
 
-The only G01 target is private `1XP-AI/gh-runnerd-canary`. The existing
+The live-test target is the already-public `1XP-AI/gh-runnerd` repository.
+Private-repository canary execution is excluded from this scope because
+`1XP-AI` uses GitHub Free. Public protected-branch/ruleset and required-reviewer
+environment controls are available on Free, but the current public `main` is
+not protected and the existing G01 approval environment is not configured.
+
+Keep these assets inert until the public route passes independent review and
+its live configuration is verified under separate authorization. The route
+must use only manual `workflow_dispatch`, a protected
+`main`, exact actor and first-attempt checks, immutable caller SHA/path and
+pinned-callee binding, broker-verified environment approval, and the existing
+non-Default runner group #3 (`gh-runnerd-canary`) restricted to the exact public
+workflow. Reconfigure #3 to select only `1XP-AI/gh-runnerd`, allow public
+repositories, and retain workflow restrictions; remove the private canary from
+its selected repositories. This reuses the existing group instead of requiring
+creation of another organization group. If GitHub Free blocks the change, stop
+without upgrading, creating a group, or changing Default #1. Do not run fork or
+pull-request code on the self-hosted worker, expose secrets in public
+logs/artifacts, or repurpose Default group #1. No live setting has been changed
+under this plan; the current #3 configuration remains private-only pending
+separate authorization. This scope update does not authorize any live GitHub,
+runner, credential, Scale Set, or host-service operation.
+
+The public proposal remains inert. Its versioned public repository/group
+admission, immutable caller/callee binding, and environment-approval observer
+now have focused offline positive and negative coverage. Both full-module
+offline checks passed with Go 1.27.4. Independent local security review and
+separately authorized live configuration/acceptance still gate treating it as
+ready. No private-repository live test is part of this scope.
+
+---
+
+## Archived private-target proposal — excluded from current scope
+
+The templates in this section record the earlier private live-test proposal.
+They are not current instructions and must not be rendered, installed, or
+dispatched. Private-repository canary execution is excluded from the current
+Free-plan goal. This archive does not authorize any live operation.
+
+The earlier G01 target was private `1XP-AI/gh-runnerd-canary`; private-repository
+execution is now excluded. The public-source route below remains an offline
+candidate, not a configured live target.
+The existing
 `1xp-gh-runnerd-test` App is owned and installed in `1XP-AI`. As of the
 2026-12-16 update below, its installation grants `actions: write`,
 `metadata: read`, and `organization_self_hosted_runners: write`, with repository
@@ -135,14 +174,132 @@ target. Do not remove this guard to make them run.
 
 Independent Luna Max review on 2026-12-16 returned HOLD for this private-target
 route. A public caller cannot invoke this private reusable callee, and
-actor/path/ref checks do not bind an immutable caller commit. A possible
-Free-plan alternative would move both caller and callee to public workflow
-code, add a separate runner group that explicitly allows public repositories
-with a one-entry full-SHA workflow allowlist, and extend the controller's run
-policy to admit a public repository only under exact preapproved caller-SHA and
-run binding. That changes the trust boundary and is not implemented or
-authorized. Keep the existing workflow fail-closed until a reviewed caller
-design and exact candidate are approved.
+actor/path/ref checks do not bind an immutable caller commit. The alternative
+below keeps caller and callee in the same public repository; it changes the
+trust boundary and is not authorized for installation or execution.
+
+### Public same-repository workflow candidate — offline implementation
+
+The templates `canary-public-caller.proposal.yml.template` and
+`canary-public-runner.proposal.yml.template` put both workflows in public
+`1XP-AI/gh-runnerd`. This avoids the public-caller/private-callee restriction
+and keeps the caller and callee in one repository. Versioned broker and
+Scale Set policies now admit this profile only when the target and dedicated
+group are public-enabled, the caller and callee SHAs match their approvals,
+and the exact required-reviewer environment has approved the run. These checks
+have offline positive and negative fixtures; they do not verify the live
+GitHub configuration.
+
+Before any installation or dispatch, the proposed route requires all of the
+following:
+
+1. An active ruleset on the public repository's `main` that requires a reviewed
+   pull request. Verify that `github.ref_protected` is true on the exact caller
+   run. GitHub Free supports rulesets for public repositories.
+2. Reconfigure existing non-Default group #3 (`gh-runnerd-canary`); do not
+   create a new organization runner group. Keep `Default` #1 unchanged. Select
+   only `1XP-AI/gh-runnerd`, enable public-repository access, keep workflow
+   restrictions enabled, and allow only
+   `1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@<full SHA>`.
+   Remove private `1XP-AI/gh-runnerd-canary` from group #3. Do not register a
+   runner until the group and workflow policy have been independently reviewed.
+3. A configured `g01-public-canary-approval` environment with required
+   reviewers. The YAML reference alone does not create an approval gate.
+4. Limit the existing `1xp-gh-runnerd-test` App installation's selected
+   repositories to `1XP-AI/gh-runnerd`; private `gh-runnerd-canary` is not part
+   of the live-test scope. Keep this App out of workflow dispatch.
+5. Replace `G01_APPROVED_ACTOR_ID` with the specifically authorized numeric
+   actor ID. The trusted controller must bind the exact caller SHA, run ID,
+   actor, callee path/SHA, and first attempt before the canary job can reach the
+   Scale Set. Keep all App credentials in the trusted controller; the public
+   workflows receive none.
+6. Keep pull-request validation on hosted runners. The public canary caller
+   has only `workflow_dispatch`, and the reusable job requires the protected
+   `main` ref, exact workflow path, approved actor, and first attempt.
+
+GitHub warns that self-hosted runners should almost never be used for public
+repositories because untrusted pull-request code can compromise a persistent
+runner. The selected-repository group, single reusable-workflow allowlist,
+protected `main`, and dispatch-only caller reduce exposure, but they do not
+provide hostile-code isolation. If those controls cannot be established and
+verified, do not use this route. No group, ruleset, environment, repository,
+runner, credential, workflow, or Scale Set setting was changed; no workflow was
+dispatched. Default #1 remains untouched; group #3 remains in its recorded
+private-only state until separately authorized reconfiguration.
+
+The initial static contract test checked the workflow template only. The newer
+offline observer tests cover repository visibility, public runner-group
+admission, environment reviewer configuration, self-review rejection, branch
+policy, exact approval identity, and caller/callee provenance. They still do
+not verify live branch protection, runner-group settings, environment state,
+actor identity, production trust roots, runtime isolation, or canary behavior.
+Independent review remains required before treating this proposal as ready.
+
+Sources: [public repository ruleset availability](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets),
+[runner group repository and workflow restrictions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),
+[protected-ref context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context),
+and [self-hosted runner security guidance](https://docs.github.com/en/actions/reference/security/secure-use).
+
+### Independent review result — 2026-12-17
+
+Independent GPT-5.6 Luna Max review returned **HOLD** for local proposal
+`e1b49dc`. Preserve it as an inert proposal only. The focused static test does
+not establish a supported broker route or authorize any GitHub setting or
+workflow run.
+
+- **A — repository and group policy:** `livecanary/sdk.go` requires the
+  installed and current repository to be private and rejects a runner group
+  with public access enabled. `g02-auth/broker_api.go` also requires a private
+  repository. The public proposal therefore fails before Scale Set creation.
+  Supporting it needs a versioned policy change and independent security
+  review.
+- **B — caller source binding:** `FULL_SHA` pins only the reusable callee. The
+  template and its test do not bind the approved public caller `head_sha`.
+  Existing private-run verification compares observed `head_sha` with the
+  controller approval, but the public route has no contract or mismatch tests
+  proving how that expected SHA would be chosen and enforced.
+- **C — approval state:** the candidate environment is on a hosted job. Broker
+  preflight verifies run identity/status and callee reference, but does not
+  observe the environment deployment or approval-job result. A YAML
+  environment reference is not broker admission evidence.
+
+#### C follow-up — the read-only GitHub evidence exists
+
+GitHub exposes a read-only approval-history endpoint for the exact workflow
+run: `GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals`. Its response
+records the approval state, environment(s), and approving user. The broker can
+require an `approved` record for the single expected environment on the exact
+approved run, then match the approving user ID to the configured reviewer
+policy. `GET /repos/{owner}/{repo}/environments/{environment_name}` returns
+the environment protection rules, including required reviewer IDs and the
+self-review setting. Environment branch restrictions are available in the
+environment response and deployment branch-policy endpoints. These reads use
+Actions repository permission `read`; they do not require `Deployments: write`.
+
+This makes C implementable as a fail-closed broker contract. It does not close
+C yet: the broker has no such observer or positive/negative fixtures, and the
+public route still lacks versioned repository/group admission and caller-SHA
+selection. A future implementation must pin the expected environment, reviewer
+identity, and allowed branch policy in independently compiled policy, then
+verify current environment configuration and the exact run's approval before
+any management-token mint or Scale Set effect. Missing, duplicate, stale,
+pending, rejected, wrong-environment, wrong-reviewer, or malformed evidence
+must fail closed. Keep this public proposal inactive until those changes pass
+independent security review.
+
+Sources: [workflow-run approval history](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run),
+[get an environment](https://docs.github.com/en/rest/deployments/environments#get-an-environment),
+[get pending deployments](https://docs.github.com/en/rest/actions/workflow-runs#get-pending-deployments-for-a-workflow-run),
+and [deployment branch policies](https://docs.github.com/en/rest/deployments/branch-policies).
+
+The current private target remains separate: private `main` is unprotected and
+its pinned callee requires `github.ref_protected`, so its current workflow also
+fails closed. Exact offline evidence still needed before another route can be
+proposed is a reviewed A policy, route-specific exact caller-SHA positive and
+negative tests for B, and implementation plus positive/negative tests for the
+broker-verifiable C contract above. No broker, SDK, or workflow policy source
+was changed for this HOLD. Default #1 and private group #3 are unchanged; issue
+#1 stays OPEN and Project #2 stays In progress.
 
 The focused test first failed on the missing actor and first-attempt guards;
 after they were added to both proposal templates, the selected `scripts` tests

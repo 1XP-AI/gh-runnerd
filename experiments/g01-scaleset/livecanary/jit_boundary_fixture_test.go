@@ -39,12 +39,19 @@ func newJITBoundaryFixture(t *testing.T, phase, variant string) *jitBoundaryFixt
 }
 
 func newJITBoundaryFixtureWithGroupPolicy(t *testing.T, phase, variant string, useGroupPolicy bool) *jitBoundaryFixture {
+	policy := handoff.GroupPolicy{}
+	if useGroupPolicy {
+		a := approval()
+		policy = handoff.GroupPolicy{Version: 2, OrganizationID: 101, Workflow: a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40)}
+	}
+	return newJITBoundaryFixtureWithPolicy(t, phase, variant, policy)
+}
+
+func newJITBoundaryFixtureWithPolicy(t *testing.T, phase, variant string, policy handoff.GroupPolicy) *jitBoundaryFixture {
 	t.Helper()
 	a := approval()
 	a.WorkflowRef = "refs/heads/main"
-	if useGroupPolicy {
-		a.GroupPolicy = handoff.GroupPolicy{Version: 2, OrganizationID: 101, Workflow: a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40)}
-	}
+	a.GroupPolicy = policy
 	if phase == beforeJITPhase {
 		a.Phases = append(a.Phases, phase)
 	}
@@ -132,7 +139,7 @@ func newJITBoundaryFixtureWithGroupPolicy(t *testing.T, phase, variant string, u
 			json.NewEncoder(w).Encode(map[string]any{"count": len(value), "value": value})
 			return true
 		}
-		repo := map[string]any{"id": a.RepositoryID, "full_name": a.Organization + "/" + a.Repository, "private": true, "fork": false, "owner": map[string]any{"login": a.Organization}}
+		repo := map[string]any{"id": a.RepositoryID, "full_name": a.Organization + "/" + a.Repository, "private": !a.GroupPolicy.AllowsPublicRepositories(), "fork": false, "owner": map[string]any{"login": a.Organization}}
 		var body any
 		switch r.URL.Path {
 		case "/installation/repositories", "/orgs/fixture-org/actions/runner-groups/3/repositories":
@@ -145,8 +152,8 @@ func newJITBoundaryFixtureWithGroupPolicy(t *testing.T, phase, variant string, u
 		case "/repos/fixture-org/canary":
 			body = repo
 		case "/orgs/fixture-org/actions/runner-groups/3":
-			group := map[string]any{"id": 3, "visibility": "selected", "default": false, "allows_public_repositories": false, "inherited": false}
-			if a.GroupPolicy.Version == 2 {
+			group := map[string]any{"id": 3, "visibility": "selected", "default": false, "allows_public_repositories": a.GroupPolicy.AllowsPublicRepositories(), "inherited": false}
+			if a.GroupPolicy.Version >= 2 {
 				group["restricted_to_workflows"] = true
 				group["selected_workflows"] = []string{a.GroupPolicy.Workflow}
 			}
@@ -277,6 +284,32 @@ func TestJITBoundaryV2PreflightPermitsWorkflowRunRead(t *testing.T) {
 				t.Fatalf("v2 preflight reads=%v, want %d", observedReads, tc.reads)
 			}
 		})
+	}
+}
+
+func TestJITBoundaryV3PreflightPermitsPublicApprovalReads(t *testing.T) {
+	a := approval()
+	policy := publicFixtureGroupPolicy(a)
+	f := newJITBoundaryFixtureWithPolicy(t, beforeJITPhase, "", policy)
+	var requests []string
+	f.before = func(_ http.ResponseWriter, r *http.Request) bool {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		return false
+	}
+	if err := f.run(t, context.Background()); err != nil {
+		t.Fatalf("v3 preflight failed: %v stages=%v requests=%v forbidden=%d", err, jitBoundaryStages(f.base.j.Events()), requests, f.base.forbidden.Load())
+	}
+	if f.base.sources.Load() != 1 {
+		t.Fatalf("workflow-run verification count=%d, want 1", f.base.sources.Load())
+	}
+	var observedReads *int
+	for _, event := range f.base.j.Events() {
+		if event.JITBoundary != nil && event.JITBoundary.Stage == "preflight" && event.JITBoundary.Outcome == "result" {
+			observedReads = event.JITBoundary.PreflightReads
+		}
+	}
+	if observedReads == nil || *observedReads != 8 || !replay(f.base.j.Events()).reserved {
+		t.Fatalf("v3 preflight reads=%v, want 8", observedReads)
 	}
 }
 
