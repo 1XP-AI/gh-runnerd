@@ -3993,13 +3993,16 @@ separately authorizing a public canary. Private-repository live testing remains
 outside this GitHub Free scope.
 
 
-### GitHub Free public-only acceptance status — 2026-12-18
+### Historical GitHub Free public-only pre-setup snapshot — 2026-12-18
 
-This update supersedes earlier private-canary target and test-plan snapshots for
-current G01 acceptance. A test against a private GitHub repository is excluded;
-the sole live target is public `1XP-AI/gh-runnerd`. Existing synthetic fixtures
-are local offline tests, not private-repository tests and not live acceptance
-evidence.
+This dated snapshot was recorded before the dedicated public test repository
+was prepared. It is retained as historical evidence only; the current G01
+canary target is public `1XP-AI/gh-runnerd-public-canary`, separate from the
+development repository `1XP-AI/gh-runnerd`. The current target and settings are
+recorded in the later "Public caller and protected test-repository access"
+section. Testing against a private GitHub repository remains excluded.
+Synthetic fixtures are local offline tests, not private-repository tests or
+live acceptance evidence.
 
 GitHub documents branch protection and repository rulesets for public
 repositories on GitHub Free, and required-reviewer environments for public
