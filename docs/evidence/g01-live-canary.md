@@ -1,14 +1,19 @@
-# G01 minimal private live-canary plan
+# G01 live-canary evidence and current plan
 
-Status: **not run; not authorized by the offline spike**. This is the concrete
-experiment to arrange and review. Registering live resources, minting JIT and
-running workflows require explicit authorization for the named environment and
-reviewed immutable harness/workflow commit. Do not mark these checkboxes passed
-because the offline fixture supplied the desired behavior.
+Current target scope: any separately authorized canary will target public
+`1XP-AI/gh-runnerd` under GitHub Free. Private-repository tests are excluded.
+The private-target records below are historical evidence and do not define
+current acceptance. The current public-only readiness state and missing
+configuration are recorded in the final dated section.
 
-Current follow-up: the caller-bound workflow review and runner-group readback
-are recorded below. No runner is registered and no post-policy canary run
-exists; this document does not authorize execution.
+Status: **not run; public execution still needs explicit authorization for the
+named environment and reviewed immutable harness/workflow commit**. Registering
+live resources, minting JIT and running workflows require that authorization.
+Do not count offline fixture results as live acceptance for the checklist below.
+
+Current public caller-bound workflow review and runner-group readback are
+recorded in the final dated section. Dedicated group #3 has zero runners and no
+public canary run exists; this document does not authorize execution.
 
 A separate [tagged controller phase driver](g01-live-driver.md) now provides a
 reviewable executable for bounded controller operations. It has not run live and
@@ -3918,19 +3923,21 @@ the public visibility bit, protected `main`, the exact caller path, a
 `G01_PUBLIC_CALLER_SHA` repository variable matching `github.workflow_sha`,
 actor ID `927149`, and attempt 1. The variable must be set to the commit SHA
 containing the caller file after merge and updated when that file changes; it
-is currently unset, so the jobs skip. The protected
-`g01-public-canary-approval` environment is attached to the reusable worker
-job itself, so approval gates the self-hosted job. The reusable worker targets
-only group #3 and the dedicated G01 label. It has no checkout, external action,
-secret reference, or network command and only checks the disposable ARM64
-runner before a bounded heartbeat.
+is currently unset, so the jobs skip. The reusable worker job references
+`g01-public-canary-approval`, but a workflow reference does not configure
+environment protection. The environment was absent at the readback below, so
+no required-reviewer approval gate protected this job. The reusable worker
+targets only group #3 and the dedicated G01 label. It has no checkout, external
+action, secret reference, or network command and only checks the disposable
+ARM64 runner before a bounded heartbeat.
 
 The broker's REST admission binds the observed run ID, actor, caller head SHA,
 branch/ref, event, status, workflow path, first attempt, and public
 same-repository identity to its signed approval before Scale Set creation. The
 environment observer also requires the exact configured environment/reviewer
 policy and recorded approval before admission. There is no hosted approval
-pre-job; the environment protects the actual self-hosted worker job.
+pre-job; the environment reference is on the self-hosted worker job, while the
+required-reviewer policy itself still must be configured in GitHub.
 The focused contract test first failed because the active caller file was
 missing; after adding both workflow files, it passed. `actionlint` initially
 reported the custom G01 label as unknown; adding that exact self-hosted label to
@@ -3941,9 +3948,10 @@ explicitly frozen in workflow conditions, the YAML did not reject a repository
 that had become private, and the environment gate sat on a separate hosted
 pre-job. The candidate now requires the public visibility bit and
 `G01_PUBLIC_CALLER_SHA` in both workflows, pins the test to the exact worker
-commit, and places the required-reviewer environment on the self-hosted worker
-job. The focused contract test first failed because the hosted approval job
-was still present, then passed after moving the gate. `actionlint`,
+commit, and places an environment reference on the self-hosted worker job.
+This is the intended gate location, not evidence that required reviewers are
+configured. The focused contract test first failed because the hosted approval
+job was still present, then passed after moving the reference. `actionlint`,
 `make fmt-check`, and `git diff --check` passed locally. This does not verify
 the live environment, variable, group, App installation, or caller branch
 protection; none was changed.
@@ -4065,3 +4073,27 @@ execution, trusted runtime/isolation/resource qualification, JIT acquisition
 and drain behavior, provider-side conditional cleanup, and exact separately
 authorized public canary evidence remain open. Keep issue #1 OPEN and Project #2
 In progress. No private-repository test is required for these remaining gates.
+
+
+### Read-only freshness after PR #206 — 2026-12-18
+
+PR #206 merged documentation-only head
+`9ad11ca376f5309273e2651c97a8a15bd6d55575` as
+`5cbce6139ccf613a96d3bc4de2cff9a1a1a1df0c`. Its hosted Go quick check
+[`50223108002`](https://github.com/1XP-AI/gh-runnerd/actions/runs/50223108002)
+passed. The latest Public CI run remains
+[`50218963450`](https://github.com/1XP-AI/gh-runnerd/actions/runs/50218963450),
+which passed on the parent `f5fee955bb6fb3c00c81667475104c4ef3c3b3ec`; it did
+not run on the documentation-only merge commit. This is not live canary
+evidence.
+
+Fresh read-only checks on public `1XP-AI/gh-runnerd` show `main` at
+`5cbce6139ccf613a96d3bc4de2cff9a1a1a1df0c` with branch protection disabled,
+only the unrelated `copilot` environment, and no `G01_PUBLIC_CALLER_SHA`
+variable; the ruleset list is empty. Existing runner group #3 still disallows
+public repositories, restricts jobs to its current workflow allowlist, and has
+zero runners, so it cannot serve the public workflow as configured. The
+read-only organization group response was used only to inspect policy; no
+private repository was queried or tested. No GitHub setting, workflow, runner,
+Scale Set, credential, or host service was changed. The private-repository
+exclusion and Default group #1 preservation remain in force.
