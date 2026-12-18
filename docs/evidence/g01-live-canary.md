@@ -3764,3 +3764,22 @@ run the public canary until its Free-plan entitlement is confirmed. If GitHub
 rejects the group update, stop without upgrading, creating another group, or
 changing Default #1. No tests, GitHub APIs, or live actions were run by the
 reviewer.
+
+
+### R1 private live-test exclusion aligned with issue #69 — 2026-12-18
+
+The Free-plan scope now applies to both the G01 #1 canary and its R1 recovery
+qualification child #69. Issue #69 and its Project Goal now name the public
+`1XP-AI/gh-runnerd` canary as the only live-test repository and explicitly
+exclude private-repository live tests. #69 remains OPEN and Project Blocked by
+#1/#68; no status or dependency changed. Its public canary does not qualify
+private-repository behavior or close the full two-organization R3 scope of #16.
+
+The corresponding local R1 summaries in `README.md`, `docs/PLAN.md`,
+`docs/BACKLOG.md`, `docs/HANDOFF.md`, and `docs/backlog.json` now use the same
+scope. Readback through `gh` confirmed the issue body and Project Goal update.
+Default group #1 remains unchanged. No runner-group, App, branch-rule,
+environment, credential, Scale Set, runner, workflow, or host-service setting
+was changed, and no private or public live test was run. Documentation checks
+were limited to `git diff --check` and `jq empty docs/backlog.json`; no tests
+were run.

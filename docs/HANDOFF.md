@@ -688,13 +688,16 @@ workflow, Docker/Lima, Keychain or launchd operation):
 
 ## Live-operation gate
 
-The next live integration draft remains a paired private canary after current
-G01 recovery evidence and the R1 command path exist. PR #55 / G01f is already
-merged and does not by itself authorize live work. It must use a reviewed
-immutable commit, a disposable private repository/App installation, scoped
-runner-group access and explicit maintainer authorization for the concrete
-target. No live authorization is present in this handoff. Issue #69 tracks R1
-qualification and stays blocked by #1 and #68.
+For the current GitHub Free scope, the next G01 live integration uses only the
+public `1XP-AI/gh-runnerd` repository; private-repository live testing is
+excluded. PR #55 / G01f is already merged and does not by itself authorize live
+work. The candidate must use a reviewed immutable commit, a required-reviewer
+environment, the existing non-Default runner group #3 reconfigured for only the
+public repository and exact reusable-workflow SHA, and explicit maintainer
+authorization for the concrete target. If Free blocks reconfiguring group #3,
+stop without upgrading, creating another group, or changing Default #1. No live
+authorization is present in this handoff. Issue #69 tracks R1 qualification
+and stays blocked by #1 and #68.
 
 Until that authorization exists, an agent may build offline fakes, local temporary
 SQLite journals, private TLS/Unix fixtures and static tooling checks. It may not

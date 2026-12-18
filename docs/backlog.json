@@ -997,16 +997,16 @@
         "G13-R1"
       ],
       "release": "R1 - Internal MVP",
-      "goal": "Qualify the single-host internal MVP with an explicitly authorized real private-repository job, safe cleanup and demonstrated ACK, acquisition and JIT recovery or quarantine behavior.",
-      "scope": "R1 qualification subset of #16. One Mac, one org/private repository, first reviewed execution backend and maximum one active worker. A passing happy-path job is not evidence for lost ACK/acquisition/JIT recovery.",
+      "goal": "Qualify the single-host internal MVP with an explicitly authorized public 1XP-AI/gh-runnerd canary job, safe cleanup and demonstrated ACK, acquisition and JIT recovery or quarantine behavior.",
+      "scope": "R1 qualification subset of #16. One Mac, one org, public 1XP-AI/gh-runnerd test repository, first reviewed execution backend and maximum one active worker. Private-repository live testing is excluded under the GitHub Free plan. This does not qualify private-repository behavior or close the full two-organization R3 scope of #16. A passing happy-path job is not evidence for lost ACK/acquisition/JIT recovery.",
       "tdd": [
         "Cover #1 required ACK, acquisition and JIT loss boundaries and idle-assignment/drain race with real evidence.",
         "Demonstrate no busy-job termination under normal scale-down, no duplicate execution, no non-owned cleanup.",
         "List every skipped case as unresolved."
       ],
       "acceptance": [
-        "Exact reviewed commit, pinned identities, private runner-group/repository policy and bounded concrete maintainer authorization recorded before dispatch.",
-        "Real hosted control-plane/private canary workflow executes one owned worker with independently observed terminal/absence evidence.",
+        "Exact reviewed commit and pinned identities, protected public main, required-reviewer environment, existing non-Default group #3 selected only for public gh-runnerd with public access and an exact full-SHA workflow restriction, and bounded concrete maintainer authorization are recorded before dispatch. Preserve Default #1; if Free blocks the group update, stop without upgrading or creating another group.",
+        "Real hosted control-plane/public canary workflow executes one owned worker with independently observed terminal/absence evidence. No private-repository live test is run.",
         "Keep R1 qualification open until all required cases pass or reach the specified safe quarantine outcome.",
         "Broader #16 remains open."
       ],
