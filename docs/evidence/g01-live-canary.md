@@ -3957,6 +3957,13 @@ old pin; the caller and evidence now point to
 changes. The PR quick-check uses a full-depth checkout for this object-level
 assertion. A fresh exact-head Codex review and independent review are required.
 
+The first hosted PR check after adding this test failed because the existing
+quick-workflow contract still expected the old test command. The focused
+`TestPullRequestQuickWorkflowContract` reproduced that mismatch locally; its
+expected command now includes the pinned-content test. The updated focused
+contract tests, actionlint, `make fmt-check`, and `git diff --check` pass. The
+hosted check must pass again on the new exact head.
+
 These are candidate-branch source changes, not live qualification. Read-only
 state remains: public main has no protection ruleset; the required-reviewer
 environment is absent; `G01_PUBLIC_CALLER_SHA` is unset; group #3 selects only
