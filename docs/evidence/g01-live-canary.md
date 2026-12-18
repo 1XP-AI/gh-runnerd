@@ -3794,3 +3794,29 @@ existing non-Default group #3 is conditional on Free allowing the policy
 update, Default #1 is preserved, and full #16 two-organization R3 acceptance
 remains unchanged. The review did not authorize live operations. No tests,
 GitHub APIs, or live actions were run by the reviewer.
+
+
+### Repository-scoped Scale Set alternative — 2026-12-18
+
+GitHub documents Scale Sets at repository, organization, and enterprise scope.
+A repository-scoped Scale Set could avoid creating or changing an organization
+runner group, but it does not preserve the selected-workflow SHA restriction
+that group #3 provides. GitHub's authentication reference also requires the
+GitHub App `administration` permission for repository runner management,
+compared with `organization_self_hosted_runners` for organization runners.
+That is a broader permission change and a different security boundary, so this
+is not an automatic fallback for the public canary.
+
+GitHub warns that self-hosted runners should almost never be used with public
+repositories because forked pull requests can compromise the host. Keep the
+current R1 candidate on existing organization group #3, public
+`1XP-AI/gh-runnerd` only, with public access and the exact reviewed workflow
+SHA restriction. Do not run fork or pull-request code on the canary runner. If
+Free rejects the group #3 policy update, stop and leave the live gate open; do
+not upgrade, create a group, touch Default #1, or switch to repository scope
+without a separate security review and explicit authorization.
+
+Sources: [ARC runner-scale-set destinations](https://docs.github.com/en/actions/how-tos/manage-runners/use-actions-runner-controller/deploy-runner-scale-sets#choosing-runner-destinations), [self-hosted runner authentication](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#authentication-requirements), and [GitHub Actions secure use](https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners).
+
+This is a local documentation decision only. No tests or mutating GitHub,
+runner-group, App, Scale Set, credential, or host-service operations were run.
