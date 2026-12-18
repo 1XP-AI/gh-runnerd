@@ -202,12 +202,12 @@ func TestPolicyV4BindsPublicFreeEnvironmentPolicy(t *testing.T) {
 	p.Version, p.Source = 4, ReusableCalleeSource
 	g := &p.Grants[0]
 	g.Request.Version, g.Request.Source = 2, ReusableCalleeSource
-	g.Request.Repository = "1XP-AI/gh-runnerd"
+	g.Request.Repository = "1XP-AI/gh-runnerd-public-canary"
 	g.Request.WorkflowPath = ".github/workflows/canary-public-caller.yml"
 	g.Request.WorkflowRef = "refs/heads/main"
 	g.Request.Callee = CalleeIdentity{Repository: g.Request.Repository, WorkflowPath: ".github/workflows/canary-public-runner.yml", SHA: strings.Repeat("a", 40)}
 	var gp GroupPolicy
-	rawGroup := []byte(`{"version":3,"organization_id":101,"workflow":"1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository_visibility":"public","environment_name":"g01-public-canary-approval","environment_reviewer_id":73,"environment_prevent_self_review":true,"environment_protected_branches":true,"environment_branch_ref":"refs/heads/main"}`)
+	rawGroup := []byte(`{"version":3,"organization_id":101,"workflow":"1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository_visibility":"public","environment_name":"g01-public-canary-approval","environment_reviewer_id":73,"environment_prevent_self_review":true,"environment_protected_branches":true,"environment_branch_ref":"refs/heads/main"}`)
 	if err := json.Unmarshal(rawGroup, &gp); err != nil {
 		t.Fatalf("decode public group policy: %v", err)
 	}

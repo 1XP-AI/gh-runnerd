@@ -26,8 +26,9 @@ README are intended interfaces, not a runnable product or a stability claim.
 The original product envelope is deliberately bounded and is now sequenced as
 three maintainer-accepted releases ([PLAN.md](PLAN.md#approved-delivery-releases)):
 
-- **R1 Internal MVP:** this Mac, one organization, the already-public
-  `1XP-AI/gh-runnerd` test repository under the GitHub Free plan, the existing
+- **R1 Internal MVP:** this Mac, one organization, the dedicated public
+  `1XP-AI/gh-runnerd-public-canary` test repository under the GitHub Free plan;
+  `1XP-AI/gh-runnerd` remains the development repository. Use the existing
   reviewed Linux-container backend, concurrency one, manual App, foreground
   command. Private-repository live testing is excluded. G01 live testing is
   manual-only from protected `main`, requires a required-reviewer environment
@@ -689,15 +690,16 @@ workflow, Docker/Lima, Keychain or launchd operation):
 ## Live-operation gate
 
 For the current GitHub Free scope, the next G01 live integration uses only the
-public `1XP-AI/gh-runnerd` repository; private-repository live testing is
-excluded. PR #55 / G01f is already merged and does not by itself authorize live
+public `1XP-AI/gh-runnerd-public-canary` test repository; private-repository
+live testing is excluded. `1XP-AI/gh-runnerd` remains the development repo.
+PR #55 / G01f is already merged and does not by itself authorize live
 work. The candidate must use a reviewed immutable commit, a required-reviewer
 environment, the existing non-Default runner group #3 reconfigured for only the
-public repository and exact reusable-workflow SHA, and explicit maintainer
-authorization for the concrete target. If Free blocks reconfiguring group #3,
-stop without upgrading, creating another group, or changing Default #1. No live
-authorization is present in this handoff. Issue #69 tracks R1 qualification
-and stays blocked by #1 and #68.
+public test repository and exact same-repository reusable-workflow SHA, and
+explicit maintainer authorization for the concrete target. If Free blocks
+reconfiguring group #3, stop without upgrading, creating another group, or
+changing Default #1. No live authorization is present in this handoff.
+Issue #69 tracks R1 qualification and stays blocked by #1 and #68.
 
 Until that authorization exists, an agent may build offline fakes, local temporary
 SQLite journals, private TLS/Unix fixtures and static tooling checks. It may not
