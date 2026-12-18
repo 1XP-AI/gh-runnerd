@@ -11,8 +11,10 @@ not protected and the existing G01 approval environment is not configured.
 Keep these assets inert until the public route passes independent review and
 its live configuration is verified under separate authorization. The route
 must use only manual `workflow_dispatch`, a protected
-`main`, exact actor and first-attempt checks, immutable caller SHA/path and
-pinned-callee binding, broker-verified environment approval, and the existing
+`main`, an explicit public-repository check, exact actor and first-attempt
+checks, a caller SHA/path bound to the repository variable
+`G01_PUBLIC_CALLER_SHA`, a pinned callee, broker-verified environment approval,
+and the existing
 non-Default runner group #3 (`gh-runnerd-canary`) restricted to the exact public
 workflow. Reconfigure #3 to select only `1XP-AI/gh-runnerd`, allow public
 repositories, and retain workflow restrictions; remove the private canary from
@@ -27,24 +29,29 @@ runner, credential, Scale Set, or host-service operation.
 
 The issue branch stages the public manual caller and reusable worker in
 `.github/workflows/canary-public-caller.yml` and
-`.github/workflows/canary-public-runner.yml`. The caller is restricted to this
-repository, protected `main`, its exact workflow path, actor ID `927149`, and
-the first run attempt. Its hosted approval job references
-`g01-public-canary-approval`; the worker is pinned to full commit SHA
+`.github/workflows/canary-public-runner.yml`. Both job guards require this
+public repository, protected `main`, the exact caller path, the caller commit
+SHA recorded in `G01_PUBLIC_CALLER_SHA`, actor ID `927149`, and the first run
+attempt. An unset or mismatched variable makes both jobs skip. After the caller
+workflow is merged, set the variable to the commit SHA that contains that
+workflow file; update it when the caller file changes. The worker itself waits
+on `g01-public-canary-approval`, so review gates the self-hosted job. The
+controller separately verifies the configured required reviewer, protected
+branch rule, recorded approval, caller SHA and path, run ID, actor, and first
+attempt before creating a Scale Set. The worker is pinned to full commit SHA
 `ca0f1b32494eeee27296dedd9e098c0d1488f949` and uses only group
-`gh-runnerd-canary`. The merge must preserve the callee commit referenced by
-that pin. The controller must bind the observed caller SHA and path, run ID,
-actor, and first attempt to its signed approval before admitting the job. The
-worker has no checkout, external action, secret reference, or network command;
-it checks the disposable ARM64 runner and emits a bounded heartbeat.
+`gh-runnerd-canary`; merge must preserve that commit. It has no checkout,
+external action, secret reference, or network command; it checks the disposable
+ARM64 runner and emits a bounded heartbeat.
 
 These files still fail closed in the current live configuration: public `main`
-is unprotected, the approval environment has no required reviewer, and group #3
-is private-only and does not select this worker SHA. The GitHub App installation
-also still includes the private canary repository per the supplied settings
-screenshot. Do not change Default group #1. Protect `main`, configure the
-required-reviewer environment, narrow the App installation to the public repo,
-and configure only group #3 for the public repo and exact worker SHA before any
+is unprotected, the approval environment has no required reviewer, the caller
+SHA variable is not set, and group #3 is private-only and does not select this
+worker SHA. The GitHub App installation also still includes the private canary
+repository per the supplied settings screenshot. Do not change Default group
+#1. Protect `main`, configure the required-reviewer environment, set the caller
+SHA variable after merge, narrow the App installation to the public repo, and
+configure only group #3 for the public repo and exact worker SHA before any
 separately authorized canary. No public or private canary was dispatched.
 
 ---

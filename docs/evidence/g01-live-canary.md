@@ -3910,35 +3910,57 @@ progress until live acceptance.
 ### Free-plan public dispatch workflow candidate — 2026-12-18
 
 The issue branch based on merged main `76d28e88b9a03be4512398240569fddd5f01d1d7`
-now contains a manual-only public caller and same-repository reusable worker.
-The worker commit is `ca0f1b32494eeee27296dedd9e098c0d1488f949`; the caller pins
-that exact commit, so merge this candidate with a merge commit to keep the
-callee SHA reachable. The caller requires repository `1XP-AI/gh-runnerd`,
-protected `main`, its exact workflow path, actor ID `927149`, and attempt 1.
-It first waits on the hosted `g01-public-canary-approval` environment; the
-reusable worker targets only group #3 and the dedicated G01 label. It has no
-checkout, external action, secret reference, or network command and only checks
-the disposable ARM64 runner before a bounded heartbeat.
+contains a manual-only public caller and same-repository reusable worker. The
+worker commit is `ca0f1b32494eeee27296dedd9e098c0d1488f949`; the caller pins that
+exact commit, so merge this candidate with a merge commit to keep the callee
+SHA reachable. Both workflow guards require repository `1XP-AI/gh-runnerd`,
+the public visibility bit, protected `main`, the exact caller path, a
+`G01_PUBLIC_CALLER_SHA` repository variable matching `github.workflow_sha`,
+actor ID `927149`, and attempt 1. The variable must be set to the commit SHA
+containing the caller file after merge and updated when that file changes; it
+is currently unset, so the jobs skip. The protected
+`g01-public-canary-approval` environment is attached to the reusable worker
+job itself, so approval gates the self-hosted job. The reusable worker targets
+only group #3 and the dedicated G01 label. It has no checkout, external action,
+secret reference, or network command and only checks the disposable ARM64
+runner before a bounded heartbeat.
 
-The broker's REST admission still binds the observed run ID, actor, caller head
-SHA, branch/ref, event, status, workflow path, first attempt, and public
-same-repository identity to its signed approval. The environment observer also
-requires the exact configured environment/reviewer policy before admission.
+The broker's REST admission binds the observed run ID, actor, caller head SHA,
+branch/ref, event, status, workflow path, first attempt, and public
+same-repository identity to its signed approval before Scale Set creation. The
+environment observer also requires the exact configured environment/reviewer
+policy and recorded approval before admission. There is no hosted approval
+pre-job; the environment protects the actual self-hosted worker job.
 The focused contract test first failed because the active caller file was
 missing; after adding both workflow files, it passed. `actionlint` initially
 reported the custom G01 label as unknown; adding that exact self-hosted label to
 `.github/actionlint.yaml` made both workflow files pass lint.
 
+The follow-up exact-head review found that the caller SHA was not yet
+explicitly frozen in workflow conditions, the YAML did not reject a repository
+that had become private, and the environment gate sat on a separate hosted
+pre-job. The candidate now requires the public visibility bit and
+`G01_PUBLIC_CALLER_SHA` in both workflows, pins the test to the exact worker
+commit, and places the required-reviewer environment on the self-hosted worker
+job. The focused contract test first failed because the hosted approval job
+was still present, then passed after moving the gate. `actionlint`,
+`make fmt-check`, and `git diff --check` passed locally. This does not verify
+the live environment, variable, group, App installation, or caller branch
+protection; none was changed.
+
 These are candidate-branch source changes, not live qualification. Read-only
 state remains: public main has no protection ruleset; the required-reviewer
-environment is absent; group #3 selects only the private canary, disallows
-public repositories, and has zero runners; the App installation still includes
-the private canary per the supplied screenshot. Default #1 and the existing
+environment is absent; `G01_PUBLIC_CALLER_SHA` is unset; group #3 selects only
+the private canary, disallows public repositories, and has zero runners. The
+App installation still includes the private canary per the supplied screenshot.
+Default #1 and the existing
 online Mac runner were not changed. No runner-group, branch-protection,
-environment, App-installation, or host setting was changed; no public or private
-canary was dispatched. The post-merge Public CI run `50210668589` passed for
+environment, repository-variable, App-installation, or host setting was
+changed; no public or private canary was dispatched. The post-merge Public CI
+run `50210668589` passed for
 `76d28e88b9a03be4512398240569fddd5f01d1d7`. Protect main, establish the
-required-reviewer environment, narrow the App to the public repository, and
+required-reviewer environment, set the caller SHA variable after merge, narrow
+the App to the public repository, and
 reconfigure only group #3 for that repository plus the exact worker SHA before
 separately authorizing a public canary. Private-repository live testing remains
 outside this GitHub Free scope.
