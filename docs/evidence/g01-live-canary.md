@@ -4168,8 +4168,8 @@ dedicated organization runner group #3:
   after the latest push and resolution of review threads, and has no bypass
   actors. GitHub Free permits repository rulesets on public repositories.
 - Environment `g01-public-canary-approval` has three existing repository
-  administrators as eligible reviewers, prevents self-review, and allows only
-  `main` deployments.
+  administrators as eligible reviewers, prevents self-review, prevents
+  administrator bypass, and allows only `main` deployments.
 - Runner group #3 `gh-runnerd-canary` now selects only
   `1XP-AI/gh-runnerd-public-canary`, allows public repositories, and permits
   only `1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml`
