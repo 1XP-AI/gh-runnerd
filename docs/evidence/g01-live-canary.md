@@ -3905,3 +3905,40 @@ is still unverified. The existing App selection also includes the private
 canary per the supplied screenshot; narrow it to the public repository before
 any separately authorized public canary. Keep issue #1 OPEN and Project #2 In
 progress until live acceptance.
+
+
+### Free-plan public dispatch workflow candidate — 2026-12-18
+
+The issue branch based on merged main `76d28e88b9a03be4512398240569fddd5f01d1d7`
+now contains a manual-only public caller and same-repository reusable worker.
+The worker commit is `ca0f1b32494eeee27296dedd9e098c0d1488f949`; the caller pins
+that exact commit, so merge this candidate with a merge commit to keep the
+callee SHA reachable. The caller requires repository `1XP-AI/gh-runnerd`,
+protected `main`, its exact workflow path, actor ID `927149`, and attempt 1.
+It first waits on the hosted `g01-public-canary-approval` environment; the
+reusable worker targets only group #3 and the dedicated G01 label. It has no
+checkout, external action, secret reference, or network command and only checks
+the disposable ARM64 runner before a bounded heartbeat.
+
+The broker's REST admission still binds the observed run ID, actor, caller head
+SHA, branch/ref, event, status, workflow path, first attempt, and public
+same-repository identity to its signed approval. The environment observer also
+requires the exact configured environment/reviewer policy before admission.
+The focused contract test first failed because the active caller file was
+missing; after adding both workflow files, it passed. `actionlint` initially
+reported the custom G01 label as unknown; adding that exact self-hosted label to
+`.github/actionlint.yaml` made both workflow files pass lint.
+
+These are candidate-branch source changes, not live qualification. Read-only
+state remains: public main has no protection ruleset; the required-reviewer
+environment is absent; group #3 selects only the private canary, disallows
+public repositories, and has zero runners; the App installation still includes
+the private canary per the supplied screenshot. Default #1 and the existing
+online Mac runner were not changed. No runner-group, branch-protection,
+environment, App-installation, or host setting was changed; no public or private
+canary was dispatched. The post-merge Public CI run `50210668589` passed for
+`76d28e88b9a03be4512398240569fddd5f01d1d7`. Protect main, establish the
+required-reviewer environment, narrow the App to the public repository, and
+reconfigure only group #3 for that repository plus the exact worker SHA before
+separately authorizing a public canary. Private-repository live testing remains
+outside this GitHub Free scope.

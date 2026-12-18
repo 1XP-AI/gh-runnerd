@@ -1768,6 +1768,93 @@ func TestG01PublicSameRepositoryProposalIsProtectedAndInert(t *testing.T) {
 	}
 }
 
+func TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected(t *testing.T) {
+	read := func(name string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join("..", ".github", "workflows", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	caller := read("canary-public-caller.yml")
+	callee := read("canary-public-runner.yml")
+	if !toolingG01CanaryWorkflowPhaseAgnostic(caller) {
+		t.Error("public caller must allow only an input-free workflow_dispatch trigger")
+	}
+	for _, key := range []string{"on", "permissions", "concurrency", "jobs"} {
+		if count := toolingActiveYAMLMappingKeyCount(caller, key, 0); count != 1 {
+			t.Errorf("public caller has %d top-level %q keys, want exactly one", count, key)
+		}
+	}
+	callerJobs := toolingWorkflowJobs(t, caller)
+	if len(callerJobs) != 2 || callerJobs["approval"] == "" || callerJobs["canary"] == "" {
+		t.Fatalf("public caller jobs = %v, want approval and canary", toolingWorkflowJobNames(callerJobs))
+	}
+	guardLines := []string{
+		"      github.event_name == 'workflow_dispatch' &&",
+		"      github.repository == '1XP-AI/gh-runnerd' &&",
+		"      github.ref == 'refs/heads/main' &&",
+		"      github.workflow_ref == '1XP-AI/gh-runnerd/.github/workflows/canary-public-caller.yml@refs/heads/main' &&",
+		"      github.ref_protected == true &&",
+		"      github.actor_id == '927149' &&",
+		"      github.run_attempt == '1'",
+	}
+	for _, jobName := range []string{"approval", "canary"} {
+		for _, required := range guardLines {
+			if !toolingHasActiveYAMLLine(callerJobs[jobName], required) {
+				t.Errorf("public caller job %q is missing fail-closed condition %q", jobName, required)
+			}
+		}
+	}
+	for _, required := range []string{
+		"  group: g01-public-canary",
+		"  cancel-in-progress: false",
+		"    runs-on: ubuntu-latest",
+		"    environment: g01-public-canary-approval",
+		"    permissions: {}",
+		"    needs: approval",
+	} {
+		if !toolingHasActiveYAMLLine(caller, required) {
+			t.Errorf("public caller is missing %q", required)
+		}
+	}
+	calleePattern := regexp.MustCompile(`(?m)^\s+uses: 1XP-AI/gh-runnerd/\.github/workflows/canary-public-runner\.yml@([0-9a-f]{40})$`)
+	if matches := calleePattern.FindStringSubmatch(caller); len(matches) != 2 {
+		t.Error("public caller must pin the reusable workflow to a full commit SHA")
+	}
+	if strings.Contains(caller, "FULL_SHA") || strings.Contains(caller, "G01_APPROVED_ACTOR_ID") {
+		t.Error("active public caller must not retain proposal placeholders")
+	}
+
+	calleeJobs := toolingWorkflowJobs(t, callee)
+	if len(calleeJobs) != 1 || calleeJobs["canary"] == "" {
+		t.Fatalf("public callee jobs = %v, want only canary", toolingWorkflowJobNames(calleeJobs))
+	}
+	if toolingActiveYAMLMappingKeyCount(callee, "on", 0) != 1 || toolingActiveYAMLMappingKeyCount(callee, "workflow_call", 2) != 1 {
+		t.Error("public callee must declare only the reusable workflow trigger")
+	}
+	for _, required := range append(guardLines,
+		"  workflow_call:",
+		"permissions: {}",
+		"      group: gh-runnerd-canary",
+		"      labels: g01-0a91314103f04c8384fb6d82cb2273f7",
+		"    timeout-minutes: 10",
+	) {
+		if !toolingHasActiveYAMLLine(callee, required) {
+			t.Errorf("public callee is missing %q", required)
+		}
+	}
+	if toolingActiveYAMLMappingKeyCount(callee, "uses", -1) != 0 || toolingActiveYAMLMappingKeyCount(callee, "run", -1) != 2 {
+		t.Error("public callee must contain only two bounded inline checks and no actions")
+	}
+	for _, forbidden := range []string{"FULL_SHA", "G01_APPROVED_ACTOR_ID", "secrets:", "actions/checkout", "pull_request", "docker.sock", "curl ", "wget "} {
+		if strings.Contains(caller, forbidden) || strings.Contains(callee, forbidden) {
+			t.Errorf("active public canary must not include %q", forbidden)
+		}
+	}
+}
+
 func TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAndComments(t *testing.T) {
 	workflowDispatchJobWithoutTrigger := `on:
   push:

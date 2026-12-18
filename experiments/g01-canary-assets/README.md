@@ -25,12 +25,27 @@ under this plan; the current #3 configuration remains private-only pending
 separate authorization. This scope update does not authorize any live GitHub,
 runner, credential, Scale Set, or host-service operation.
 
-The public proposal remains inert. Its versioned public repository/group
-admission, immutable caller/callee binding, and environment-approval observer
-now have focused offline positive and negative coverage. Both full-module
-offline checks passed with Go 1.27.4. Independent local security review and
-separately authorized live configuration/acceptance still gate treating it as
-ready. No private-repository live test is part of this scope.
+The issue branch stages the public manual caller and reusable worker in
+`.github/workflows/canary-public-caller.yml` and
+`.github/workflows/canary-public-runner.yml`. The caller is restricted to this
+repository, protected `main`, its exact workflow path, actor ID `927149`, and
+the first run attempt. Its hosted approval job references
+`g01-public-canary-approval`; the worker is pinned to full commit SHA
+`ca0f1b32494eeee27296dedd9e098c0d1488f949` and uses only group
+`gh-runnerd-canary`. The merge must preserve the callee commit referenced by
+that pin. The controller must bind the observed caller SHA and path, run ID,
+actor, and first attempt to its signed approval before admitting the job. The
+worker has no checkout, external action, secret reference, or network command;
+it checks the disposable ARM64 runner and emits a bounded heartbeat.
+
+These files still fail closed in the current live configuration: public `main`
+is unprotected, the approval environment has no required reviewer, and group #3
+is private-only and does not select this worker SHA. The GitHub App installation
+also still includes the private canary repository per the supplied settings
+screenshot. Do not change Default group #1. Protect `main`, configure the
+required-reviewer environment, narrow the App installation to the public repo,
+and configure only group #3 for the public repo and exact worker SHA before any
+separately authorized canary. No public or private canary was dispatched.
 
 ---
 
