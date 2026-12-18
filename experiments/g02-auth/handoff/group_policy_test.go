@@ -94,12 +94,14 @@ func TestGroupPolicyV3PublicFreeCanaryPolicy(t *testing.T) {
 	}
 
 	for name, mutate := range map[string]func(map[string]any){
-		"private visibility": func(m map[string]any) { m["repository_visibility"] = "private" },
-		"missing environment": func(m map[string]any) { delete(m, "environment_name") },
-		"missing reviewer": func(m map[string]any) { delete(m, "environment_reviewer_id") },
-		"self review allowed": func(m map[string]any) { m["environment_prevent_self_review"] = false },
+		"private visibility":      func(m map[string]any) { m["repository_visibility"] = "private" },
+		"missing environment":     func(m map[string]any) { delete(m, "environment_name") },
+		"missing reviewer":        func(m map[string]any) { delete(m, "environment_reviewer_id") },
+		"self review allowed":     func(m map[string]any) { m["environment_prevent_self_review"] = false },
 		"unprotected deployments": func(m map[string]any) { m["environment_protected_branches"] = false },
-		"workflow ref instead of immutable sha": func(m map[string]any) { m["workflow"] = "1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@main" },
+		"workflow ref instead of immutable sha": func(m map[string]any) {
+			m["workflow"] = "1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@main"
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var m map[string]any

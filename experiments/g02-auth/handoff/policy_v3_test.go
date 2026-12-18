@@ -231,11 +231,11 @@ func TestPolicyV4BindsPublicFreeEnvironmentPolicy(t *testing.T) {
 	}
 
 	for name, change := range map[string]func(*Request, *GroupPolicy){
-		"caller sha": func(r *Request, _ *GroupPolicy) { r.WorkflowSHA = strings.Repeat("f", 40) },
-		"caller path": func(r *Request, _ *GroupPolicy) { r.WorkflowPath = ".github/workflows/other.yml" },
-		"caller branch": func(r *Request, _ *GroupPolicy) { r.WorkflowRef = "refs/heads/other" },
-		"reviewer": func(_ *Request, policy *GroupPolicy) { policy.EnvironmentReviewerID++ },
-		"environment": func(_ *Request, policy *GroupPolicy) { policy.EnvironmentName = "other" },
+		"caller sha":           func(r *Request, _ *GroupPolicy) { r.WorkflowSHA = strings.Repeat("f", 40) },
+		"caller path":          func(r *Request, _ *GroupPolicy) { r.WorkflowPath = ".github/workflows/other.yml" },
+		"caller branch":        func(r *Request, _ *GroupPolicy) { r.WorkflowRef = "refs/heads/other" },
+		"reviewer":             func(_ *Request, policy *GroupPolicy) { policy.EnvironmentReviewerID++ },
+		"environment":          func(_ *Request, policy *GroupPolicy) { policy.EnvironmentName = "other" },
 		"visibility downgrade": func(_ *Request, policy *GroupPolicy) { policy.RepositoryVisibility = "private" },
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -237,16 +237,16 @@ func TestBrokerRepositoryVisibilityRequiresPublicGroupProfile(t *testing.T) {
 		Organization: "1XP-AI", Repository: "gh-runnerd", OrganizationID: 101, RepositoryID: 501,
 		GroupPolicy: handoff.GroupPolicy{
 			Version: 3, OrganizationID: 101,
-			Workflow: "1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@" + strings.Repeat("a", 40),
+			Workflow:             "1XP-AI/gh-runnerd/.github/workflows/canary-public-runner.yml@" + strings.Repeat("a", 40),
 			RepositoryVisibility: "public", EnvironmentName: "g01-public-canary-approval", EnvironmentReviewerID: 73,
 			EnvironmentPreventSelfReview: true, EnvironmentProtectedBranches: true, EnvironmentBranchRef: "refs/heads/main",
 		},
 	}
 	for name, raw := range map[string]string{
-		"public": `{"id":501,"full_name":"1XP-AI/gh-runnerd","private":false,"fork":false,"owner":{"id":101,"login":"1XP-AI"}}`,
-		"private": `{"id":501,"full_name":"1XP-AI/gh-runnerd","private":true,"fork":false,"owner":{"id":101,"login":"1XP-AI"}}`,
+		"public":             `{"id":501,"full_name":"1XP-AI/gh-runnerd","private":false,"fork":false,"owner":{"id":101,"login":"1XP-AI"}}`,
+		"private":            `{"id":501,"full_name":"1XP-AI/gh-runnerd","private":true,"fork":false,"owner":{"id":101,"login":"1XP-AI"}}`,
 		"missing visibility": `{"id":501,"full_name":"1XP-AI/gh-runnerd","fork":false,"owner":{"id":101,"login":"1XP-AI"}}`,
-		"fork": `{"id":501,"full_name":"1XP-AI/gh-runnerd","private":false,"fork":true,"owner":{"id":101,"login":"1XP-AI"}}`,
+		"fork":               `{"id":501,"full_name":"1XP-AI/gh-runnerd","private":false,"fork":true,"owner":{"id":101,"login":"1XP-AI"}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			var repo brokerRepository
