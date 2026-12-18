@@ -5,18 +5,18 @@ public test repository `1XP-AI/gh-runnerd-public-canary` under GitHub Free. The
 development repository `1XP-AI/gh-runnerd` is not the test target.
 Private-repository tests are excluded.
 The private-target records below are historical evidence and do not define
-current acceptance. The current public-only readiness state and missing
-configuration are recorded in the final dated section.
+current acceptance. The current public-only readiness state and remaining gates
+are recorded in the final dated sections.
 
 Status: **not run; public execution still needs explicit authorization for the
 named environment and reviewed immutable harness/workflow commit**. Registering
 live resources, minting JIT and running workflows require that authorization.
 Do not count offline fixture results as live acceptance for the checklist below.
 
-Current public caller-bound workflow proposal and runner-group readback are
-recorded in the final dated section. The public test repository has no caller
-or canary run; dedicated group #3 has zero runners. This document does not
-authorize execution.
+The public test repository has a manual caller and reusable runner workflow,
+but no canary run; dedicated group #3 has zero runners. The App selection is
+user-confirmed and not independently API-verified. Current readback is recorded
+in the final dated section. This document does not authorize execution.
 
 A separate [tagged controller phase driver](g01-live-driver.md) now provides a
 reviewable executable for bounded controller operations. It has not run live and
