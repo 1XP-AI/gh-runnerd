@@ -26,9 +26,15 @@ README are intended interfaces, not a runnable product or a stability claim.
 The original product envelope is deliberately bounded and is now sequenced as
 three maintainer-accepted releases ([PLAN.md](PLAN.md#approved-delivery-releases)):
 
-- **R1 Internal MVP:** this Mac, one organization, one private test repository,
-  the existing reviewed Linux-container backend, concurrency one, manual App,
-  foreground command. Full G01 ACK/acquisition/JIT recovery remains required.
+- **R1 Internal MVP:** this Mac, one organization, the already-public
+  `1XP-AI/gh-runnerd` test repository under the GitHub Free plan, the existing
+  reviewed Linux-container backend, concurrency one, manual App, foreground
+  command. Private-repository live testing is excluded. G01 live testing is
+  manual-only from protected `main`, requires a required-reviewer environment
+  and a dedicated public-only non-Default runner group restricted to the exact
+  reusable workflow full SHA, and must not run fork or pull-request code.
+  Preserve the existing Default group and runner. Full G01 ACK/acquisition/JIT
+  recovery remains required.
   Full G02 #2 remains a mandatory pre-release evidence gate for the R1 command
   path and stays classified R3; R1 is not independently deliverable until that
   gate passes. Completing #67 does not complete G02. Daemon/install/launchd
