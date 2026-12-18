@@ -3662,14 +3662,23 @@ runner-group, environment, branch-rule, or host-service operation occurred.
 
 ### Independent local review triage — 2026-12-18
 
-The independent local Codex review initially returned HOLD with a P1 claiming
-that a valid environment could not pass because `branch_policy` is absent from
-`protection_rules`, plus a P2 about stale status wording. The P1 was rebutted
-against GitHub's documented [Get an environment response](https://docs.github.com/en/rest/deployments/environments#get-an-environment): its example includes a `branch_policy` rule in `protection_rules` and a separate `deployment_branch_policy` object, matching both observers and their fixture. The reviewer withdrew the P1. The P2 wording was corrected above to distinguish the earlier scope snapshot from the later offline implementation record; the reviewer withdrew the P2.
+The exact-head review of `dd9ca583ac363a014c40fac54e68e583fe889cb7` first
+returned HOLD with a P1 claiming that a valid environment could not pass because
+`branch_policy` is absent from `protection_rules`. That finding was withdrawn
+after checking GitHub's documented [Get an environment response](https://docs.github.com/en/rest/deployments/environments#get-an-environment),
+which shows a `branch_policy` rule in `protection_rules` and a separate
+`deployment_branch_policy` object. The stale-status P2 was also withdrawn after
+the evidence wording above was clarified.
 
-The revised independent verdict is **APPROVE for the offline diff only**. No
-additional blocker was found in policy compatibility, caller/callee binding,
-approval-before-provenance ordering, public admission, or Default-group
-preservation. The reviewer did not rerun tests or recheck GitHub state. This
-does not approve live execution or close G01; the issue and Project remain open
-and In progress pending live acceptance and separate concrete authorization.
+A subsequent exact-head pass of the same commit found a separate valid P1:
+public-profile preflight reads the workflow run, required-reviewer environment
+and run approval history, but the JIT and session-replacement guards did not
+allowlist all three reads. The earlier **APPROVE offline** verdict is therefore
+superseded; `dd9ca58` is held for that defect. The local correction adds those
+exact verification reads to both bounded paths and updates the JIT journal
+read-count invariant. Focused public-profile, JIT-boundary, session-replacement,
+and legacy-v2 tests now pass offline. The corrected candidate still requires a
+fresh independent exact-head review; no GitHub, runner, credential, Scale Set,
+or host operation occurred. Issue #1 remains OPEN and Project #2 remains In
+progress pending reviewed offline evidence and the separately authorized public
+canary acceptance.

@@ -423,10 +423,10 @@ func (l *replacementListener) GetMessage(_ context.Context, last, capacity int) 
 		if e != nil {
 			return fail(ErrApproval)
 		}
-		auth := &replacementPermit{scope: s, exact: map[string]string{"GET " + s.api.baseURL + workflowRunAPIPath(s.approval, s.approval.WorkflowRunID): "Bearer " + s.credentials.VerificationToken}, used: map[string]bool{}, atRecord: s.records, operation: "source", generation: g}
+		auth := &replacementPermit{scope: s, exact: scopedWorkflowRunVerificationRequests(s.approval, s.api.baseURL, s.credentials), used: map[string]bool{}, atRecord: s.records, operation: "source", generation: g}
 		response, e := s.network.observeApprovedRun(auth.context(vctx))
 		vcancel()
-		if e != nil || response.Status != 200 || len(auth.used) != 1 {
+		if e != nil || response.Status != 200 || len(auth.used) != len(auth.exact) {
 			return fail(ErrApproval)
 		}
 		work = &replacementWork{b.Items[0].RequestID, b.Items[0].JobID}

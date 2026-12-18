@@ -1,11 +1,28 @@
 package livecanary
 
 import (
+	"net/url"
 	"strconv"
 )
 
 func workflowRunAPIPath(approval Approval, id int64) string {
 	return "/repos/" + approval.Organization + "/" + approval.Repository + "/actions/runs/" + strconv.FormatInt(id, 10)
+}
+
+func scopedWorkflowRunVerificationRequests(approval Approval, baseURL string, credentials Credentials) map[string]string {
+	runPath := workflowRunAPIPath(approval, approval.WorkflowRunID)
+	paths := []string{runPath}
+	if approval.GroupPolicy.Version == 3 {
+		paths = append(paths,
+			"/repos/"+approval.Organization+"/"+approval.Repository+"/environments/"+url.PathEscape(approval.GroupPolicy.EnvironmentName),
+			runPath+"/approvals",
+		)
+	}
+	permitted := make(map[string]string, len(paths))
+	for _, path := range paths {
+		permitted["GET "+baseURL+path] = "Bearer " + credentials.VerificationToken
+	}
+	return permitted
 }
 
 // scopedPreflightRequests mirrors SDKAPI.Preflight's complete read set and
@@ -16,17 +33,14 @@ func scopedPreflightRequests(approval Approval, baseURL string, credentials Cred
 	if approval.ManagementScope == "" {
 		paths = append(paths, "/installation/repositories?per_page=100", "/repos/"+approval.Organization+"/"+approval.Repository)
 	}
-	runPath := workflowRunAPIPath(approval, approval.WorkflowRunID)
-	if approval.GroupPolicy.Version >= 2 {
-		paths = append(paths, runPath)
-	}
 	permitted := make(map[string]string, len(paths))
 	for _, path := range paths {
-		token := credentials.InstallationToken
-		if approval.GroupPolicy.Version >= 2 && path == runPath {
-			token = credentials.VerificationToken
+		permitted["GET "+baseURL+path] = "Bearer " + credentials.InstallationToken
+	}
+	if approval.GroupPolicy.Version >= 2 {
+		for request, authorization := range scopedWorkflowRunVerificationRequests(approval, baseURL, credentials) {
+			permitted[request] = authorization
 		}
-		permitted["GET "+baseURL+path] = "Bearer " + token
 	}
 	return permitted
 }

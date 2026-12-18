@@ -180,7 +180,7 @@ func (f *replacementTrace) extra(w http.ResponseWriter, r *http.Request) bool {
 		json.NewEncoder(w).Encode(map[string]any{"count": 0, "value": []any{}})
 		return true
 	}
-	repo := map[string]any{"id": a.RepositoryID, "full_name": a.Organization + "/" + a.Repository, "private": true, "fork": false, "owner": map[string]any{"login": a.Organization}}
+	repo := map[string]any{"id": a.RepositoryID, "full_name": a.Organization + "/" + a.Repository, "private": !a.GroupPolicy.AllowsPublicRepositories(), "fork": false, "owner": map[string]any{"login": a.Organization}}
 	var value any
 	switch r.URL.Path {
 	case "/installation/repositories", "/orgs/fixture-org/actions/runner-groups/3/repositories":
@@ -193,8 +193,8 @@ func (f *replacementTrace) extra(w http.ResponseWriter, r *http.Request) bool {
 	case "/repos/fixture-org/canary":
 		value = repo
 	case "/orgs/fixture-org/actions/runner-groups/3":
-		group := map[string]any{"id": 3, "name": "fixture-group", "visibility": "selected", "default": false, "allows_public_repositories": false, "inherited": false}
-		if a.GroupPolicy.Version == 2 {
+		group := map[string]any{"id": 3, "name": "fixture-group", "visibility": "selected", "default": false, "allows_public_repositories": a.GroupPolicy.AllowsPublicRepositories(), "inherited": false}
+		if a.GroupPolicy.Version >= 2 {
 			group["restricted_to_workflows"] = true
 			group["selected_workflows"] = []string{a.GroupPolicy.Workflow}
 		}
@@ -225,11 +225,19 @@ func newReplacementFixture(t *testing.T, variant string) *replacementFixture {
 }
 
 func newReplacementFixtureWithGroupPolicy(t *testing.T, variant string, useGroupPolicy bool) *replacementFixture {
+	policy := handoff.GroupPolicy{}
+	if useGroupPolicy {
+		a := approval()
+		policy = handoff.GroupPolicy{Version: 2, OrganizationID: 101, Workflow: a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40)}
+	}
+	return newReplacementFixtureWithPolicy(t, variant, policy)
+}
+
+func newReplacementFixtureWithPolicy(t *testing.T, variant string, policy handoff.GroupPolicy) *replacementFixture {
+	t.Helper()
 	a := approval()
 	a.WorkflowRef = "refs/heads/main"
-	if useGroupPolicy {
-		a.GroupPolicy = handoff.GroupPolicy{Version: 2, OrganizationID: 101, Workflow: a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40)}
-	}
+	a.GroupPolicy = policy
 	a.Phases = append(a.Phases, replacementPhase)
 	var original []byte
 	base := newBaselineFixtureWithCreate(t, replacementResponse(a, variant), "", a, func(j *FileJournal) { created, _ := completedHandoffCreate(t, j, a); original = created.snapshot })
@@ -280,6 +288,23 @@ func TestSessionReplacementV2PreflightPermitsWorkflowRunRead(t *testing.T) {
 	f := newReplacementFixtureWithGroupPolicy(t, "new202", true)
 	if err := f.run(t, context.Background()); err != nil {
 		t.Fatalf("v2 preflight failed: %v trace=%v", err, f.trace.snapshot())
+	}
+	if f.base.sources.Load() != 2 || !reflect.DeepEqual(f.trace.snapshot(), replacementSuccessTrace) {
+		t.Fatalf("run verification/preflight trace mismatch: sources=%d trace=%v", f.base.sources.Load(), f.trace.snapshot())
+	}
+}
+
+func TestSessionReplacementV3PreflightPermitsPublicApprovalReads(t *testing.T) {
+	a := approval()
+	f := newReplacementFixtureWithPolicy(t, "new202", publicFixtureGroupPolicy(a))
+	var requests []string
+	beforeRequest := f.base.beforeRequest
+	f.base.beforeRequest = func(w http.ResponseWriter, r *http.Request) bool {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		return beforeRequest(w, r)
+	}
+	if err := f.run(t, context.Background()); err != nil {
+		t.Fatalf("v3 preflight failed: %v trace=%v requests=%v forbidden=%d", err, f.trace.snapshot(), requests, f.base.forbidden.Load())
 	}
 	if f.base.sources.Load() != 2 || !reflect.DeepEqual(f.trace.snapshot(), replacementSuccessTrace) {
 		t.Fatalf("run verification/preflight trace mismatch: sources=%d trace=%v", f.base.sources.Load(), f.trace.snapshot())

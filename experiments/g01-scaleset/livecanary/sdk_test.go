@@ -25,6 +25,20 @@ func credentials(a Approval) Credentials {
 	return c
 }
 
+func publicFixtureGroupPolicy(a Approval) handoff.GroupPolicy {
+	return handoff.GroupPolicy{
+		Version:                      3,
+		OrganizationID:               101,
+		Workflow:                     a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40),
+		RepositoryVisibility:         "public",
+		EnvironmentName:              "g01-public-canary-approval",
+		EnvironmentReviewerID:        74,
+		EnvironmentPreventSelfReview: true,
+		EnvironmentProtectedBranches: true,
+		EnvironmentBranchRef:         "refs/heads/main",
+	}
+}
+
 func TestAuthoritySplitAndPolicyRejection(t *testing.T) {
 	for _, fault := range []string{"", "public", "other-repo", "all-repos", "default-group", "public-group", "other-group-repo", "additional-visible-group", "workflow-sha", "workflow-repo", "workflow-event"} {
 		t.Run(fault, func(t *testing.T) {
