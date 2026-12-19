@@ -5316,10 +5316,12 @@ fixtures.
 ```sh
 cd experiments/g01-scaleset
 GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -tags=g01_pair_fixture ./livecanary -run '^TestPairedBaselineActualJournalsExecuteAndCollect$' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race -tags=g01_pair_fixture ./livecanary -run '^TestPairedBaselineActualJournalsExecuteAndCollect$' -count=1
 ```
 
-Result: pass (`35.745s`). This is offline create-request evidence. It does not
-verify the environment inside a real runner process or provide isolation from
-hostile code; the installation token still reaches the trusted controller.
+Results: both passed (normal `35.745s`; race `38.265s`). This is offline
+create-request evidence. It does not verify the environment inside a real
+runner process or provide isolation from hostile code; the installation token
+still reaches the trusted controller.
 No real Docker daemon, runner, Scale Set, credential request, or host service
 was used. Issue #1 remains OPEN and Project #2 remains In progress.
