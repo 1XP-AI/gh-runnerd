@@ -95,8 +95,12 @@ func runControllerExperimentOwned(parent context.Context, files PairedTerminalFi
 }
 
 func controllerExperimentRequiresGitHubOIDCAdmission(selected controllerExperimentSelection, mode string) bool {
+	// A valid reusable-callee selection is admitted by the broker-signed App
+	// REST receipt. Keep the OIDC gate if that public selection lacks its exact
+	// reusable-callee source.
 	return mode == "controller" && selected.approval.GroupPolicy.AllowsPublicRepositories() &&
-		(selected.policy.Version == 3 || selected.policy.Version == 4) && selected.policy.Source == handoff.ReusableCalleeSource
+		(selected.policy.Version == 3 || selected.policy.Version == 4) && selected.policy.Source == handoff.ReusableCalleeSource &&
+		selected.grant.Request.Source != handoff.ReusableCalleeSource
 }
 
 func runControllerExperimentOwnedWithOIDCAdmission(parent context.Context, files PairedTerminalFiles, mode, phase string, control, input *os.File, selected controllerExperimentSelection, oidcAdmission githubOIDCAdmissionFunc) error {

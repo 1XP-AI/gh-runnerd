@@ -265,13 +265,22 @@ func TestControllerExperimentV3CreateCrossesProcessBoundary(t *testing.T) {
 	}
 }
 
-func TestControllerExperimentRequiresOIDCForPublicV4ReusableController(t *testing.T) {
+func TestControllerExperimentUsesSignedRunProvenanceBeforeCredentialHandoff(t *testing.T) {
 	selected := controllerExperimentSelection{
 		policy:   handoff.PublicPolicy{Version: 4, Source: handoff.ReusableCalleeSource},
+		grant:    handoff.PhaseGrant{Request: handoff.Request{Source: handoff.ReusableCalleeSource}},
 		approval: Approval{GroupPolicy: handoff.GroupPolicy{Version: 3, RepositoryVisibility: "public"}},
 	}
-	if !controllerExperimentRequiresGitHubOIDCAdmission(selected, "controller") {
-		t.Fatal("valid public v4/v3 reusable controller did not require job-scoped OIDC admission")
+	if controllerExperimentRequiresGitHubOIDCAdmission(selected, "controller") {
+		t.Fatal("signed App REST run provenance must admit the pre-run controller without worker-job OIDC")
+	}
+	unproven := selected
+	unproven.grant.Request.Source = "github-rest-workflow-v1"
+	if !controllerExperimentRequiresGitHubOIDCAdmission(unproven, "controller") {
+		t.Fatal("public controller lost its OIDC gate without the selected signed App REST source")
+	}
+	if !controllerProcessHandoffRequiresGitHubOIDCAdmission(selected.approval, "controller", "github-rest-workflow-v1") || runControllerProcessOIDCAdmission(context.Background(), nil, selected.approval, "controller", "github-rest-workflow-v1", nil) == nil {
+		t.Fatal("process handoff accepted a public controller without signed reusable-callee provenance or OIDC")
 	}
 	for name, mutate := range map[string]func(*controllerExperimentSelection, *string){
 		"legacy group": func(s *controllerExperimentSelection, _ *string) { s.approval.GroupPolicy.Version = 2 },
@@ -397,7 +406,7 @@ func TestControllerProcessHandoffV3ConcurrentOnce(t *testing.T) {
 	}
 }
 
-func TestControllerProcessHandoffV3RejectsMissingOIDCAdmission(t *testing.T) {
+func TestControllerProcessHandoffV3AcceptsSignedRunProvenanceWithoutJobOIDC(t *testing.T) {
 	fixture := newPublicControllerV3HandoffFixture(t, "create")
 	j, err := openTestJournal(t, fixture.stateDir, fixture.approval)
 	if err != nil {
@@ -420,12 +429,17 @@ func TestControllerProcessHandoffV3RejectsMissingOIDCAdmission(t *testing.T) {
 		factories++
 		return handoffValidInventoryAPI{&fakeAPI{}}, nil
 	})
-	if err == nil || factories != 0 {
-		t.Fatalf("public v3 handoff without OIDC admission crossed the API boundary: err=%v factories=%d", err, factories)
+	if err != nil || factories != 1 {
+		t.Fatalf("valid broker-signed App REST provenance did not admit the controller: err=%v factories=%d", err, factories)
 	}
 	remaining, readErr := io.ReadAll(inputCopy)
-	if readErr != nil || string(remaining) != string(fixture.payload) {
-		t.Fatalf("missing OIDC admission consumed credential input: bytes=%d err=%v", len(remaining), readErr)
+	if readErr != nil || len(remaining) != 0 {
+		t.Fatalf("admitted controller did not consume its bounded credential input: bytes=%d err=%v", len(remaining), readErr)
+	}
+	for _, event := range j.Events() {
+		if event.GitHubOIDC != nil {
+			t.Fatalf("controller unexpectedly depended on a worker-job OIDC token: %+v", event.GitHubOIDC)
+		}
 	}
 }
 
@@ -448,7 +462,7 @@ func TestControllerProcessHandoffV3PhaseBinding(t *testing.T) {
 	}
 }
 
-func TestControllerProcessHandoffV3PhaseRejectsMissingOIDCAdmission(t *testing.T) {
+func TestControllerProcessHandoffV3PhaseAcceptsSignedRunProvenanceWithoutJobOIDC(t *testing.T) {
 	fixture := newPublicControllerV3HandoffFixture(t, "inspect")
 	j, err := openTestJournal(t, fixture.stateDir, fixture.approval)
 	if err != nil {
@@ -472,12 +486,17 @@ func TestControllerProcessHandoffV3PhaseRejectsMissingOIDCAdmission(t *testing.T
 		factories++
 		return completedCreateAPI{fake}, nil
 	})
-	if err == nil || factories != 0 {
-		t.Fatalf("public v3 phase without OIDC admission crossed the API boundary: err=%v factories=%d", err, factories)
+	if err != nil || factories != 1 {
+		t.Fatalf("valid broker-signed App REST provenance did not admit the controller phase: err=%v factories=%d", err, factories)
 	}
 	remaining, readErr := io.ReadAll(inputCopy)
-	if readErr != nil || string(remaining) != string(fixture.payload) {
-		t.Fatalf("missing phase OIDC admission consumed credential input: bytes=%d err=%v", len(remaining), readErr)
+	if readErr != nil || len(remaining) != 0 {
+		t.Fatalf("admitted phase did not consume its bounded credential input: bytes=%d err=%v", len(remaining), readErr)
+	}
+	for _, event := range j.Events() {
+		if event.GitHubOIDC != nil {
+			t.Fatalf("controller phase unexpectedly depended on a worker-job OIDC token: %+v", event.GitHubOIDC)
+		}
 	}
 }
 

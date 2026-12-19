@@ -506,7 +506,10 @@ func runBrokerWithPrivateHandoff(ctx context.Context, files BrokerFiles, input *
 }
 
 func brokerHandoffNeedsGitHubOIDCAdmission(approval BrokerApproval, assembly *brokerHandoffAssembly) bool {
-	return assembly != nil && assembly.experimental && approval.Mode == "controller" && approval.GroupPolicy.AllowsPublicRepositories() && assembly.request.Version == 2 && assembly.request.Source == handoff.ReusableCalleeSource && assembly.source == handoff.ReusableCalleeSource && assembly.request.WorkflowRunID > 0 && assembly.grant.WorkflowActorID > 0
+	// The selected reusable-callee route carries a broker-signed receipt from
+	// the exact App REST observer; its target runner cannot supply a bootstrap
+	// OIDC token before the controller creates the Scale Set.
+	return assembly != nil && assembly.experimental && approval.Mode == "controller" && approval.GroupPolicy.AllowsPublicRepositories() && assembly.request.Version == 2 && assembly.request.Source != handoff.ReusableCalleeSource && assembly.source == assembly.request.Source && assembly.request.WorkflowRunID > 0 && assembly.grant.WorkflowActorID > 0
 }
 func (a *brokerAPI) verifyWorkflow(ctx context.Context, approval BrokerApproval, controller controllerApproval, token string) error {
 	return a.verifyWorkflowWithReceipt(ctx, approval, controller, token, nil)

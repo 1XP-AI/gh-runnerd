@@ -13,12 +13,16 @@ import (
 
 type githubOIDCAdmissionFunc func(context.Context, *FileJournal, Approval) error
 
-func controllerProcessHandoffRequiresGitHubOIDCAdmission(approval Approval, mode string) bool {
-	return mode == "controller" && approval.GroupPolicy.Version == 3 && approval.GroupPolicy.AllowsPublicRepositories()
+func controllerProcessHandoffRequiresGitHubOIDCAdmission(approval Approval, mode, source string) bool {
+	// A reusable-callee receipt is signed only after the broker's independent
+	// App REST observer verifies the exact workflow run, selected callee and
+	// environment approval. That pre-run proof replaces an OIDC token from the
+	// self-hosted job whose runner this controller is responsible for creating.
+	return mode == "controller" && approval.GroupPolicy.Version == 3 && approval.GroupPolicy.AllowsPublicRepositories() && source != handoff.ReusableCalleeSource
 }
 
-func runControllerProcessOIDCAdmission(ctx context.Context, journal *FileJournal, approval Approval, mode string, admission githubOIDCAdmissionFunc) error {
-	if controllerProcessHandoffRequiresGitHubOIDCAdmission(approval, mode) && admission == nil {
+func runControllerProcessOIDCAdmission(ctx context.Context, journal *FileJournal, approval Approval, mode, source string, admission githubOIDCAdmissionFunc) error {
+	if controllerProcessHandoffRequiresGitHubOIDCAdmission(approval, mode, source) && admission == nil {
 		return ErrApproval
 	}
 	if admission != nil && admission(ctx, journal, approval) != nil {
@@ -89,7 +93,7 @@ func runControllerProcessHandoffCreateExpectedWithOIDCAdmission(ctx context.Cont
 	entry, cancelEntry := context.WithDeadline(bounded, binding.ExpiresAt)
 	defer cancelEntry()
 	return runControllerHandoffCreateExpected(entry, journal, snapshot, receiptBytes, source, expected, workflow, now, func(readCtx context.Context) ([]byte, error) {
-		if runControllerProcessOIDCAdmission(readCtx, journal, a, "controller", oidcAdmission) != nil {
+		if runControllerProcessOIDCAdmission(readCtx, journal, a, "controller", request.Source, oidcAdmission) != nil {
 			return nil, ErrApproval
 		}
 		var data []byte
@@ -180,7 +184,7 @@ func runControllerProcessHandoffPhaseExpectedWithOIDCAdmission(ctx context.Conte
 	entry, cancelEntry := context.WithDeadline(ctx, binding.ExpiresAt)
 	defer cancelEntry()
 	return runControllerHandoffPhaseExpected(entry, journal, snapshot, receiptBytes, phase, source, expected, workflow, now, func(readCtx context.Context) ([]byte, error) {
-		if runControllerProcessOIDCAdmission(readCtx, journal, a, mode, oidcAdmission) != nil {
+		if runControllerProcessOIDCAdmission(readCtx, journal, a, mode, request.Source, oidcAdmission) != nil {
 			return nil, ErrApproval
 		}
 		var data []byte

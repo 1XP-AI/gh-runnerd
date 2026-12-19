@@ -36,6 +36,9 @@ func runBrokerHandoffTestChild() int {
 		if _, ok := os.LookupEnv("ACTIONS_ID_TOKEN_REQUEST_TOKEN"); ok {
 			return 12
 		}
+		if _, ok := os.LookupEnv("GH_APP_PRIVATE_KEY"); ok {
+			return 13
+		}
 	}
 	switch mode {
 	case "early-exit":
@@ -131,7 +134,10 @@ func TestBrokerHandoffRequiresBoundedOIDCCapabilityWhenAdmissionRequested(t *tes
 	}
 }
 
-func TestBrokerHandoffOIDCAdmissionRequiresPublicReusableV3Run(t *testing.T) {
+func TestBrokerHandoffUsesSignedRESTAdmissionForPublicReusableRun(t *testing.T) {
+	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_URL", "https://pipelines.actions.githubusercontent.com/job/token")
+	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "synthetic-oidc-request-capability")
+	t.Setenv("GH_APP_PRIVATE_KEY", "synthetic-management-key")
 	approval := BrokerApproval{
 		Mode:        "controller",
 		GroupPolicy: handoff.GroupPolicy{Version: 3, RepositoryVisibility: "public"},
@@ -142,8 +148,22 @@ func TestBrokerHandoffOIDCAdmissionRequiresPublicReusableV3Run(t *testing.T) {
 		grant:        reviewedWorkflowGrant{WorkflowActorID: 927149},
 		source:       handoff.ReusableCalleeSource,
 	}
-	if !brokerHandoffNeedsGitHubOIDCAdmission(approval, assembly) {
-		t.Fatal("did not require OIDC admission for the public reusable-callee run")
+	if brokerHandoffNeedsGitHubOIDCAdmission(approval, assembly) {
+		t.Fatal("forwarded job OIDC instead of relying on the exact broker-signed App REST receipt")
+	}
+	binary := testBrokerBinary(t)
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal("resolve temporary broker parent:", err)
+	}
+	childHandoff := &issuedControllerHandoff{
+		receipt: []byte("receipt"), envelope: []byte("binding"),
+		payload:  []byte("synthetic-private-installation-token"),
+		deadline: time.Now().Add(3 * time.Second), mode: "controller", phase: "create",
+		oidcAdmission: brokerHandoffNeedsGitHubOIDCAdmission(approval, assembly),
+	}
+	if err := invokeBrokerControllerHandoff(context.Background(), binary, parent, filepath.Join(parent, "handoff-no-oidc-env"), parent, childHandoff); err != nil {
+		t.Fatalf("public reusable-callee route inherited job OIDC or broker secrets: %v", err)
 	}
 
 	for name, mutate := range map[string]func(*BrokerApproval, *brokerHandoffAssembly){
@@ -156,12 +176,20 @@ func TestBrokerHandoffOIDCAdmissionRequiresPublicReusableV3Run(t *testing.T) {
 		"missing workflow run":   func(_ *BrokerApproval, h *brokerHandoffAssembly) { h.request.WorkflowRunID = 0 },
 		"missing workflow actor": func(_ *BrokerApproval, h *brokerHandoffAssembly) { h.grant.WorkflowActorID = 0 },
 		"non-experimental":       func(_ *BrokerApproval, h *brokerHandoffAssembly) { h.experimental = false },
+		"non-reusable signed source": func(_ *BrokerApproval, h *brokerHandoffAssembly) {
+			h.request.Source = "github-rest-workflow-v1"
+			h.source = "github-rest-workflow-v1"
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, h := approval, *assembly
 			mutate(&a, &h)
-			if brokerHandoffNeedsGitHubOIDCAdmission(a, &h) {
-				t.Fatal("required OIDC forwarding for a profile outside the public v3 controller route")
+			if name == "non-reusable signed source" {
+				if !brokerHandoffNeedsGitHubOIDCAdmission(a, &h) {
+					t.Fatal("did not require OIDC outside the signed App REST reusable-callee route")
+				}
+			} else if brokerHandoffNeedsGitHubOIDCAdmission(a, &h) {
+				t.Fatal("required OIDC forwarding for a profile outside the public reusable-callee route")
 			}
 		})
 	}

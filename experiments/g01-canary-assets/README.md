@@ -58,9 +58,10 @@ this readback.
 
 ## Local OIDC workflow successor — not installed
 
-The current caller and reusable worker still have `permissions: {}`, so the
-broker's OIDC admission path fails closed before child launch. An inert
-successor pair now lives in
+The current caller and reusable worker still have `permissions: {}`. That
+prevents the earlier job-scoped OIDC admission proposal from running. The
+selected pre-run controller path now uses a signed App REST receipt instead, so
+these templates are not required for it. An inert OIDC successor pair lives in
 `canary-public-caller-oidc.proposal.yml.template` and
 `canary-public-runner-oidc.proposal.yml.template`. It grants `id-token: write`
 only to the reusable-workflow call and canary job, and requires a new reviewed
@@ -76,6 +77,14 @@ heartbeat. Neither template requests an OIDC token or invokes the trusted
 controller/broker or `g01-live`. Granting `id-token: write` alone therefore
 does not establish production workflow provenance, start the controller, or
 exercise Scale Set creation, ACK, acquisition, JIT, or drain.
+
+The selected local pre-run controller path no longer depends on that worker
+OIDC token. The broker's sealed reusable-callee grant uses its independent App
+REST observer to verify the exact run, callee, environment policy, and approval
+before signing the handoff receipt. The controller verifies that receipt and
+its separate credential binding before reading the management payload. This
+allows the controller to create the Scale Set before the target self-hosted job
+starts. The workflow templates remain inert and are not installed.
 
 ## Controller bootstrap and message transport
 
@@ -95,15 +104,17 @@ candidate input, not authority by itself. The broker must compare it with a
 reviewed policy and independently observed run, workflow, group, and environment
 approval before ACK, acquisition, or JIT.
 
-This transport is not wired into an executable foreground broker. `g01-broker`
-is one-shot, its current approval/policy binds a fixed run ID, and public v3/v4
-controller handoff currently requires an OIDC admission callback before reading
-management credentials. The next offline implementation slice is a bounded
-foreground admission loop that consumes the Scale Set message, verifies the
-candidate run against the preapproved trust root and App API, and durably binds
-that exact run before ACK/acquisition. Trust-root provisioning, key custody,
-and live worker/runtime qualification remain separate gates. No workflow
-transport or canary execution is claimed by this design note.
+`g01-broker` remains a one-shot executable and its approval/policy binds a fixed
+run ID. The public reusable-callee path now admits the controller through the
+broker-signed App REST receipt instead of inheriting job-scoped OIDC capability.
+The broker verifies the exact run and environment before minting management
+authority; the controller verifies the receipt and issuer binding before it
+reads that authority. The existing Scale Set message loop still checks the
+same run/repository and calls App REST verification before ACK, then journals
+the accepted request before acquisition. Trust-root provisioning and signing
+key custody remain unresolved, as do live worker/runtime qualification and
+separate concrete authorization. No workflow was dispatched and no canary
+execution is claimed by this design note.
 
 ---
 

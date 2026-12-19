@@ -5121,3 +5121,56 @@ progress. The unavailable workflow-list readback, App repository-list readback,
 production provenance/trust-root, broker-only execution, conditional cleanup,
 runtime/isolation/resource qualification, and separately authorized public
 Scale Set/JIT canary remain unresolved.
+
+
+### Pre-run App REST admission for the public controller — 2026-12-20
+
+The worker's job-scoped OIDC token cannot bootstrap the Scale Set that must
+start that worker. The public reusable-callee controller path now uses the
+existing broker-signed App REST provenance instead: the broker's pinned
+workflow observer verifies the preapproved run, actor, repository, SHA, ref,
+workflow path, first attempt, full-SHA reusable callee, and v3 environment
+reviewer policy/approval before signing. The broker repeats the final workflow
+check after read-only preflight and before minting the management token. The
+controller verifies the receipt and separate issuer binding before reading the
+credential payload. For this exact reusable-callee source, the broker does not
+forward `ACTIONS_ID_TOKEN_REQUEST_URL` or its request capability. Other public
+controller sources retain the OIDC requirement.
+
+The pinned Scale Set message still carries a candidate run ID and repository.
+The listener compares those fields with the fixed run ID in the approved file,
+then calls `SDKAPI.VerifyRun` before returning to the SDK ACK path; the journal
+records the admitted request before the subsequent acquisition call. This
+remains a one-shot, exact-run experimental path. It does not create a
+foreground host service or establish production trust-root/signing-key
+custody, and the management credential still crosses into the controller over
+bounded stdin. Worker-side secret inheritance and runtime isolation remain
+unproven until an authorized canary.
+
+TDD red: before the implementation,
+`TestControllerExperimentUsesSignedRunProvenanceBeforeCredentialHandoff`,
+`TestControllerProcessHandoffV3AcceptsSignedRunProvenanceWithoutJobOIDC`, and
+`TestControllerProcessHandoffV3PhaseAcceptsSignedRunProvenanceWithoutJobOIDC`
+failed because the valid signed pre-run receipt was still rejected without a
+worker-job OIDC capability. After the change, focused controller, handoff and
+broker tests passed normally and under `-race`:
+
+```sh
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestControllerExperimentUsesSignedRunProvenanceBeforeCredentialHandoff|TestControllerProcessHandoffV3AcceptsSignedRunProvenanceWithoutJobOIDC|TestControllerProcessHandoffV3PhaseAcceptsSignedRunProvenanceWithoutJobOIDC)$' -count=1
+# FAIL before implementation: all three rejected the valid signed receipt without OIDC.
+
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestControllerExperiment|TestControllerProcessHandoffV3|TestControllerV3)' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race ./livecanary -run '^(TestControllerExperiment|TestControllerProcessHandoffV3|TestControllerV3)' -count=1
+
+cd ../g02-auth
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test . -run '^(TestBrokerHandoff|TestBrokerExperimentV3FinalGETFencesCalleeBeforeMintAndHandoff|TestBrokerExperimentV3RepeatsCalleeFenceAfterWritePreflight)$' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race . -run '^(TestBrokerHandoff|TestBrokerExperimentV3FinalGETFencesCalleeBeforeMintAndHandoff|TestBrokerExperimentV3RepeatsCalleeFenceAfterWritePreflight)$' -count=1
+```
+
+The complete offline experiment profiles were not rerun. The auth-boundary
+change still needs an independent review before any PR/merge. No live workflow,
+Scale Set, runner, credential, or host service was used; Default group #1 was
+untouched. The user deferred the conditional-cleanup investigation. Issue #1
+remains OPEN and Project #2 remains In progress.

@@ -171,7 +171,7 @@ func (f *jitBoundaryFixture) run(t *testing.T, ctx context.Context) error {
 	t.Helper()
 	h := f.handoff
 	var oidcAdmission githubOIDCAdmissionFunc
-	if controllerProcessHandoffRequiresGitHubOIDCAdmission(h.approval, "controller") {
+	if controllerProcessHandoffRequiresGitHubOIDCAdmission(h.approval, "controller", h.request.Source) {
 		oidcAdmission = func(context.Context, *FileJournal, Approval) error {
 			f.admissions++
 			return nil
