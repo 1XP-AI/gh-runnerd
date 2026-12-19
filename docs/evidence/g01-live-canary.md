@@ -5224,6 +5224,13 @@ The GitHub App installation's repository-list API remains unavailable to the
 current `gh` token; the user-confirmed UI selection includes the public canary
 and excludes the private canary.
 
+At the pinned worker commit, the fetched file's Git blob is
+`b2dc0819a8632bab6c75de72453f5c2ee5ae40f1`, matching both the development
+repository's canonical `.github/workflows/canary-public-runner.yml` and its
+public-target fixture. `TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected`
+passed with Go 1.27.4. This verifies source synchronization and the static
+contract only; it does not establish runtime behavior.
+
 This is configuration readback only. No workflow was dispatched, and no
 runner, Scale Set, credential, or host service was used. The App repository-list
 API limitation and live-only gates are tracked follow-ups; they do not stop
