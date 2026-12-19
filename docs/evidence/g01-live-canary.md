@@ -5325,3 +5325,29 @@ runner process or provide isolation from hostile code; the installation token
 still reaches the trusted controller.
 No real Docker daemon, runner, Scale Set, credential request, or host service
 was used. Issue #1 remains OPEN and Project #2 remains In progress.
+
+### Codex P2: clone OIDC journal records — 2026-12-20
+
+GitHub Codex review of PR #214 at `3d07cfbe6058ba72b83552cc49ff136c05ad1274`
+reported [one P2 finding](https://github.com/1XP-AI/gh-runnerd/pull/214#discussion_r4989585359):
+`cloneEvent` left `GitHubOIDC` aliased, so mutating either an appended input or
+an `Events()` snapshot could alter the in-memory replay ledger and admit a
+duplicate token ID. The finding was reproduced before the fix: the snapshot
+mutation and append-input regression tests both failed because the journal's
+replay record changed.
+
+Commit `9321cd9` fixes `cloneEvent` by copying the `GitHubOIDC` value. The
+regressions verify that mutating both caller-owned inputs and returned snapshots
+cannot change the journal state, and that the consumed token remains rejected.
+The focused tests passed normally and with `-race`:
+
+```sh
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestVerifyAndConsumeGitHubActionsOIDCIdentityRejectsJTIReplayAfterRestart|TestVerifyAndConsumeGitHubActionsOIDCIdentityRejectsPolicyApprovalMismatch|TestFileJournalAppendClonesGitHubOIDCConsumption|TestVerifyAndConsumeGitHubActionsOIDCIdentityAllowsOneConcurrentJTIUse|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race ./livecanary -run '^(TestVerifyAndConsumeGitHubActionsOIDCIdentityRejectsJTIReplayAfterRestart|TestVerifyAndConsumeGitHubActionsOIDCIdentityRejectsPolicyApprovalMismatch|TestFileJournalAppendClonesGitHubOIDCConsumption|TestVerifyAndConsumeGitHubActionsOIDCIdentityAllowsOneConcurrentJTIUse|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+```
+
+The source fix is ready for updated-head review; no live operation was needed.
+The user-deferred provider conditional-delete investigation remains recorded
+for later and does not block this offline work. Issue #1 remains OPEN and
+Project #2 remains In progress.
