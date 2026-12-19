@@ -87,6 +87,23 @@ func RunControllerExperimentWithInputs(ctx context.Context, files PairedTerminal
 	return runControllerExperimentOwned(ctx, files, mode, phase, control, input, selected)
 }
 func runControllerExperimentOwned(parent context.Context, files PairedTerminalFiles, mode, phase string, control, input *os.File, selected controllerExperimentSelection) error {
+	var oidcAdmission githubOIDCAdmissionFunc
+	if controllerExperimentRequiresGitHubOIDCAdmission(selected, mode) {
+		oidcAdmission = admitCurrentGitHubActionsOIDC
+	}
+	return runControllerExperimentOwnedWithOIDCAdmission(parent, files, mode, phase, control, input, selected, oidcAdmission)
+}
+
+func controllerExperimentRequiresGitHubOIDCAdmission(selected controllerExperimentSelection, mode string) bool {
+	// A valid reusable-callee selection is admitted by the broker-signed App
+	// REST receipt. Keep the OIDC gate if that public selection lacks its exact
+	// reusable-callee source.
+	return mode == "controller" && selected.approval.GroupPolicy.AllowsPublicRepositories() &&
+		(selected.policy.Version == 3 || selected.policy.Version == 4) && selected.policy.Source == handoff.ReusableCalleeSource &&
+		selected.grant.Request.Source != handoff.ReusableCalleeSource
+}
+
+func runControllerExperimentOwnedWithOIDCAdmission(parent context.Context, files PairedTerminalFiles, mode, phase string, control, input *os.File, selected controllerExperimentSelection, oidcAdmission githubOIDCAdmissionFunc) error {
 	if parent == nil || parent.Err() != nil {
 		return ErrApproval
 	}
@@ -135,7 +152,7 @@ func runControllerExperimentOwned(parent context.Context, files PairedTerminalFi
 		return NewSDKAPI(a, c)
 	}
 	if phase == "create" {
-		return runControllerProcessHandoffCreateExpected(ctx, j, snap.raw, owned[0], owned[1], selected.policy.Source, expected, selected.workflow, selected.issuer, time.Now, factory)
+		return runControllerProcessHandoffCreateExpectedWithOIDCAdmission(ctx, j, snap.raw, owned[0], owned[1], selected.policy.Source, expected, selected.workflow, selected.issuer, time.Now, oidcAdmission, factory)
 	}
 	if phase == replacementPhase || jitBoundaryPhase(phase) {
 		ctx = context.WithValue(ctx, replacementApprovalGuardKey{}, func() error {
@@ -154,7 +171,7 @@ func runControllerExperimentOwned(parent context.Context, files PairedTerminalFi
 	if mode == "paired-terminal" {
 		paired = &files
 	}
-	return runControllerProcessHandoffPhaseExpected(ctx, j, snap.raw, owned[0], owned[1], mode, phase, paired, selected.policy.Source, expected, selected.workflow, selected.issuer, time.Now, factory)
+	return runControllerProcessHandoffPhaseExpectedWithOIDCAdmission(ctx, j, snap.raw, owned[0], owned[1], mode, phase, paired, selected.policy.Source, expected, selected.workflow, selected.issuer, time.Now, oidcAdmission, factory)
 }
 
 // Only fixture-tag code may assign these private concrete constructors.

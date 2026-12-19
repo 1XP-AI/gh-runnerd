@@ -1,49 +1,120 @@
-# Inactive G01 workload assets
+# G01 canary workload assets
 
-## Current Free-plan scope — 2026-12-18
+## Current Free-plan scope — read back 2026-12-19
 
 The live-test target is the dedicated public `1XP-AI/gh-runnerd-public-canary`
 repository. `1XP-AI/gh-runnerd` remains the development repository. Private-
 repository canary execution is excluded because `1XP-AI` uses GitHub Free.
-The public test repository exists. Its reviewed reusable worker was merged in
-PR [#1](https://github.com/1XP-AI/gh-runnerd-public-canary/pull/1) at commit
-`ac8314209e98298285d8a38861fed9d7ec7eb584`; no caller or
-protection settings are installed.
+The public target's `main` is protected by active ruleset `29884877` at
+`0e00fcbe3a11706a518ab107a1d6246095c742e7`. It contains the reviewed manual
+caller and reusable worker. The caller invokes worker commit
+`ac8314209e98298285d8a38861fed9d7ec7eb584` by full SHA; both workflows are
+active, but the run inventory is empty.
 
-Keep the caller template and live configuration inert until independent review
-and separate authorization for live configuration. The public test repository
-contains the reviewed worker and will receive a caller only after its source is
-reviewed, keeping caller and callee identities within one repository as
-required by the current G01 policy model. The development repository keeps the
-canonical worker source and an inert caller template; it must not host an
-active canary caller. Both jobs must check the
-public test repository, protected `main`, exact caller path and SHA via
-`G01_PUBLIC_CALLER_SHA`, actor ID `927149`, and first run attempt. The caller
-must pin the test repository's worker to a full commit SHA. The worker waits on
-`g01-public-canary-approval` and uses existing non-Default runner group #3
-(`gh-runnerd-canary`).
+Read-only `gh` checks confirm group #3 (`gh-runnerd-canary`) selects only the
+public target, allows public repositories, restricts jobs to
+`.github/workflows/canary-public-runner.yml@ac8314209e98298285d8a38861fed9d7ec7eb584`,
+and has zero runners. Default group #1 remains `visibility: all`, with public
+repositories disabled and workflow restrictions disabled; its runner inventory
+contains one runner. No group setting was changed in this readback.
+
+Environment `g01-public-canary-approval` requires reviewers `1xCL`, `sxk0160`,
+and `TedChun3`, prevents self-review, and allows only `main`. Repository
+variable `G01_PUBLIC_CALLER_SHA` matches the protected `main` SHA above.
+The v3 policy schema can pin the exact numeric user-ID set and readback
+compares the full configured set, accepting approval from any listed reviewer
+other than the workflow actor. The 2026-12-19 read-only account lookup maps
+them to `1xCL=4981174`, `sxk0160=7474634`, and `TedChun3=78071394`; the policy
+values are primary reviewer `4981174` and sorted additional reviewers
+`[7474634, 78071394]`. No operator-approved approval file has been updated to
+these IDs. Re-read the environment before a live canary.
+Installation `159941845` for `1xp-gh-runnerd-test` reports selected-repository
+mode and permissions `metadata: read`, `actions: write`, and
+`organization_self_hosted_runners: write`. The user confirmed saving only the
+public test repository in that selection. The installation-repository API
+still returns 403 without the `user` scope; no additional scope was requested.
 
 The canonical worker source is
 `.github/workflows/canary-public-runner.yml`. The test repository's worker at
 `ac8314209e98298285d8a38861fed9d7ec7eb584` was read back with `gh`; its Git blob
 is `b2dc0819a8632bab6c75de72453f5c2ee5ae40f1` and its bytes match this source.
-The inert caller template pins that exact full commit SHA. Add the caller to the
-test repository only after its source is reviewed. Then set
-`G01_PUBLIC_CALLER_SHA` to the commit containing that caller and update it
-whenever the caller changes. The worker has no checkout, external action,
-secret reference, or network command; it checks the disposable ARM64 runner and
-emits a bounded heartbeat.
+The development repository keeps the canonical worker source and inert caller
+templates; it must not host an active canary caller. The deployed caller checks
+the exact repository, protected `main`, caller path and SHA, actor ID `927149`,
+and first run attempt. The reusable worker repeats the identity checks, waits on
+`g01-public-canary-approval`, and uses group #3. It has no checkout, external
+action, secret reference, or network command; it checks a disposable ARM64
+runner and emits a bounded heartbeat.
 
-Before any separately authorized canary, configure protected `main`, the
-required-reviewer environment, the caller SHA variable, and the App installation
-for the public test repository. Configure only group #3 to select
-`1XP-AI/gh-runnerd-public-canary`, allow public repositories, and restrict jobs
-to the exact worker workflow SHA in that repository. Limit the App installation
-to the test repository and exclude the development repository and private
-canary. If Free blocks the group change, stop without upgrading, creating a
-group, or changing Default #1. No group, ruleset, environment, variable,
-runner, Scale Set, credential, host service, or workflow dispatch was changed
-while adding the inert worker.
+This installed worker is an admission/runtime smoke for an already registered
+runner. It does not call the Scale Set SDK or management APIs, create a runner
+or JIT configuration, or exercise acquisition, ACK, or drain. The canary has
+not run; no runner is registered in group #3. Do not dispatch until production
+provenance/trust roots, broker-only execution, conditional cleanup, trusted
+runtime/isolation/resource qualification, and separate concrete authorization
+for the exact live experiment are resolved. No workflow, runner, JIT
+configuration, credential, host service, or group setting was changed during
+this readback.
+
+## Local OIDC workflow successor — not installed
+
+The current caller and reusable worker still have `permissions: {}`. That
+prevents the earlier job-scoped OIDC admission proposal from running. The
+selected pre-run controller path now uses a signed App REST receipt instead, so
+these templates are not required for it. An inert OIDC successor pair lives in
+`canary-public-caller-oidc.proposal.yml.template` and
+`canary-public-runner-oidc.proposal.yml.template`. It grants `id-token: write`
+only to the reusable-workflow call and canary job, and requires a new reviewed
+worker SHA. The deployed worker snapshot and group #3's existing exact-SHA
+allowlist are unchanged. Do not treat this pair as installed or run it until its
+caller and worker receive the required review and the group allowlist is updated
+to the reviewed worker commit. Live canary execution still requires separate
+concrete authorization.
+
+This successor is permission-only, not an executable OIDC admission path. The
+caller has no steps; the worker only checks its ARM64 environment and emits a
+heartbeat. Neither template requests an OIDC token or invokes the trusted
+controller/broker or `g01-live`. Granting `id-token: write` alone therefore
+does not establish production workflow provenance, start the controller, or
+exercise Scale Set creation, ACK, acquisition, JIT, or drain.
+
+The selected local pre-run controller path no longer depends on that worker
+OIDC token. The broker's sealed reusable-callee grant uses its independent App
+REST observer to verify the exact run, callee, environment policy, and approval
+before signing the handoff receipt. The controller verifies that receipt and
+its separate credential binding before reading the management payload. This
+allows the controller to create the Scale Set before the target self-hosted job
+starts. The workflow templates remain inert and are not installed.
+
+## Controller bootstrap and message transport
+
+An OIDC token requested from this self-hosted job is available only after the
+Scale Set has assigned and started its runner. It cannot authorize the Scale
+Set creation or JIT needed to start that same job. `id-token: write` is not a
+bootstrap signal, and adding an OIDC request step to the worker would not fix
+that ordering.
+
+The selected `actions/scaleset` v0.5.0 listener provides the inbound job path:
+its `JobAvailable` message carries the workflow run ID, runner request ID, and
+repository identity. The listener calls the `Scale` callback before
+`DeleteMessage`; the current G01 drain callback checks the exact run/repository
+and calls the App API run verifier before returning to the SDK ACK path
+(`experiments/g01-scaleset/livecanary/drain_driver.go`). This message is a
+candidate input, not authority by itself. The broker must compare it with a
+reviewed policy and independently observed run, workflow, group, and environment
+approval before ACK, acquisition, or JIT.
+
+`g01-broker` remains a one-shot executable and its approval/policy binds a fixed
+run ID. The public reusable-callee path now admits the controller through the
+broker-signed App REST receipt instead of inheriting job-scoped OIDC capability.
+The broker verifies the exact run and environment before minting management
+authority; the controller verifies the receipt and issuer binding before it
+reads that authority. The existing Scale Set message loop still checks the
+same run/repository and calls App REST verification before ACK, then journals
+the accepted request before acquisition. Trust-root provisioning and signing
+key custody remain unresolved, as do live worker/runtime qualification and
+separate concrete authorization. No workflow was dispatched and no canary
+execution is claimed by this design note.
 
 ---
 
@@ -191,60 +262,49 @@ actor/path/ref checks do not bind an immutable caller commit. At the time, the
 alternative below had not been authorized for installation or execution. The
 current public test target is defined in the scope section above.
 
-### Dedicated public test repository — offline configuration candidate
+### Public test target and remaining qualification — read back 2026-12-19
 
-The caller and reusable worker must both live in the separate public
+The caller and reusable worker are deployed in the separate public
 `1XP-AI/gh-runnerd-public-canary` test repository. The development repository
-contains the reviewed worker source and an inert caller template only. Keeping
-caller and callee in the test repository preserves the current G01 policy
-contract, which binds them to one repository. Versioned broker and Scale Set
-policies admit this profile only when the target and dedicated group are
-public-enabled, caller and callee SHAs match their approvals, and the exact
-required-reviewer environment has approved the run. Offline fixtures do not
-verify live GitHub configuration.
+contains the canonical worker source and inert caller templates. Keeping both
+deployed workflows in the test repository satisfies the current G01 policy
+contract, which binds caller and callee to one repository. Exact current
+settings and readback are recorded in
+[`docs/evidence/g01-live-canary.md`](../../docs/evidence/g01-live-canary.md).
 
-Before any installation or dispatch, the proposed route requires all of the
-following:
+Read-only checks verify the ruleset, selected-only public runner group, exact
+reusable-worker SHA, required-reviewer environment and caller SHA variable. The
+App installation metadata is verified; the user confirmed its selected
+repository is only the public test target, while the API endpoint to enumerate
+those repositories is unavailable without the `user` scope. Group #3 has no
+registered runners and the workflow run inventory is empty. Default group #1
+was not changed.
 
-1. An active ruleset on the public repository's `main` that requires a reviewed
-   pull request. Verify that `github.ref_protected` is true on the exact caller
-   run. GitHub Free supports rulesets for public repositories.
-2. Reconfigure existing non-Default group #3 (`gh-runnerd-canary`); do not
-   create an organization group. Keep `Default` #1 unchanged. Select only
-   `1XP-AI/gh-runnerd-public-canary`, enable public-repository access, retain
-   workflow restrictions, and allow only
-   `1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@<full SHA>`.
-   Remove the private `1XP-AI/gh-runnerd-canary` repository. Do not register a
-   runner until the group and workflow policy have been independently reviewed.
-3. A configured `g01-public-canary-approval` environment with required
-   reviewers. The YAML reference alone does not create an approval gate.
-4. Limit the existing `1xp-gh-runnerd-test` App installation's repository
-   access to the public test repository; exclude both the development repository
-   and private `gh-runnerd-canary`. Keep the App out of workflow dispatch.
-5. The trusted controller must bind the exact caller SHA, run ID, actor, callee
-   path/SHA, and first attempt before the canary job can reach the Scale Set.
-   Keep all App credentials in the controller; workflows receive none.
-6. Keep pull-request validation on hosted runners. The caller is
-   `workflow_dispatch` only. Its worker requires the protected `main` ref,
-   exact caller path/SHA, approved actor, and first attempt.
+The deployed caller is `workflow_dispatch` only and statically checks the public
+repository, protected `main`, caller path/SHA, actor ID and first attempt. Its
+worker repeats the identity checks and waits for the required-reviewer
+environment. Runtime `github.ref_protected` and the runner environment have not
+been observed in a run. Pull-request validation stays on hosted runners.
 
-GitHub warns that self-hosted runners should almost never be used for public
-repositories because untrusted pull-request code can compromise a persistent
-runner. The selected-repository group, single reusable-workflow allowlist,
-protected `main`, and dispatch-only caller reduce exposure but do not provide
-hostile-code isolation. If these controls cannot be established and verified,
-do not use this route. The test repository contains only the reviewed
-`workflow_call` worker described above; no caller, ruleset, environment,
-variable, App access, runner, Scale Set or group policy has been configured.
-No workflow was dispatched. Default #1 remains untouched.
+The worker is an admission/runtime smoke for an already registered runner. It
+does not call the Scale Set SDK or management APIs, create a runner or JIT
+configuration, or test ACK, acquisition or drain. Before any Scale Set/JIT
+canary, the trusted controller must authenticate caller provenance and trust
+roots, bind the exact caller SHA, run ID, actor, callee path/SHA and first
+attempt before remote effects, and keep App credentials in the controller.
+Provider-side conditional cleanup and trusted runtime/isolation/resource
+qualification remain open. Public self-hosted execution has security risks;
+the selected-repository group, single-workflow allowlist, protected branch and
+dispatch-only caller reduce exposure but do not prove hostile-code isolation.
+Do not register a runner or dispatch until those gates and separate concrete
+authorization for the exact experiment are satisfied. No workflow was
+dispatched; Default #1 remains untouched.
 
 The focused offline contract tests cover repository separation, workflow pins,
-repository visibility, public runner-group admission, environment reviewer
-configuration, self-review rejection, branch policy, exact approval identity,
-and caller/callee provenance. They do not verify live branch protection,
-runner-group settings, environment state, actor identity, production trust
-roots, runtime isolation, or canary behavior. Independent review remains
-required before treating this candidate as ready.
+public runner-group admission, environment reviewer configuration, self-review
+rejection, branch policy, approval identity and caller/callee provenance. They
+do not verify live provider behavior, runtime identity, isolation or canary
+execution.
 
 Sources: [public repository ruleset availability](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets),
 [runner group repository and workflow restrictions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),

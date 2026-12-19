@@ -35,6 +35,7 @@ type brokerHTTPFixture struct {
 	mintRequests                 []brokerMintRequestFixture
 	badGroup                     bool
 	badGroupPolicy               bool
+	publicRepository             bool
 	mintError                    bool
 	revokeError                  bool
 	managementTokenFault         string
@@ -67,7 +68,7 @@ func (f *brokerHTTPFixture) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	status := 200
 	var payload any
-	repo := map[string]any{"id": 501, "full_name": "org-a/canary", "private": true, "fork": false, "owner": map[string]any{"id": 101, "login": "org-a"}}
+	repo := map[string]any{"id": 501, "full_name": "org-a/canary", "private": !f.publicRepository, "fork": false, "owner": map[string]any{"id": 101, "login": "org-a"}}
 	switch r.URL.Path {
 	case "/app":
 		payload = map[string]any{"id": 71, "slug": "synthetic-app", "owner": map[string]any{"id": 101, "login": "org-a", "type": "Organization"}}

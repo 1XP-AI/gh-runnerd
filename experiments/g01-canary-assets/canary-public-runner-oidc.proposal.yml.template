@@ -1,0 +1,54 @@
+# INERT successor to .github/workflows/canary-public-runner.yml.
+# Install only in 1XP-AI/gh-runnerd-public-canary after exact-head review.
+# The token capability is enabled only for this protected reusable job.
+name: G01 public-source canary runner with OIDC admission
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  canary:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == '1XP-AI/gh-runnerd-public-canary' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == '1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-caller.yml@refs/heads/main' &&
+      github.workflow_sha == vars.G01_PUBLIC_CALLER_SHA &&
+      github.ref_protected == true &&
+      github.actor_id == '927149' &&
+      github.run_attempt == '1'
+    environment: g01-public-canary-approval
+    runs-on:
+      group: gh-runnerd-canary
+      labels: g01-0a91314103f04c8384fb6d82cb2273f7
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - name: Check the disposable ARM64 worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = aarch64
+          test "$(id -u)" != 0
+          # Presence checks only: never read or print credential values.
+          test -z "${ACTIONS_RUNNER_INPUT_JITCONFIG+x}"
+          test -z "${GH_TOKEN+x}"
+          test -z "${GH_HOST+x}"
+          test -z "${GH_ENTERPRISE_TOKEN+x}"
+          test -z "${GH_APP_PRIVATE_KEY+x}"
+          printf '%s\n' 'worker_checks_passed=true'
+
+      - name: Emit bounded heartbeat and finish normally
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tick in {1..60}; do
+            printf 'canary_heartbeat=%s\n' "$tick"
+            sleep 1
+          done
+          printf '%s\n' 'canary_completed=true'

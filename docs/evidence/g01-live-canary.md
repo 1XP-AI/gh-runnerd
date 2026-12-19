@@ -14,9 +14,11 @@ live resources, minting JIT and running workflows require that authorization.
 Do not count offline fixture results as live acceptance for the checklist below.
 
 The public test repository has a manual caller and reusable runner workflow,
-but no canary run; dedicated group #3 has zero runners. The App selection is
-user-confirmed and not independently API-verified. Current readback is recorded
-in the final dated section. This document does not authorize execution.
+but no canary run; dedicated group #3 has zero runners. The App installation
+metadata is API-verified, while its selected repository membership remains
+user-confirmed because the installation-repository endpoint requires an
+additional `user` scope. Current readback is recorded in the final dated
+section. This document does not authorize execution.
 
 A separate [tagged controller phase driver](g01-live-driver.md) now provides a
 reviewable executable for bounded controller operations. It has not run live and
@@ -843,6 +845,7 @@ roots, broker-only execution, management-token lifecycle, conditional Scale Set
 deletion, trusted runtime/isolation/resource qualification, the authorized
 Linux ARM64/JIT canary and sanitized live exit evidence remain open. Issue #1
 stays OPEN and Project #2 stays In progress.
+
 
 ### Workflow-run provenance GET accounting fence — 2026-11-04
 
@@ -4214,6 +4217,15 @@ The public canary `main` is protected at
 `TedChun3`, `prevent_self_review=true`, and a custom deployment branch policy
 that allows only `main`.
 
+Read-only `gh api users/<login>` lookups on 2026-12-19 mapped those logins to
+immutable numeric account IDs: `1xCL` = `4981174`, `sxk0160` = `7474634`, and
+`TedChun3` = `78071394`. The matching v3 `GroupPolicy` values are primary
+`environment_reviewer_id: 4981174` and sorted
+`environment_additional_reviewer_ids: [7474634, 78071394]`. This records the
+exact policy input for the read-back set; no operator-approved approval file
+was changed. Re-read environment membership before any live canary because
+these lookups do not prove current environment configuration.
+
 `G01_PUBLIC_CALLER_SHA` was set through `gh` to
 `0e00fcbe3a11706a518ab107a1d6246095c742e7`; readback matched, and the public
 canary `main` SHA was unchanged before and after the setting. The workflow
@@ -4268,9 +4280,10 @@ Read-only commands for this audit:
 - `gh api 'repos/1XP-AI/gh-runnerd-public-canary/contents/.github/workflows/canary-public-caller.yml?ref=0e00fcbe3a11706a518ab107a1d6246095c742e7' --jq .content | base64 -d` — returned the caller source summarized above.
 - `gh api 'repos/1XP-AI/gh-runnerd-public-canary/contents/.github/workflows/canary-public-runner.yml?ref=ac8314209e98298285d8a38861fed9d7ec7eb584' --jq .content | base64 -d` — returned the pinned worker source summarized above.
 - `gh api orgs/1XP-AI/actions/runner-groups/3/runners --jq '{total_count,runners:[.runners[]|{id,name,status,busy}]}'` — returned `total_count: 0`.
+- `gh api orgs/1XP-AI/installations --paginate | jq -c '.installations[] | select(.app_slug=="1xp-gh-runnerd-test") | {id,app_slug,repository_selection,permissions}'` — confirmed installation `159941845`, `repository_selection: selected`, and permissions `metadata: read`, `actions: write`, and `organization_self_hosted_runners: write`.
 - `gh run list -R 1XP-AI/gh-runnerd-public-canary --limit 5 --json databaseId,status,conclusion,headSha,workflowName` — returned `[]`.
 - `gh api repos/actions/scaleset/releases/latest --jq '{tag_name,published_at,html_url}'` — returned `v0.5.0`, published `2026-10-23T12:28:53Z`.
-- `gh api user/installations/159941845/repositories` — returned HTTP 403 requiring the `user` scope. No scope was added; App repository selection remains user-confirmed.
+- `gh api user/installations/159941845/repositories` — returned HTTP 403 requiring the `user` scope. No scope was added. The user confirmed saving only the public canary in this installation; the API's `repository_selection: selected` field alone does not prove which repositories are selected.
 
 No workflow was dispatched and no runner, credential, Scale Set or host service
 was changed for this audit. This was a documentation-only update; no application
@@ -4290,3 +4303,1051 @@ Scale Set service was called. This closes only the older-release source check;
 provider-side atomic deletion and live cleanup remain unverified, so production
 cleanup stays quarantined. Issue #1 remains OPEN and Project #2 remains In
 progress.
+
+
+### Public canary protection and runner readback — 2026-12-19
+
+Fresh read-only `gh` checks reconcile the branch-protection endpoints and
+confirm the current public target state:
+
+- `GET /repos/1XP-AI/gh-runnerd-public-canary/branches/main` reports
+  `protected: true` at `0e00fcbe3a11706a518ab107a1d6246095c742e7`. The classic
+  `/branches/main/protection` endpoint returns 404 because this repository
+  uses active ruleset #29884877 (`Protect G01 public canary main`), targeting
+  `~DEFAULT_BRANCH`; the ruleset requires a pull request, one approval, latest
+  push approval and resolved review threads. The 404 does not indicate an
+  unprotected branch.
+- Environment `g01-public-canary-approval` has required reviewers and its
+  deployment-branch-policy endpoint returns only `main`.
+- Runner group #3 remains selected-only, allows public repositories, and lists
+  only
+  `1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@ac8314209e98298285d8a38861fed9d7ec7eb584`.
+  Its runner inventory is empty (`total_count: 0`). Both canary workflows are
+  active, but `gh run list` returns no runs.
+
+No workflow was dispatched and no runner, Scale Set, credential, App setting,
+repository policy or host service was changed. The repository branch and
+approval configuration are present, but runtime admission, Scale Set/JIT,
+acquisition, drain and trusted-runtime behavior remain unobserved. Issue #1
+stays OPEN and Project #2 stays In progress.
+
+
+### Full offline G01 race and SDK comparison — 2026-12-19
+
+At source commit `e8f8132`, the README command with `-timeout=45s` exited 1
+after `livecanary` hit its package timeout at 45.365s while executing
+`TestCreateContinuationReplayRejectsStoredPreludeMutations/phase_payload`.
+The timeout stack was in the test fixture's journal `File.Sync`; no assertion
+failure was reported. Increasing only the test process timeout completed the
+same full module suite:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race -count=1 -timeout=180s ./...
+```
+
+Result: PASS. Package timings: `experiments/g01-scaleset` 1.234s,
+`livecanary` 56.384s, and `liveworker` 9.702s. The README now uses the 180s
+bound so a race run does not time out before the observed complete-suite time.
+
+The following checks also passed with caches on `/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go vet ./...
+
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off \
+sh ./compare-sdk.sh
+```
+
+`go vet` exited successfully with no diagnostics. `compare-sdk.sh` passed both
+the released v0.4.0 and audited `cb0405b2d874500e75ae34eff8d582ab75956b45`
+profiles under Go 1.26.9; the test packages reported 1.401s and 1.373s. Public
+toolchain/module downloads were stored under `/Volumes/worktree`. No SDK pin
+changed and no GitHub provider, Scale Set, runner, credential or host service
+was used. These results strengthen only the offline protocol evidence; live
+delivery, acquisition, drain, trust and cleanup acceptance remain open.
+
+
+### Existing offline drain barrier coverage — 2026-12-19
+
+Rechecked the existing drain concurrency fixtures at source commit `1f33843`.
+`runDrainListener` registers a request-written callback that calls
+`SetMaxRunners(0)` before the held first-poll response body is released to the
+SDK parser. `TestDrainListenerWithdrawsWhilePollResponseIsHeld` asserts the
+request-written/held boundary, capacities `[1, 0]`, and ACK-before-acquisition
+ordering. The command fixture also blocks the first poll response until the
+parent has read back the corresponding fsynced journal prefix, then exercises
+the old response, ACK, acquisition and zero-capacity poll sequence, including
+lost-ACK and inconclusive variants.
+
+This is deterministic offline evidence for client-side withdrawal ordering and
+journal durability. The synthetic server cannot establish that GitHub received
+the capacity change, how a real server orders an idle assignment against that
+change, or whether deregistration/reoffer behaves as expected. Those remain
+live acceptance evidence; no runner or workflow was used. The existing offline
+suite was not rerun for this documentation-only inspection; the last recorded
+full race, `go vet`, and SDK comparison results above remain tied to their
+recorded source and commands. Issue #1 stays OPEN, Project #2 stays In progress,
+and the G01 Goal remains active.
+
+
+### Offline GitHub Actions OIDC identity verifier — 2026-12-19
+
+The REST workflow-run response and selected reusable-callee SHA do not prove
+the immutable caller workflow source. Added an isolated offline verifier at
+`experiments/g01-scaleset/livecanary/github_oidc_identity.go`. It accepts only
+RS256/JWT tokens signed by a caller-supplied, already-trusted key ID and binds
+the issuer, single expected audience, immutable repository/environment subject,
+owner and repository IDs, public visibility, `workflow_dispatch`, the approved
+branch ref, run SHA, caller `workflow_sha`, pinned `job_workflow_ref` and
+`job_workflow_sha`, actor, run ID, first attempt, environment, runner type,
+`jti`, and bounded `iat`/`nbf`/`exp`. The caller workflow SHA and selected-ref
+SHA must agree for this same-ref manual dispatch policy. Duplicate/case-aliased
+JSON fields, unknown JOSE headers, key URLs, algorithm changes, malformed or
+noncanonical compact tokens, mismatched claims and stale/expired tokens fail
+closed.
+
+The subject policy uses GitHub's immutable owner/repository ID form because
+the dedicated public canary repository was created after the documented
+2026-07-15 rollout. The verifier follows GitHub's documented issuer and claim
+names, including `workflow_sha`, `job_workflow_sha`, `run_id`, `run_attempt`,
+`actor_id`, `runner_environment`, `jti`, and time claims ([OIDC claim
+reference](https://docs.github.com/en/actions/reference/security/oidc),
+[OIDC token example](https://docs.github.com/en/actions/concepts/security/openid-connect)).
+The 10-minute maximum token age/lifetime is a local admission ceiling, not a
+claim about GitHub's issued token lifetime.
+
+Synthetic RSA fixtures first failed to compile because the verifier was absent;
+after implementation, a test caught and fixed the `exp == now` boundary. Focused
+coverage now passes for exact identity, single-entry audience arrays, claim
+mismatches, signature/key/JOSE rejection, freshness, duplicate fields and
+noncanonical compact tokens. With Go 1.27.4 and caches on `/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^TestVerifyGitHubActionsOIDCIdentity' -count=1
+# PASS (0.820s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go vet ./livecanary
+# PASS
+```
+
+Exact-source self-review kept the verifier entrypoint and result type package-
+internal until key trust, durable replay and broker integration are designed.
+The focused test and `go vet` reran successfully at local commit `0f640f3`.
+
+This does not establish production trust-root custody or JWKS discovery and
+rotation; the function does not request a token, fetch keys, integrate with the
+broker/Scale Set path, consume `jti` in durable replay state, or prove required
+environment reviewer approval. The public workflow still has no OIDC token
+permission configured, and no real token claims were observed. No GitHub,
+runner, credential, Scale Set or host service was used. These remaining trust
+and integration items are recorded for later; issue #1 remains OPEN, Project
+#2 remains In progress, and the G01 Goal remains active.
+
+
+### Offline OIDC token replay consumption — 2026-12-19
+
+The next local G01 gap is now implemented in
+`experiments/g01-scaleset/livecanary/github_oidc_replay.go`. The
+package-internal verification-and-consumption entry rechecks that the OIDC
+policy matches the exact approved public v3 workflow run, caller workflow,
+selected reusable callee, repository IDs, actor, branch, environment, and
+workflow SHAs. After signature and claim verification, it acquires the
+existing account-pinned G01 journal lease and fsyncs a one-use record before
+returning the identity to its caller.
+
+The journal stores a domain-separated SHA-256 of `jti`, a digest of the
+verified identity, run and attempt numbers, and the caller/callee workflow
+SHAs. It never stores the OIDC token or raw `jti`. Duplicate token IDs are
+rejected during append and journal replay; replay after process restart and
+duplicate historical records both fail closed. The admission audience is
+fixed to `gh-runnerd-g01-admission-v1`.
+
+Synthetic RSA tests pass for a second valid token with the same `jti`, restart
+replay, malformed duplicate history, policy/approval mismatch, and absence of
+raw token material in the journal. The earlier verifier tests were rerun with
+Go 1.27.4 and caches under `/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^(TestJournalLocksBindsApprovalAndRetainsIncompleteIntent|TestJournalRejectsTornTailSymlinksAndSharedModes|TestAdmissionAuthorityChecksTheCurrentClaim|TestStrictJSONRejectsDuplicateAuthorityFields|TestVerifyGitHubActionsOIDCIdentity|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)' -count=1
+# PASS (1.016s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race ./livecanary -run '^(TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)' -count=1
+# PASS (1.641s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go vet ./livecanary
+# PASS
+```
+
+This closes the local durable replay-state component. The helper is not yet
+called by a broker or provider-effect path. Production key custody and JWKS
+discovery/rotation, workflow OIDC permission, broker/effect integration, and
+evidence of required environment reviewer approval remain queued. No real
+token was requested; no GitHub, Scale Set, runner, credential, or host-service
+operation was performed. Issue #1 stays OPEN, Project #2 stays In progress,
+and the G01 Goal remains active.
+
+
+### Offline GitHub OIDC JWKS parsing — 2026-12-19
+
+`experiments/g01-scaleset/livecanary/github_oidc_jwks.go` now parses a bounded
+JWKS document into the RSA public keys accepted by the offline RS256 verifier.
+The parser rejects duplicate JSON members, oversized documents/keys, private
+RSA parameters, ambiguous RSA key IDs, malformed base64url integers, weak or
+invalid RSA parameters, and key metadata that cannot verify RS256. It accepts
+other public key types as non-candidates so a mixed issuer key set can still
+provide a compatible RSA signing key. Parsing follows the JWK Set structure in
+[RFC 7517](https://www.rfc-editor.org/rfc/rfc7517).
+
+GitHub's public OIDC discovery metadata advertises the issuer's JWKS endpoint
+at `https://token.actions.githubusercontent.com/.well-known/jwks`
+([discovery metadata](https://token.actions.githubusercontent.com/.well-known/openid-configuration)).
+The package now also has a bounded source function: it requests only the fixed
+discovery and JWKS HTTPS URLs, requires the advertised issuer and JWKS URI to
+match those constants, uses Go's system certificate roots, rejects redirects,
+and applies response-size and five-second timeout limits. It fetches fresh keys
+on each call and has no stale-key fallback. These bytes are parsed by the
+offline parser above.
+
+No live issuer endpoint was called by this change or its tests, and no token
+was requested. The source function is not wired into broker admission. System
+CA trust is the current transport trust model; issuer-key custody and any
+future trust-policy change, broker integration, workflow OIDC permission, and
+reviewer-approval evidence remain queued for later work. The source tests use
+an in-memory transport and confirm only the fixed URLs are requested, redirect
+and invalid discovery responses fail closed, response limits are enforced,
+and cancellation before or during response reading fails closed. Replay fixtures
+derive approval expiry from the captured test time; the prior hard-coded 12:00
+UTC approval expired when the wall clock passed 13:00.
+
+Synthetic RSA fixtures verify that parsed keys feed the existing RS256 identity
+verifier, including mixed public key sets and optional JWK metadata. Negative
+coverage checks duplicate members and IDs, invalid use/key_ops/alg, malformed
+modulus/exponent, private parameters, unsupported-only sets, oversized input,
+and trailing JSON. With Go 1.27.4 and caches under `/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^(TestParseGitHubActionsOIDCJWKS|TestVerifyGitHubActionsOIDCIdentity|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+# PASS (0.477s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race ./livecanary -run '^(TestParseGitHubActionsOIDCJWKS|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+# PASS (1.421s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -count=1
+# PASS (53.799s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go vet ./livecanary
+# PASS
+```
+
+The fixed-endpoint fetch layer and its verifier/replay integration were checked
+separately:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^(TestFetchGitHubActionsOIDCVerificationKeys|TestParseGitHubActionsOIDCJWKS|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)' -count=1
+# PASS (0.760s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race ./livecanary -run '^(TestFetchGitHubActionsOIDCVerificationKeys|TestParseGitHubActionsOIDCJWKS|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)' -count=1
+# PASS (1.891s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go vet ./livecanary
+# PASS
+```
+
+After the source-fetch changes, the full package suite also passed:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -count=1
+# PASS (37.903s)
+```
+
+The key-source helper is deliberately not wired to broker/provider effects.
+Its tests prove request construction and response validation with an in-memory
+transport, not live DNS, TLS, issuer availability, or GitHub's key rotation
+behavior. No runtime OIDC key request, token request, Scale Set, runner,
+credential, or host-service operation was performed. Public issuer metadata
+was consulted only to confirm the fixed discovery/JWKS URL values. Issue #1
+stays OPEN, Project #2 stays In progress, and the G01 Goal remains active.
+
+
+### Offline OIDC request capability and public admission policy — 2026-12-19
+
+`github_oidc_request.go` now validates the job-scoped Actions OIDC request
+capability, restricts its HTTPS endpoint to the Actions OIDC host pattern,
+requests only the fixed `gh-runnerd-g01-admission-v1` audience, and bounds the
+response. Redirects, preexisting audience parameters (including case aliases),
+invalid capability values, non-JSON/duplicate/trailing responses, and malformed
+compact tokens fail closed. `github_oidc_admission.go` derives expected claims
+from the exact approved public GroupPolicy v3 record, refreshes issuer keys
+before requesting a token, verifies the identity, and durably consumes `jti`
+before returning. Synthetic tests cover the claim policy, request construction,
+replay rejection, and environment capability parsing. GitHub documents that
+Actions jobs need `id-token: write` to request an OIDC token and exposes the
+request capability to the job ([OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)).
+
+This component is not connected to the executing broker path. The public
+reusable runner workflow and its job both currently declare `permissions: {}`;
+the caller proposal also declares `permissions: {}`. More importantly,
+`experiments/g02-auth/broker_process.go` launches `g01-live` with only
+`LANG=C` and `LC_ALL=C` (`invokeBrokerController`, `command.Env`), intentionally
+stripping inherited credentials and the Actions OIDC request capability. A
+production connection therefore needs a separately reviewed broker-mediated
+token handoff and an appropriately scoped caller job permission. No environment
+permission or subprocess inheritance was widened here. Until that handoff is
+implemented and reviewed, the admission pipeline is only exercised with
+synthetic key/token sources and must not be described as live admission.
+
+With Go 1.27.4 and caches under `/Volumes/worktree`, the current worktree passed:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^(TestGitHubOIDCPolicyFromApproval|TestAdmitGitHubActionsOIDCWithSyntheticSourcesConsumesBeforeReturn|TestReadGitHubActionsOIDCRequestCapabilityValidatesJobEnvironment|TestRequestGitHubActionsOIDCToken|TestValidateGitHubActionsOIDCTokenRequestURL|TestFetchGitHubActionsOIDCVerificationKeys|TestParseGitHubActionsOIDCJWKS|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+# PASS (1.011s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -count=1
+# PASS (38.102s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race ./livecanary -run '^(TestGitHubOIDCPolicyFromApproval|TestAdmitGitHubActionsOIDCWithSyntheticSourcesConsumesBeforeReturn|TestReadGitHubActionsOIDCRequestCapabilityValidatesJobEnvironment|TestRequestGitHubActionsOIDCToken|TestFetchGitHubActionsOIDCVerificationKeys|TestParseGitHubActionsOIDCJWKS|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+# PASS (2.120s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go vet ./livecanary
+# PASS
+```
+
+At the time of this OIDC-only verification, no live request, workflow
+permission, GitHub write, runner/Scale Set, credential, or host operation had
+occurred. Conditional Scale Set deletion support and broker-mediated OIDC
+handoff were follow-up work at that point. The broker handoff status is
+superseded by the implementation and verification below; conditional deletion
+remains queued. Issue #1 remains OPEN, Project #2 remains In progress, and the
+G01 Goal remains active.
+
+
+### Offline broker OIDC capability handoff — 2026-12-19
+
+The broker-to-controller OIDC handoff is now implemented in source and covered
+with offline fixtures. The broker marks OIDC admission only for an experimental
+controller invocation using the public GroupPolicy v3 profile, protocol v2
+reusable-callee source, and a positive workflow run/actor identity. The child
+still receives only `LANG` and `LC_ALL` by default. For that exact path, the
+broker explicitly forwards only `ACTIONS_ID_TOKEN_REQUEST_URL` and
+`ACTIONS_ID_TOKEN_REQUEST_TOKEN`, after bounding their sizes and rejecting line
+breaks; missing or oversized values reject before the child starts. Management
+credentials and all other parent environment variables remain excluded.
+
+`g01-live` derives the admission policy from its selected public v3 controller
+approval. After validating the signed handoff and durably recording its
+consumption, it refreshes the fixed GitHub issuer keys, requests the fixed
+audience token, verifies exact caller/reusable-callee identity and durably
+consumes `jti` before reading the credential pipe. A failed admission leaves
+credential bytes unread. Tests use synthetic request capabilities, key/token
+sources and process fixtures only.
+
+The currently deployed public caller and reusable-runner workflow still declare
+`permissions: {}`. Consequently they do not currently provide the OIDC request
+capability, and this broker path fails closed before child launch. Separate
+inert successor templates are added below with `id-token: write` scoped only to
+the caller's reusable-workflow job and the called canary job. They are not
+installed, and the runner-group allowlist still names the existing worker SHA.
+No deployed workflow permission was changed and no real token was requested.
+
+The initial broker-process regression failed because the child did not receive
+the two explicitly requested OIDC variables. After the scoped handoff change,
+the targeted boundary checks passed with Go 1.27.4 and caches under
+`/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test . -run '^(TestBrokerHandoffForwardsOnlyOIDCCapabilityWhenRequested|TestBrokerHandoffRequiresBoundedOIDCCapabilityWhenAdmissionRequested|TestBrokerHandoffOIDCAdmissionRequiresPublicReusableV3Run|TestBrokerHandoffCarrierBoundedChildFailures|TestBrokerHandoffPostMintGuardAndPermanentAttempt)$' -count=1
+# PASS (4.387s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race . -run '^(TestBrokerHandoffForwardsOnlyOIDCCapabilityWhenRequested|TestBrokerHandoffRequiresBoundedOIDCCapabilityWhenAdmissionRequested|TestBrokerHandoffOIDCAdmissionRequiresPublicReusableV3Run|TestBrokerHandoffPostMintGuardAndPermanentAttempt)$' -count=1
+# PASS (6.379s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^(TestControllerExperimentV3|TestGitHubOIDCPolicyFromApproval|TestAdmitCurrentGitHubActionsOIDCRejectsMissingCapabilityBeforeNetwork|TestAdmitGitHubActionsOIDCWithSyntheticSourcesConsumesBeforeReturn|TestRequestGitHubActionsOIDCToken)' -count=1
+# PASS (0.573s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race ./livecanary -run '^(TestControllerExperimentRequiresOIDCOnlyForPublicV3ReusableController|TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead|TestAdmitCurrentGitHubActionsOIDCRejectsMissingCapabilityBeforeNetwork|TestAdmitGitHubActionsOIDCWithSyntheticSourcesConsumesBeforeReturn|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+# PASS (1.592s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go vet .
+# PASS
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go vet ./livecanary
+# PASS
+```
+
+Post-integration verification was run on this exact worktree with Go 1.27.4 and
+caches under `/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -count=1
+# PASS (63.416s)
+
+# From experiments/g02-auth:
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test . -count=1
+# PASS (107.449s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race ./livecanary -run '^(TestControllerExperimentRequiresOIDCOnlyForPublicV3ReusableController|TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead|TestAdmitCurrentGitHubActionsOIDCRejectsMissingCapabilityBeforeNetwork|TestAdmitGitHubActionsOIDCWithSyntheticSourcesConsumesBeforeReturn|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+# PASS (1.552s)
+
+# From experiments/g02-auth:
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race . -run '^(TestBrokerHandoffForwardsOnlyOIDCCapabilityWhenRequested|TestBrokerHandoffRequiresBoundedOIDCCapabilityWhenAdmissionRequested|TestBrokerHandoffOIDCAdmissionRequiresPublicReusableV3Run|TestBrokerHandoffCarrierBoundedChildFailures|TestBrokerHandoffPostMintGuardAndPermanentAttempt)$' -count=1
+# PASS (9.444s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go vet ./livecanary
+# PASS
+
+# From experiments/g02-auth:
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go vet .
+# PASS
+
+git diff --check
+# PASS
+```
+
+No push, PR, review, merge, deployed workflow permission change, real OIDC
+request, runner/Scale Set, credential, or host operation occurred. Conditional
+Scale Set deletion support remains queued. The deployed public workflow still
+needs the reviewed OIDC successor, a matching runner-group workflow pin, and
+readback; those steps do not block this local implementation work. Issue #1
+stays OPEN, Project #2 stays In progress, and the G01 Goal remains active.
+
+
+### Inert public workflow successor for OIDC admission — 2026-12-19
+
+Added
+`experiments/g01-canary-assets/canary-public-caller-oidc.proposal.yml.template`
+and `canary-public-runner-oidc.proposal.yml.template` as an uninstalled
+successor pair. Both keep workflow-level `permissions: {}` and grant only
+`id-token: write` at the caller's reusable-workflow job and the called canary
+job. The existing protected-repository, main-ref, caller-SHA, actor, first-run,
+environment, and runner-group checks remain in the candidate. The caller
+requires the future worker's reviewed full SHA. Existing public workflow files
+and the exact deployed-worker snapshot remain unchanged. GitHub documents that
+the job needs `id-token: write` to request a token and that reusable-workflow
+permissions cannot be elevated beyond the caller's grant
+([OIDC permissions](https://docs.github.com/en/actions/reference/security/oidc),
+[reusable workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)).
+
+The new static contract test first failed because the successor files did not
+exist. After adding the inert proposals, the focused contract tests and
+`actionlint` passed. With Go 1.27.4 and caches under `/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./scripts -run '^(TestG01PublicOIDCProposalScopesTokenPermissionToCanaryCall|TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected|TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee)$' -count=1
+# PASS (0.126s)
+
+actionlint -no-color -ignore 'label "g01-0a91314103f04c8384fb6d82cb2273f7" is unknown' experiments/g01-canary-assets/canary-public-caller-oidc.proposal.yml.template experiments/g01-canary-assets/canary-public-runner-oidc.proposal.yml.template
+# PASS
+
+git diff --check
+# PASS
+```
+
+This is local workflow evidence only. The successor pair is not installed in
+`1XP-AI/gh-runnerd-public-canary`, its worker SHA is not approved, and group #3
+still allowlists the previously read-back worker. No workflow was dispatched.
+Keep the Goal active, issue #1 OPEN, and Project #2 In progress until the
+remaining acceptance evidence is complete.
+
+
+### Offline multi-reviewer environment policy alignment — 2026-12-19
+
+The public canary environment currently has three eligible user reviewers,
+while the v3 broker and controller observers previously required exactly one.
+That mismatch would reject the configured environment and any approval from a
+reviewer other than the one pinned in the old policy shape.
+
+The v3 group policy now supports a sorted list of up to five additional user
+IDs alongside its existing primary reviewer ID, preserving the existing
+single-reviewer encoding. This covers GitHub's six-reviewer maximum, where one
+configured reviewer is sufficient for approval ([deployment environment
+rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)).
+Both broker and controller readback require the observed reviewer set to equal
+the pinned set, reject duplicate, unlisted, or team reviewers, and accept one
+or more approval records only when every approver is pinned, distinct, and not
+the workflow actor. The local fixtures
+cover the configured three-reviewer shape, approval by either additional
+reviewer, multiple valid approvals, and wrong or duplicate identities.
+
+The first policy-schema test failed because the strict v3 decoder rejected the
+additional reviewer field. After implementation, the focused G02 policy and
+broker-observer tests and G01 controller preflight test passed with Go 1.27.4
+and caches under `/Volumes/worktree`. No live environment read, GitHub write,
+workflow dispatch, runner, credential, or host operation occurred. Reviewer
+IDs are recorded in the public environment readback above, but no current
+operator-approved policy file was read or updated. This local implementation
+does not change the environment or launch a canary.
+
+
+### Public OIDC immutable-subject contract readback — 2026-12-19
+
+Read-only `gh` readback reports public target `1XP-AI/gh-runnerd-public-canary`
+was created at `2026-12-18T06:51:46Z` with repository ID `1501663024`; the
+owner ID is `258160258`. Its OIDC customization endpoint returns
+`use_default=true`, `use_immutable_subject=true`, and no custom
+`include_claim_keys`. GitHub documents that repositories created after
+2026-07-15 use immutable owner/repository IDs in the `sub` claim, and lists
+`workflow_ref`, `workflow_sha`, `job_workflow_ref`, and `job_workflow_sha` as
+supported claims ([OIDC reference](https://docs.github.com/en/actions/reference/security/oidc),
+[reusable workflow claim semantics](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows)).
+
+The expected environment subject is therefore
+`repo:1XP-AI@258160258/gh-runnerd-public-canary@1501663024:environment:g01-public-canary-approval`.
+The local verifier constructs that immutable subject from the supplied v3
+approval's owner, repository and environment IDs and separately pins caller
+and reusable-callee workflow refs and SHAs. This closes the subject-format assumption for the
+read-back target. No workflow has requested a token, so actual issued claims,
+runtime permission propagation, and end-to-end token verification remain
+unobserved. The deployed workflows still use `permissions: {}`; inert OIDC
+successors remain local. No setting or workflow was changed.
+
+
+### Public v4/v3 controller OIDC admission guard — 2026-12-19
+
+Deep review found a version mismatch in the controller's OIDC gate. The
+selector accepts `PublicPolicy` versions 3 and 4, while the valid public
+Free-plan profile is `PublicPolicy v4` with `GroupPolicy v3`. The guard checked
+only `PublicPolicy v3`, so the accepted public v4/v3 controller path could
+reach the credential read without OIDC admission.
+
+Added a regression test for the valid v4/v3 combination. It first failed with
+`valid public v4/v3 reusable controller did not require job-scoped OIDC
+admission`. The guard now requires admission for controller mode, the public
+GroupPolicy v3 profile, reusable-callee source, and either supported public
+policy version. Legacy/private profiles and paired-terminal mode remain
+outside this OIDC gate.
+
+From `experiments/g01-scaleset`, with Go 1.27.4 and caches under
+`/Volumes/worktree/.cache`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^TestControllerExperimentRequiresOIDCForPublicV4ReusableController$' -count=1
+# FAIL before implementation: public v4/v3 did not require OIDC admission
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestControllerExperimentRequiresOIDCForPublicV4ReusableController|TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead)$' -count=1
+# PASS (0.329s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race ./livecanary -run '^(TestControllerExperimentRequiresOIDCForPublicV4ReusableController|TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead)$' -count=1
+# PASS (1.384s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -count=1
+# PASS (33.099s)
+```
+
+No OIDC token was requested and no workflow, GitHub setting, runner,
+credential, Scale Set, or host service was changed. This closes the local
+version-selection bypass; live token issuance, exact source review, runtime
+qualification, and canary execution remain unobserved or deferred.
+
+
+### Public OIDC process-handoff fail-closed boundary — 2026-12-19
+
+Follow-up review found that the controller selector supplied OIDC admission
+for the supported public route, but the lower-level process-handoff create and
+phase functions treated a missing admission callback as optional. A direct
+internal call with a valid public `GroupPolicy v3` approval could therefore
+consume the credential pipe and reach the API factory without OIDC admission.
+
+The regression now uses the public canary approval shape and checks both create
+and controller-phase handoffs. Before the fix, the create regression failed:
+`public v3 handoff without OIDC admission crossed the API boundary: err=<nil>
+factories=1`. The handoff boundary now rejects a missing callback for public
+controller GroupPolicy v3 before reading credentials; injected admission errors
+also remain fail-closed. Private/legacy and paired-terminal behavior is
+preserved. Tests verify both public paths reject before credential consumption
+or API construction.
+
+From `experiments/g01-scaleset`, with Go 1.27.4 and caches under
+`/Volumes/worktree/.cache`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestControllerProcessHandoffV3RejectsMissingOIDCAdmission|TestControllerProcessHandoffV3PhaseRejectsMissingOIDCAdmission|TestControllerProcessHandoffV3ConcurrentOnce|TestControllerProcessHandoffV3PhaseBinding|TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead|TestControllerExperimentRequiresOIDCForPublicV4ReusableController)$' -count=1
+# PASS (0.741s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race ./livecanary -run '^(TestControllerProcessHandoffV3RejectsMissingOIDCAdmission|TestControllerProcessHandoffV3PhaseRejectsMissingOIDCAdmission|TestControllerProcessHandoffV3ConcurrentOnce|TestControllerProcessHandoffV3PhaseBinding|TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead|TestControllerExperimentRequiresOIDCForPublicV4ReusableController)$' -count=1
+# PASS (1.658s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -count=1
+# PASS (40.920s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go vet ./livecanary
+# PASS
+```
+
+`git diff --check` passed. No workflow, token, GitHub setting, runner,
+credential, Scale Set, or host service was used or changed. This closes an
+offline internal admission gap; conditional Scale Set deletion and the other
+live qualification gates remain recorded follow-ups and did not stop this
+local work. Issue #1 remains OPEN and Project #2 remains In progress.
+
+
+### G01 core partition and public approval fixture correction — 2026-12-20
+
+The official Go 1.27.4 G01 core gate initially timed out in its untagged
+remainder partition at the existing 45-second package limit. The named
+`TestInvalidOwnedProofCannotBeClearedBeforeFirstCleanup/inspect/nil_object/file_reopen`
+phase passed in isolation in 1.501s, so the evidence did not attribute the
+timeout to that case. The default G01 remainder now runs through the existing
+disjoint test-name ranges, with examples and fuzz seeds in their own process.
+Every test process retains `-race -count=1 -timeout=45s` and `./...` discovery;
+the tagged tests and their 120-second process caps were unchanged by this core
+partition. The later JIT expiry subpartitions are recorded below. The tooling contract
+asserts each command and exact-once routing for sentinels across packages.
+
+The first post-partition core run then exposed a stale public-environment
+fixture in `TestSessionReplacementV3PreflightPermitsPublicApprovalReads`:
+the policy pinned three reviewers while the fixture returned only one. The
+fixture now derives all configured reviewers from the policy. Its process
+handoff supplies a synthetic OIDC admission callback and verifies one callback
+for the public v3 controller path; the separate missing-callback regressions
+continue to cover fail-closed behavior. No production policy was relaxed.
+
+Using Go 1.27.4 with cache and temporary files on `/Volumes/worktree`, offline
+network resolution disabled, and no GitHub or host operations:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off go test ./scripts -run '^TestToolingDefaultG01PartitionsRun$' -count=1
+# PASS (110.133s)
+
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off go test -race -count=1 -timeout=120s -tags=g01_pair_fixture -run '^TestSessionReplacementV3PreflightPermitsPublicApprovalReads$' ./livecanary
+# PASS (2.491s)
+
+cd ../..
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset OFFLINE_EXPERIMENT_PROFILE=core bash scripts/check-offline-experiments.sh
+# PASS: offline experiment checks passed: 1 module(s)
+```
+
+The full core gate completed its race-instrumented untagged, command, tagged
+fixture, and vet partitions. The failure was in the test fixture, not a live
+acceptance result. The gate did not contact GitHub, dispatch a workflow, use a
+runner or credential, create or delete a Scale Set, or access a host service.
+Issue #1 stays OPEN and Project #2 stays In progress while live acceptance and
+the conditional-delete capability remain outstanding.
+
+The complementary JIT profile then exposed two further offline-fixture
+issues. First, `TestJITBoundaryExpiryAtEveryAppend/before-jit/15` exhausted its
+three-second per-case deadline when run as the fifteenth case in the complete
+expiry family; the same case passed alone in 4.297s. The family is now divided
+into eight disjoint invocations: before-JIT targets 1–5, 6–10, and 11–15;
+JIT-loss targets 1–5, 6–10, 11–15, and 16; plus the slow-append witness. The
+three-second per-case deadline, all 31 append targets, the slow witness, race
+instrumentation, and each 120-second command cap remain intact. Routing tests
+check each synthetic/current nested test name executes exactly once.
+
+The first JIT profile also found that
+`TestJITBoundaryV3PreflightPermitsPublicApprovalReads` used a public v3
+approval without its synthetic process OIDC-admission callback. The fixture
+now injects the callback and asserts one invocation; the isolated race test
+passed in 3.071s. This is test-only wiring and does not weaken the missing
+callback rejection tests.
+
+The focused selector and tooling contracts passed, followed by the complete
+JIT profile under Go 1.27.4. Output was `offline experiment checks passed: 1
+module(s)`. All test/build caches remained under `/Volumes/worktree`; the
+profile performed no GitHub, workflow, runner, credential, Scale Set, or host
+service operation.
+
+The follow-up tooling results and JIT invocation were:
+
+```sh
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off go test -race -count=1 -timeout=120s -tags=g01_pair_fixture -run '^TestJITBoundaryExpiryAtEveryAppend$/^before-jit$/^1[1-5]$' ./livecanary
+# PASS (17.480s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off go test -race -count=1 -timeout=120s -tags=g01_pair_fixture -run '^TestJITBoundaryV3PreflightPermitsPublicApprovalReads$' ./livecanary
+# PASS (3.071s)
+
+cd ../..
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off go test ./scripts -run '^(TestToolingG01ProfileRouting|TestToolingSessionReplacementPartitionDisjoint|TestToolingG01ProfileFailuresCleanUp)$' -count=1
+# PASS (13.499s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset OFFLINE_EXPERIMENT_PROFILE=jit bash scripts/check-offline-experiments.sh
+# PASS: offline experiment checks passed: 1 module(s)
+```
+
+
+### Public canary settings and source readback — 2026-12-20
+
+Read-only `gh` CLI calls confirmed the dedicated target remains public, its
+default branch is `main` at `0e00fcbe3a11706a518ab107a1d6246095c742e7`, and
+`G01_PUBLIC_CALLER_SHA` equals that commit. The caller and worker workflow
+blobs are `3a0a85d9376fa3c5457b882a4fdbd3536bdaad49` and
+`b2dc0819a8632bab6c75de72453f5c2ee5ae40f1`; the worker remains pinned by the
+caller to `ac8314209e98298285d8a38861fed9d7ec7eb584`. The caller's fixed actor
+ID `927149` matches the authenticated `jjangg96` account. The repository has
+zero Actions runs. The installed worker only checks its disposable Linux
+ARM64 environment and emits a heartbeat; it does not exercise Scale Set
+creation, ACK, acquisition, JIT or drain.
+
+Runner group #3 still selects only `1XP-AI/gh-runnerd-public-canary`, allows
+public repositories, restricts workflows, and has zero registered runners.
+The documented group-detail endpoint returns the selected workflow, and the
+current `main` caller uses the same reusable-workflow pin:
+
+`1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@ac8314209e98298285d8a38861fed9d7ec7eb584`
+
+The runner-group repository endpoint lists only the public canary. The earlier
+`/workflows` subroute's 404 was a failed lookup path; the exact full-SHA
+allowlist is now verified. Group #3 reports
+`workflow_restrictions_read_only: false`. Default group #1 still has
+public-repository access disabled and one runner. The target ruleset is active
+on the default branch, and the approval environment's only deployment branch
+is `main`; it retains the three configured reviewers and prevents self-review.
+
+Installation `159941845` remains in selected-repository mode and reports
+`metadata: read`, `actions: write`, and
+`organization_self_hosted_runners: write`. The user confirmed saving access
+for the public test repository only. The installation-repository read endpoint
+still returns HTTP 403 because this `gh` identity lacks the `user` scope, so
+that selection is not independently confirmed by the API. No additional auth
+scope was requested. The organization-level runner-management permission
+remains a least-privilege and broker-boundary follow-up.
+
+#### Credential custody source trace
+
+The current handoff narrows environment inheritance but does not keep tokens
+inside the broker process. `experiments/g02-auth/broker.go:489-500` serializes
+the installation and verification tokens into the handoff payload, and
+`experiments/g02-auth/broker.go:590` clones it into controller handoff state.
+The broker launches a separate
+controller with an explicit environment (`broker_process_handoff.go:76-83,
+118-126`) and writes that payload to the child's stdin
+(`broker_process_handoff.go:142-153`). The controller reads and checks the
+payload (`livecanary/controller_process_handoff.go:95-116`), then the create
+path validates decoded credentials and passes them to its API factory
+(`livecanary/controller_handoff_entry.go:32-45`). The source path transfers
+tokens to the controller process; it does not establish whether a later worker
+subprocess inherits them, because no Scale Set job has run. Broker-only custody,
+production trust-root authority, and worker/runtime isolation remain separate
+follow-up evidence. No provider or credential code changed for this record.
+
+No workflow was dispatched or changed, and no runner, credential, Scale Set
+or host service was used. Issue #1 remains OPEN and Project #2 remains In
+progress. The unavailable workflow-list readback, App repository-list readback,
+production provenance/trust-root, broker-only execution, conditional cleanup,
+runtime/isolation/resource qualification, and separately authorized public
+Scale Set/JIT canary remain unresolved.
+
+
+### Pre-run App REST admission for the public controller — 2026-12-20
+
+The worker's job-scoped OIDC token cannot bootstrap the Scale Set that must
+start that worker. The public reusable-callee controller path now uses the
+existing broker-signed App REST provenance instead: the broker's pinned
+workflow observer verifies the preapproved run, actor, repository, SHA, ref,
+workflow path, first attempt, full-SHA reusable callee, and v3 environment
+reviewer policy/approval before signing. The broker repeats the final workflow
+check after read-only preflight and before minting the management token. The
+controller verifies the receipt and separate issuer binding before reading the
+credential payload. For this exact reusable-callee source, the broker does not
+forward `ACTIONS_ID_TOKEN_REQUEST_URL` or its request capability. Other public
+controller sources retain the OIDC requirement.
+
+The pinned Scale Set message still carries a candidate run ID and repository.
+The listener compares those fields with the fixed run ID in the approved file,
+then calls `SDKAPI.VerifyRun` before returning to the SDK ACK path; the journal
+records the admitted request before the subsequent acquisition call. This
+remains a one-shot, exact-run experimental path. It does not create a
+foreground host service or establish production trust-root/signing-key
+custody, and the management credential still crosses into the controller over
+bounded stdin. Worker-side secret inheritance and runtime isolation remain
+unproven until an authorized canary.
+
+TDD red: before the implementation,
+`TestControllerExperimentUsesSignedRunProvenanceBeforeCredentialHandoff`,
+`TestControllerProcessHandoffV3AcceptsSignedRunProvenanceWithoutJobOIDC`, and
+`TestControllerProcessHandoffV3PhaseAcceptsSignedRunProvenanceWithoutJobOIDC`
+failed because the valid signed pre-run receipt was still rejected without a
+worker-job OIDC capability. After the change, focused controller, handoff and
+broker tests passed normally and under `-race`:
+
+```sh
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestControllerExperimentUsesSignedRunProvenanceBeforeCredentialHandoff|TestControllerProcessHandoffV3AcceptsSignedRunProvenanceWithoutJobOIDC|TestControllerProcessHandoffV3PhaseAcceptsSignedRunProvenanceWithoutJobOIDC)$' -count=1
+# FAIL before implementation: all three rejected the valid signed receipt without OIDC.
+
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestControllerExperiment|TestControllerProcessHandoffV3|TestControllerV3)' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race ./livecanary -run '^(TestControllerExperiment|TestControllerProcessHandoffV3|TestControllerV3)' -count=1
+
+cd ../g02-auth
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test . -run '^(TestBrokerHandoff|TestBrokerExperimentV3FinalGETFencesCalleeBeforeMintAndHandoff|TestBrokerExperimentV3RepeatsCalleeFenceAfterWritePreflight)$' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race . -run '^(TestBrokerHandoff|TestBrokerExperimentV3FinalGETFencesCalleeBeforeMintAndHandoff|TestBrokerExperimentV3RepeatsCalleeFenceAfterWritePreflight)$' -count=1
+```
+
+The complete offline experiment profiles were not rerun. The auth-boundary
+change still needs an independent review before any PR/merge. No live workflow,
+Scale Set, runner, credential, or host service was used; Default group #1 was
+untouched. The user deferred the conditional-cleanup investigation. Issue #1
+remains OPEN and Project #2 remains In progress.
+
+
+### Complete G01 and G02 offline profiles — 2026-12-20
+
+At `c3672bb54010a0ed09ef13821e14d721ff7b79ad`, the complete reviewed offline
+profiles for G01 Scale Set and G02 authentication both passed with Go 1.27.4.
+Each run used `scripts/check-offline-experiments.sh`, including its full race
+test partitions, tagged synthetic command fixtures where applicable, and
+`go vet`. Both commands exited 0. Go build, module and temporary caches were
+kept on external worktree storage; host-specific paths are intentionally
+omitted:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE="$WORKTREE_CACHE_ROOT/gh-runnerd-gocache" GOMODCACHE="$WORKTREE_CACHE_ROOT/gh-runnerd-gomodcache" GOTMPDIR="$WORKTREE_TMP_ROOT/g01/go-tmp" TMPDIR="$WORKTREE_TMP_ROOT/g01" GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset bash scripts/check-offline-experiments.sh
+GOTOOLCHAIN=go1.27.4 GOCACHE="$WORKTREE_CACHE_ROOT/gh-runnerd-gocache" GOMODCACHE="$WORKTREE_CACHE_ROOT/gh-runnerd-gomodcache" GOTMPDIR="$WORKTREE_TMP_ROOT/g02/go-tmp" TMPDIR="$WORKTREE_TMP_ROOT/g02" GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= OFFLINE_EXPERIMENT_MODULE=experiments/g02-auth bash scripts/check-offline-experiments.sh
+```
+
+The R1 credentials module and root Public CI matrix were not part of this
+recheck. These offline results do not satisfy live canary acceptance. Keep the
+remaining live-only items recorded—production trust-root/key custody,
+broker-only token custody and worker inheritance/isolation, provider-side
+conditional cleanup (deferred by the user), runtime qualification, and
+separate concrete public canary authorization—and continue safe offline G01
+work without waiting on them. No workflow, GitHub setting, runner, credential,
+Scale Set or host service was used; Default group #1 remains untouched. Issue
+#1 remains OPEN and Project #2 remains In progress.
+
+
+### Public canary configuration readback — 2026-12-20
+
+Read-only `gh` checks confirmed `1XP-AI/gh-runnerd-public-canary` is public
+with `main` at `0e00fcbe3a11706a518ab107a1d6246095c742e7`. The branch is
+protected by active organization ruleset `Protect G01 public canary main`
+(ID `29884877`). Repository variable `G01_PUBLIC_CALLER_SHA` matches that
+commit. The public caller and runner workflows are active; the caller pins the
+runner workflow to full SHA
+`ac8314209e98298285d8a38861fed9d7ec7eb584`. The approval environment requires
+reviewers, prevents self-review, and permits deployments from `main` only.
+
+Runner group #3 selects only the public canary repository, allows public
+repositories, and reports workflow restriction enabled; it has zero runners.
+The group object explicitly lists exactly
+`1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@ac8314209e98298285d8a38861fed9d7ec7eb584`.
+The separate selected-workflow-list endpoint returns HTTP 404, but the group
+object provides the exact configured allowlist. The Actions run list is empty.
+Default group #1 still has public repositories disabled and was not changed.
+The GitHub App installation's repository-list API remains unavailable to the
+current `gh` token; the user-confirmed UI selection includes the public canary
+and excludes the private canary.
+
+At the pinned worker commit, the fetched file's Git blob is
+`b2dc0819a8632bab6c75de72453f5c2ee5ae40f1`, matching both the development
+repository's canonical `.github/workflows/canary-public-runner.yml` and its
+public-target fixture. `TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected`
+passed with Go 1.27.4. This verifies source synchronization and the static
+contract only; it does not establish runtime behavior.
+
+This is configuration readback only. No workflow was dispatched, and no
+runner, Scale Set, credential, or host service was used. The App repository-list
+API limitation and live-only gates are tracked follow-ups; they do not stop
+safe offline development. Issue #1 remains OPEN and Project #2 remains In
+progress.
+
+
+### Public v3 verification-token minimization — 2026-12-20
+
+The G02 broker continues using the supplied verification token for its own
+workflow provenance and final pre-mint checks. For the exact public reusable-
+callee controller `create` path, it now omits that separate token from the
+child's credential JSON. The controller uses the already repository-scoped App
+installation token for workflow run, environment, approval, and job reads. The
+fallback requires a valid public v3 group policy and no organization-wide
+management scope; explicit verification credentials remain preferred. Other
+profiles and handoff phases continue forwarding the separate credential.
+
+TDD red: the new public preflight case first failed because a public v3
+controller without the second token was rejected (`public preflight
+accepted=false want=true`; `approval rejected`). The new broker-route test also
+failed to build before its token-selection helper existed. After the fix, the
+focused public preflight, full public run/environment/job observation, exact
+preflight request-scope, and broker handoff tests passed normally and under the
+race detector. `go vet ./livecanary` and `go vet .` also passed:
+
+```sh
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval|TestCredentialValidationAllowsInstallationTokenForPublicV3WorkflowReadsOnly|TestScopedPreflightRequestsPublicProfileIncludesApprovalReads|TestObservePublicRESTJobSelectsCanaryAfterEnvironmentApproval|TestObserveRESTJobRejectsSourceAndAttemptAmbiguity)$' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race ./livecanary -run '^(TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval|TestCredentialValidationAllowsInstallationTokenForPublicV3WorkflowReadsOnly|TestScopedPreflightRequestsPublicProfileIncludesApprovalReads|TestObservePublicRESTJobSelectsCanaryAfterEnvironmentApproval|TestObserveRESTJobRejectsSourceAndAttemptAmbiguity)$' -count=1
+
+cd ../g02-auth
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test . -run '^(TestBrokerChildVerificationTokenIsOmittedOnlyForPublicReusableCreate|TestBrokerHandoffUsesSignedRESTAdmissionForPublicReusableRun)$' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race . -run '^(TestBrokerChildVerificationTokenIsOmittedOnlyForPublicReusableCreate|TestBrokerHandoffUsesSignedRESTAdmissionForPublicReusableRun)$' -count=1
+```
+
+This narrows one token's exposure; it does not establish broker-only custody.
+The installation/management token still crosses bounded stdin into the
+controller, and worker inheritance/isolation remains unproven. The changed
+credential boundary still needs the repository's independent security review
+before any PR or merge. This is offline evidence only: no workflow, runner,
+credential request, Scale Set or host service was used; Default group #1 is
+untouched. The user-deferred conditional-cleanup investigation and live canary
+remain open. Issue #1 remains OPEN and Project #2 remains In progress.
+
+#### Broker-generated public create payload regression — 2026-12-20
+
+Expanded `TestBrokerOfflineReusableCalleeReceiptReachesHandoff` from an
+inspection-phase fixture to the public Free create profile. It now passes
+through independent v4 grant selection, read-only provider preflight, public
+workflow/environment approval observation, management-token preflight, final
+workflow recheck and the broker's actual in-memory child handoff. The captured
+child JSON contains the scoped installation token and omits the separate
+verification-token field. This verifies the broker serialization path; it does
+not establish broker-only installation-token custody or worker isolation.
+
+The focused regression and the complete G02 module suite passed after this
+fixture change. The complete run was non-race; the earlier focused token
+selection/broker-route tests passed under the race detector. Commands:
+
+```sh
+cd experiments/g02-auth
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test . -run '^TestBrokerOfflineReusableCalleeReceiptReachesHandoff$' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./... -count=1
+```
+
+No live provider, runner, Scale Set, credential request or host service was
+used. The remaining broker-only custody and runtime gates stay recorded while
+safe offline work continues; Issue #1 remains OPEN and Project #2 remains In
+progress.
+
+### Worker create-request credential separation — 2026-12-20
+
+Extended the tagged paired controller/worker fixture to capture the actual
+synthetic Docker create request. `TestPairedBaselineActualJournalsExecuteAndCollect`
+now requires the request's `Env` to contain only
+`ACTIONS_RUNNER_INPUT_JITCONFIG`, and checks that the body contains neither
+`GITHUB_TOKEN` nor the controller's installation and workflow-verification
+tokens. The same test exercises the paired Scale Set listener, JIT result,
+worker request, and credential-free journals through the local HTTP/Unix-socket
+fixtures.
+
+```sh
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -tags=g01_pair_fixture ./livecanary -run '^TestPairedBaselineActualJournalsExecuteAndCollect$' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race -tags=g01_pair_fixture ./livecanary -run '^TestPairedBaselineActualJournalsExecuteAndCollect$' -count=1
+```
+
+Results: both passed (normal `35.745s`; race `38.265s`). This is offline
+create-request evidence. It does not verify the environment inside a real
+runner process or provide isolation from hostile code; the installation token
+still reaches the trusted controller.
+No real Docker daemon, runner, Scale Set, credential request, or host service
+was used. Issue #1 remains OPEN and Project #2 remains In progress.
+
+### Codex P2: clone OIDC journal records — 2026-12-20
+
+GitHub Codex review of PR #214 at `3d07cfbe6058ba72b83552cc49ff136c05ad1274`
+reported [one P2 finding](https://github.com/1XP-AI/gh-runnerd/pull/214#discussion_r4989585359):
+`cloneEvent` left `GitHubOIDC` aliased, so mutating either an appended input or
+an `Events()` snapshot could alter the in-memory replay ledger and admit a
+duplicate token ID. The finding was reproduced before the fix: the snapshot
+mutation and append-input regression tests both failed because the journal's
+replay record changed.
+
+Commit `9321cd9` fixes `cloneEvent` by copying the `GitHubOIDC` value. The
+regressions verify that mutating both caller-owned inputs and returned snapshots
+cannot change the journal state, and that the consumed token remains rejected.
+The focused tests passed normally and with `-race`:
+
+```sh
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestVerifyAndConsumeGitHubActionsOIDCIdentityRejectsJTIReplayAfterRestart|TestVerifyAndConsumeGitHubActionsOIDCIdentityRejectsPolicyApprovalMismatch|TestFileJournalAppendClonesGitHubOIDCConsumption|TestVerifyAndConsumeGitHubActionsOIDCIdentityAllowsOneConcurrentJTIUse|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race ./livecanary -run '^(TestVerifyAndConsumeGitHubActionsOIDCIdentityRejectsJTIReplayAfterRestart|TestVerifyAndConsumeGitHubActionsOIDCIdentityRejectsPolicyApprovalMismatch|TestFileJournalAppendClonesGitHubOIDCConsumption|TestVerifyAndConsumeGitHubActionsOIDCIdentityAllowsOneConcurrentJTIUse|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+```
+
+The source fix is ready for updated-head review; no live operation was needed.
+The user-deferred provider conditional-delete investigation remains recorded
+for later and does not block this offline work. Issue #1 remains OPEN and
+Project #2 remains In progress.

@@ -40,6 +40,25 @@ type Credentials struct {
 	PairedBinding     *PairedTerminalBinding `json:"paired_binding,omitempty"`
 }
 
+// Workflow verification reads normally use their separate read credential.
+// The selected public v3 canary already carries a repository-scoped App token
+// with Actions write access, so it can perform those reads without forwarding
+// a second credential into the controller process.
+func workflowReadToken(a Approval, c Credentials) string {
+	if c.VerificationToken != "" {
+		return c.VerificationToken
+	}
+	if a.ManagementScope == "" && a.GroupPolicy.AllowsPublicRepositories() && a.GroupPolicy.Valid(a.Organization+"/"+a.Repository, a.WorkflowPath) {
+		return c.InstallationToken
+	}
+	return ""
+}
+
+func validWorkflowReadCredential(a Approval, c Credentials) bool {
+	token := workflowReadToken(a, c)
+	return len(token) >= 20 && len(token) <= 1024 && !strings.ContainsAny(token, "\r\n\x00") && (c.VerificationToken == "" || c.VerificationToken != c.InstallationToken)
+}
+
 func (c Credentials) validate(a Approval, now time.Time) error {
 	if c.ManagementScope != a.ManagementScope || (c.ManagementScope != "" && c.ManagementScope != organizationOnlyManagementScope) || (c.ManagementScope == "" && c.Metadata != "read") || (c.ManagementScope == organizationOnlyManagementScope && c.Metadata != "") {
 		return ErrApproval
@@ -50,7 +69,7 @@ func (c Credentials) validate(a Approval, now time.Time) error {
 	needsVerification := slices.ContainsFunc(a.Phases, func(p string) bool {
 		return p == "before-ack" || p == "after-ack" || p == "before-acquire" || p == "acquire-loss" || p == "drain" || p == "session-replacement" || p == "before-jit"
 	})
-	if needsVerification && (len(c.VerificationToken) < 20 || len(c.VerificationToken) > 1024 || c.VerificationToken == c.InstallationToken || strings.ContainsAny(c.VerificationToken, "\r\n\x00")) {
+	if needsVerification && !validWorkflowReadCredential(a, c) {
 		return ErrApproval
 	}
 	return nil

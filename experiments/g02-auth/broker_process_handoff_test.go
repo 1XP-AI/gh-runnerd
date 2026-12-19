@@ -17,7 +17,29 @@ import (
 )
 
 func runBrokerHandoffTestChild() int {
-	mode := strings.TrimPrefix(filepath.Base(os.Args[3]), "handoff-")
+	mode := ""
+	for i := 1; i+1 < len(os.Args); i++ {
+		if os.Args[i] == "--approval" {
+			mode = strings.TrimPrefix(filepath.Base(os.Args[i+1]), "handoff-")
+			break
+		}
+	}
+	if mode == "oidc-env" {
+		if os.Getenv("ACTIONS_ID_TOKEN_REQUEST_URL") != "https://pipelines.actions.githubusercontent.com/job/token" || os.Getenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN") != "synthetic-oidc-request-capability" || os.Getenv("GH_APP_PRIVATE_KEY") != "" {
+			return 10
+		}
+	}
+	if mode == "no-oidc-env" {
+		if _, ok := os.LookupEnv("ACTIONS_ID_TOKEN_REQUEST_URL"); ok {
+			return 11
+		}
+		if _, ok := os.LookupEnv("ACTIONS_ID_TOKEN_REQUEST_TOKEN"); ok {
+			return 12
+		}
+		if _, ok := os.LookupEnv("GH_APP_PRIVATE_KEY"); ok {
+			return 13
+		}
+	}
 	switch mode {
 	case "early-exit":
 		return 9
@@ -48,6 +70,183 @@ func runBrokerHandoffTestChild() int {
 	}
 	return 0
 }
+
+func TestBrokerHandoffForwardsOnlyOIDCCapabilityWhenRequested(t *testing.T) {
+	endpoint := "https://pipelines.actions.githubusercontent.com/job/token"
+	requestCapability := "synthetic-oidc-request-capability"
+	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_URL", endpoint)
+	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", requestCapability)
+	t.Setenv("GH_APP_PRIVATE_KEY", "synthetic-management-key")
+
+	binary := testBrokerBinary(t)
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal("resolve temporary broker parent:", err)
+	}
+	for _, tc := range []struct {
+		name        string
+		forwardOIDC bool
+		childMode   string
+	}{
+		{name: "explicit public OIDC admission", forwardOIDC: true, childMode: "oidc-env"},
+		{name: "default child remains scrubbed", forwardOIDC: false, childMode: "no-oidc-env"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &issuedControllerHandoff{
+				receipt: []byte("receipt"), envelope: []byte("binding"),
+				payload:  []byte("synthetic-private-installation-token"),
+				deadline: time.Now().Add(3 * time.Second), mode: "controller", phase: "create", oidcAdmission: tc.forwardOIDC,
+			}
+			if err := invokeBrokerControllerHandoff(context.Background(), binary, parent, filepath.Join(parent, "handoff-"+tc.childMode), parent, h); err != nil {
+				t.Fatalf("invoke bounded broker handoff: %v", err)
+			}
+		})
+	}
+}
+
+func TestBrokerHandoffRequiresBoundedOIDCCapabilityWhenAdmissionRequested(t *testing.T) {
+	binary := testBrokerBinary(t)
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal("resolve temporary broker parent:", err)
+	}
+	for _, tc := range []struct {
+		name       string
+		endpoint   string
+		capability string
+	}{
+		{name: "missing endpoint", capability: "synthetic-oidc-request-capability"},
+		{name: "missing capability", endpoint: "https://pipelines.actions.githubusercontent.com/job/token"},
+		{name: "oversized endpoint", endpoint: strings.Repeat("a", maxBrokerOIDCRequestURLBytes+1), capability: "synthetic-oidc-request-capability"},
+		{name: "oversized capability", endpoint: "https://pipelines.actions.githubusercontent.com/job/token", capability: strings.Repeat("x", maxBrokerOIDCCapabilityBytes+1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(brokerOIDCRequestURLVariable, tc.endpoint)
+			t.Setenv(brokerOIDCRequestTokenVariable, tc.capability)
+			h := &issuedControllerHandoff{
+				receipt: []byte("receipt"), envelope: []byte("binding"), payload: []byte("synthetic-private-installation-token"),
+				deadline: time.Now().Add(3 * time.Second), mode: "controller", phase: "create", oidcAdmission: true,
+			}
+			if err := invokeBrokerControllerHandoff(context.Background(), binary, parent, filepath.Join(parent, "handoff-invalid-oidc"), parent, h); err == nil {
+				t.Fatal("started child without a bounded OIDC request capability")
+			}
+		})
+	}
+}
+
+func TestBrokerHandoffUsesSignedRESTAdmissionForPublicReusableRun(t *testing.T) {
+	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_URL", "https://pipelines.actions.githubusercontent.com/job/token")
+	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "synthetic-oidc-request-capability")
+	t.Setenv("GH_APP_PRIVATE_KEY", "synthetic-management-key")
+	approval := BrokerApproval{
+		Mode:        "controller",
+		GroupPolicy: handoff.GroupPolicy{Version: 3, RepositoryVisibility: "public"},
+	}
+	assembly := &brokerHandoffAssembly{
+		experimental: true,
+		request:      BrokerProvenanceRequest{Version: 2, Source: handoff.ReusableCalleeSource, WorkflowRunID: 70001},
+		grant:        reviewedWorkflowGrant{WorkflowActorID: 927149},
+		source:       handoff.ReusableCalleeSource,
+	}
+	if brokerHandoffNeedsGitHubOIDCAdmission(approval, assembly) {
+		t.Fatal("forwarded job OIDC instead of relying on the exact broker-signed App REST receipt")
+	}
+	binary := testBrokerBinary(t)
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal("resolve temporary broker parent:", err)
+	}
+	childHandoff := &issuedControllerHandoff{
+		receipt: []byte("receipt"), envelope: []byte("binding"),
+		payload:  []byte("synthetic-private-installation-token"),
+		deadline: time.Now().Add(3 * time.Second), mode: "controller", phase: "create",
+		oidcAdmission: brokerHandoffNeedsGitHubOIDCAdmission(approval, assembly),
+	}
+	if err := invokeBrokerControllerHandoff(context.Background(), binary, parent, filepath.Join(parent, "handoff-no-oidc-env"), parent, childHandoff); err != nil {
+		t.Fatalf("public reusable-callee route inherited job OIDC or broker secrets: %v", err)
+	}
+
+	for name, mutate := range map[string]func(*BrokerApproval, *brokerHandoffAssembly){
+		"private group": func(a *BrokerApproval, _ *brokerHandoffAssembly) { a.GroupPolicy.RepositoryVisibility = "private" },
+		"legacy group":  func(a *BrokerApproval, _ *brokerHandoffAssembly) { a.GroupPolicy.Version = 2 },
+		"paired mode":   func(a *BrokerApproval, _ *brokerHandoffAssembly) { a.Mode = "paired-terminal" },
+		"non-reusable source": func(_ *BrokerApproval, h *brokerHandoffAssembly) {
+			h.request.Source = "github-rest-workflow-v1"
+		},
+		"missing workflow run":   func(_ *BrokerApproval, h *brokerHandoffAssembly) { h.request.WorkflowRunID = 0 },
+		"missing workflow actor": func(_ *BrokerApproval, h *brokerHandoffAssembly) { h.grant.WorkflowActorID = 0 },
+		"non-experimental":       func(_ *BrokerApproval, h *brokerHandoffAssembly) { h.experimental = false },
+		"non-reusable signed source": func(_ *BrokerApproval, h *brokerHandoffAssembly) {
+			h.request.Source = "github-rest-workflow-v1"
+			h.source = "github-rest-workflow-v1"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, h := approval, *assembly
+			mutate(&a, &h)
+			if name == "non-reusable signed source" {
+				if !brokerHandoffNeedsGitHubOIDCAdmission(a, &h) {
+					t.Fatal("did not require OIDC outside the signed App REST reusable-callee route")
+				}
+			} else if brokerHandoffNeedsGitHubOIDCAdmission(a, &h) {
+				t.Fatal("required OIDC forwarding for a profile outside the public reusable-callee route")
+			}
+		})
+	}
+}
+
+func TestBrokerChildVerificationTokenIsOmittedOnlyForPublicReusableCreate(t *testing.T) {
+	policy := handoff.GroupPolicy{Version: 3, RepositoryVisibility: "public"}
+	controller := controllerApproval{GroupPolicy: policy}
+	base := BrokerApproval{Mode: "controller", Phase: "create", GroupPolicy: policy}
+	plan := func(c controllerApproval, source string) *brokerControllerPlan {
+		return &brokerControllerPlan{
+			controller: c,
+			handoff:    &brokerHandoffAssembly{experimental: true, request: BrokerProvenanceRequest{Version: 2, Source: source}},
+		}
+	}
+	reusable := plan(controller, handoff.ReusableCalleeSource)
+	for _, tc := range []struct {
+		name             string
+		approval         BrokerApproval
+		plan             *brokerControllerPlan
+		wantForwardToken bool
+	}{
+		{name: "public reusable create", approval: base, plan: reusable, wantForwardToken: false},
+		{name: "private reusable create", approval: func() BrokerApproval { a := base; a.GroupPolicy.RepositoryVisibility = "private"; return a }(), plan: plan(func() controllerApproval { c := controller; c.GroupPolicy.RepositoryVisibility = "private"; return c }(), handoff.ReusableCalleeSource), wantForwardToken: true},
+		{name: "legacy group", approval: func() BrokerApproval { a := base; a.GroupPolicy = handoff.GroupPolicy{Version: 2}; return a }(), plan: plan(controllerApproval{GroupPolicy: handoff.GroupPolicy{Version: 2}}, handoff.ReusableCalleeSource), wantForwardToken: true},
+		{name: "public non-reusable create", approval: base, plan: plan(controller, "github-rest-workflow-v1"), wantForwardToken: true},
+		{name: "public reusable non-create phase", approval: func() BrokerApproval { a := base; a.Phase = "before-ack"; return a }(), plan: reusable, wantForwardToken: true},
+		{name: "public paired route", approval: func() BrokerApproval { a := base; a.Mode = "paired-terminal"; return a }(), plan: reusable, wantForwardToken: true},
+		{name: "public organization scope", approval: func() BrokerApproval { a := base; a.ManagementScope = organizationOnlyManagementScope; return a }(), plan: func() *brokerControllerPlan {
+			c := controller
+			c.ManagementScope = organizationOnlyManagementScope
+			return plan(c, handoff.ReusableCalleeSource)
+		}(), wantForwardToken: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := brokerChildVerificationToken(tc.approval, tc.plan, "synthetic-verification-token")
+			want := ""
+			if tc.wantForwardToken {
+				want = "synthetic-verification-token"
+			}
+			if got != want {
+				t.Fatalf("child verification token = %q, want %q", got, want)
+			}
+			data, err := json.Marshal(brokerControllerCredentials{InstallationToken: "synthetic-installation-token", VerificationToken: got})
+			if err != nil || !bytes.Contains(data, []byte("synthetic-installation-token")) {
+				t.Fatal("child payload lost its installation token")
+			}
+			if tc.wantForwardToken && !bytes.Contains(data, []byte("synthetic-verification-token")) {
+				t.Fatal("non-public route lost its required verification token")
+			}
+			if !tc.wantForwardToken && (bytes.Contains(data, []byte("synthetic-verification-token")) || bytes.Contains(data, []byte(`"verification_token"`))) {
+				t.Fatalf("public reusable payload retained verification credential: %s", data)
+			}
+		})
+	}
+}
+
 func TestBrokerHandoffCarrierBoundedChildFailures(t *testing.T) {
 	binary := testBrokerBinary(t)
 	parent, _ := filepath.EvalSymlinks(t.TempDir())

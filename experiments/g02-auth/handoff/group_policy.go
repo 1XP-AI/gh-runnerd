@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -9,15 +10,16 @@ import (
 // A nonempty v2 policy requires PublicPolicy v3 to bind the invoked reusable
 // callee; the legacy v1 receipt schema remains caller-only.
 type GroupPolicy struct {
-	Version                      int    `json:"version"`
-	OrganizationID               int64  `json:"organization_id"`
-	Workflow                     string `json:"workflow"`
-	RepositoryVisibility         string `json:"repository_visibility,omitempty"`
-	EnvironmentName              string `json:"environment_name,omitempty"`
-	EnvironmentReviewerID        int64  `json:"environment_reviewer_id,omitempty"`
-	EnvironmentPreventSelfReview bool   `json:"environment_prevent_self_review,omitempty"`
-	EnvironmentProtectedBranches bool   `json:"environment_protected_branches,omitempty"`
-	EnvironmentBranchRef         string `json:"environment_branch_ref,omitempty"`
+	Version                          int     `json:"version"`
+	OrganizationID                   int64   `json:"organization_id"`
+	Workflow                         string  `json:"workflow"`
+	RepositoryVisibility             string  `json:"repository_visibility,omitempty"`
+	EnvironmentName                  string  `json:"environment_name,omitempty"`
+	EnvironmentReviewerID            int64   `json:"environment_reviewer_id,omitempty"`
+	EnvironmentAdditionalReviewerIDs []int64 `json:"environment_additional_reviewer_ids,omitempty"`
+	EnvironmentPreventSelfReview     bool    `json:"environment_prevent_self_review,omitempty"`
+	EnvironmentProtectedBranches     bool    `json:"environment_protected_branches,omitempty"`
+	EnvironmentBranchRef             string  `json:"environment_branch_ref,omitempty"`
 }
 
 func (p *GroupPolicy) UnmarshalJSON(data []byte) error {
@@ -40,6 +42,16 @@ func (p *GroupPolicy) UnmarshalJSON(data []byte) error {
 			EnvironmentProtectedBranches: true,
 			EnvironmentBranchRef:         "refs/heads/main",
 		}
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(data, &fields) != nil {
+			return ErrInvalid
+		}
+		if _, hasAdditionalReviewers := fields["environment_additional_reviewer_ids"]; hasAdditionalReviewers {
+			// Preserve exact-field decoding while allowing the v3 policy to pin
+			// the complete reviewer set. Older single-reviewer v3 records remain
+			// valid and keep their original canonical representation.
+			decoded.EnvironmentAdditionalReviewerIDs = []int64{1}
+		}
 	} else if header.Version != 2 {
 		return ErrInvalid
 	}
@@ -50,14 +62,66 @@ func (p *GroupPolicy) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (p GroupPolicy) IsZero() bool {
+	return p.Version == 0 && p.OrganizationID == 0 && p.Workflow == "" && p.RepositoryVisibility == "" &&
+		p.EnvironmentName == "" && p.EnvironmentReviewerID == 0 && len(p.EnvironmentAdditionalReviewerIDs) == 0 &&
+		!p.EnvironmentPreventSelfReview && !p.EnvironmentProtectedBranches && p.EnvironmentBranchRef == ""
+}
+
+func (p GroupPolicy) Equal(other GroupPolicy) bool {
+	return p.Version == other.Version && p.OrganizationID == other.OrganizationID && p.Workflow == other.Workflow &&
+		p.RepositoryVisibility == other.RepositoryVisibility && p.EnvironmentName == other.EnvironmentName &&
+		p.EnvironmentReviewerID == other.EnvironmentReviewerID &&
+		slices.Equal(p.EnvironmentAdditionalReviewerIDs, other.EnvironmentAdditionalReviewerIDs) &&
+		p.EnvironmentPreventSelfReview == other.EnvironmentPreventSelfReview &&
+		p.EnvironmentProtectedBranches == other.EnvironmentProtectedBranches && p.EnvironmentBranchRef == other.EnvironmentBranchRef
+}
+
+func (p GroupPolicy) validEnvironmentReviewerIDs() bool {
+	if p.EnvironmentReviewerID < 1 || len(p.EnvironmentAdditionalReviewerIDs) > 5 {
+		return false
+	}
+	previous := int64(0)
+	for _, reviewerID := range p.EnvironmentAdditionalReviewerIDs {
+		if reviewerID < 1 || reviewerID == p.EnvironmentReviewerID || reviewerID <= previous {
+			return false
+		}
+		previous = reviewerID
+	}
+	return true
+}
+
+// RequiredEnvironmentReviewerIDs returns the exact user IDs pinned by v3.
+// The result is sorted to make comparisons independent of GitHub's list order.
+func (p GroupPolicy) RequiredEnvironmentReviewerIDs() []int64 {
+	if p.Version != 3 || !p.validEnvironmentReviewerIDs() {
+		return nil
+	}
+	ids := make([]int64, 1, 1+len(p.EnvironmentAdditionalReviewerIDs))
+	ids[0] = p.EnvironmentReviewerID
+	ids = append(ids, p.EnvironmentAdditionalReviewerIDs...)
+	slices.Sort(ids)
+	return ids
+}
+
+func (p GroupPolicy) AllowsEnvironmentReviewer(reviewerID int64) bool {
+	if p.Version != 3 || !p.validEnvironmentReviewerIDs() || reviewerID < 1 {
+		return false
+	}
+	return reviewerID == p.EnvironmentReviewerID || slices.Contains(p.EnvironmentAdditionalReviewerIDs, reviewerID)
+}
+
 func (p GroupPolicy) Valid(repository, callerPath string) bool {
-	if p == (GroupPolicy{}) {
+	if p.IsZero() {
 		return true
 	}
 	if (p.Version != 2 && p.Version != 3) || p.OrganizationID < 1 || !repositoryFullName.MatchString(repository) {
 		return false
 	}
-	if p.Version == 3 && (p.RepositoryVisibility != "public" || !component.MatchString(p.EnvironmentName) || p.EnvironmentName == "." || p.EnvironmentName == ".." || p.EnvironmentReviewerID < 1 || !p.EnvironmentPreventSelfReview || !p.EnvironmentProtectedBranches || p.EnvironmentBranchRef != "refs/heads/main") {
+	if p.Version == 2 && len(p.EnvironmentAdditionalReviewerIDs) != 0 {
+		return false
+	}
+	if p.Version == 3 && (p.RepositoryVisibility != "public" || !component.MatchString(p.EnvironmentName) || p.EnvironmentName == "." || p.EnvironmentName == ".." || !p.validEnvironmentReviewerIDs() || !p.EnvironmentPreventSelfReview || !p.EnvironmentProtectedBranches || p.EnvironmentBranchRef != "refs/heads/main") {
 		return false
 	}
 	parts := strings.Split(p.Workflow, "@")
@@ -71,7 +135,7 @@ func (p GroupPolicy) Valid(repository, callerPath string) bool {
 // Decode these previously unknown response fields only for the selected v2
 // contract; legacy callers retain their original unknown-field behavior.
 func (p GroupPolicy) MatchesObserved(restriction, selected json.RawMessage) bool {
-	if p == (GroupPolicy{}) {
+	if p.IsZero() {
 		return true
 	}
 	var restricted bool
@@ -89,7 +153,7 @@ func (p GroupPolicy) AllowsPublicRepositories() bool {
 // approval digest), target and management scope. Role/mode are selected by the
 // independently compiled PublicPolicy and exact PhaseGrant.
 func (p GroupPolicy) GrantDigest(r Request, repositoryID, groupID int64, managementScope string) string {
-	if p == (GroupPolicy{}) {
+	if p.IsZero() {
 		return ""
 	}
 	if !p.Valid(r.Repository, r.WorkflowPath) || !r.Valid() || repositoryID < 1 || groupID < 1 || (managementScope != "" && managementScope != "organization-only") {

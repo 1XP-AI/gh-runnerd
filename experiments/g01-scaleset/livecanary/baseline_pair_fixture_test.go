@@ -3,6 +3,7 @@
 package livecanary
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -35,6 +36,7 @@ type pairedIntegrationFixture struct {
 	jit, creates, starts, dockerReads, cleanup atomic.Int32
 	mu                                         sync.Mutex
 	container                                  map[string]any
+	createPayload                              []byte
 	sdkReads, restReads, jobLists, jobDetails  atomic.Int32
 	remote                                     func(*http.Request, any) any
 }
@@ -162,6 +164,13 @@ func newPairedIntegrationFixtureConfigured(t *testing.T, config *pairedFixtureCo
 				w.WriteHeader(400)
 				return
 			}
+			payloadBytes, err := json.Marshal(payload)
+			if err != nil {
+				t.Error("fixture creation payload could not be captured")
+				w.WriteHeader(500)
+				return
+			}
+			f.createPayload = append([]byte(nil), payloadBytes...)
 			host := payload["HostConfig"]
 			delete(payload, "HostConfig")
 			payload["Env"] = append([]any{"PATH=/usr/bin"}, payload["Env"].([]any)...)
@@ -219,6 +228,20 @@ func TestPairedBaselineActualJournalsExecuteAndCollect(t *testing.T) {
 	}
 	if f.jit.Load() != 1 || f.creates.Load() != 1 || f.starts.Load() != 1 || f.c.acquires.Load() != 1 || f.c.acks.Load() != 2 || f.cleanup.Load() != 0 || f.c.forbidden.Load() != 0 {
 		t.Fatal("singleton or zero-cleanup contract")
+	}
+	var createRequest struct {
+		Env []string `json:"Env"`
+	}
+	if len(f.createPayload) == 0 || json.Unmarshal(f.createPayload, &createRequest) != nil || len(createRequest.Env) != 1 || createRequest.Env[0] != "ACTIONS_RUNNER_INPUT_JITCONFIG="+pairFixtureJIT {
+		t.Fatal("worker create request did not receive exactly its JIT environment")
+	}
+	if bytes.Contains(f.createPayload, []byte("GITHUB_TOKEN")) {
+		t.Fatal("worker create request carried a GitHub token environment variable")
+	}
+	for _, secret := range []string{f.c.api.credentials.InstallationToken, f.c.api.credentials.VerificationToken} {
+		if secret == "" || bytes.Contains(f.createPayload, []byte(secret)) {
+			t.Fatal("controller credential crossed the worker create request")
+		}
 	}
 	for _, events := range []any{f.c.j.Events(), f.wf.Journal.Events()} {
 		raw, _ := json.Marshal(events)

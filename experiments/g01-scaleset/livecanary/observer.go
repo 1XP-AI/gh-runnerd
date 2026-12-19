@@ -150,7 +150,8 @@ func (a *SDKAPI) observeRESTJob(ctx context.Context, attempt int, previous restJ
 		Count *int               `json:"total_count"`
 		Jobs  *[]observedJobWire `json:"jobs"`
 	}
-	out.Response, err = a.observationGET(ctx, prefix+"runs/"+strconv.FormatInt(a.approval.WorkflowRunID, 10)+"/attempts/1/jobs?per_page=2&page=1", a.credentials.VerificationToken, "rest_attempt_jobs", &list)
+	token := workflowReadToken(a.approval, a.credentials)
+	out.Response, err = a.observationGET(ctx, prefix+"runs/"+strconv.FormatInt(a.approval.WorkflowRunID, 10)+"/attempts/1/jobs?per_page=2&page=1", token, "rest_attempt_jobs", &list)
 	if err != nil || out.Response.Outcome == observationNotFound {
 		return out, err
 	}
@@ -181,7 +182,7 @@ func (a *SDKAPI) observeRESTJob(ctx context.Context, attempt int, previous restJ
 		return out, ErrRemote
 	}
 	var detail observedJobWire
-	out.Response, err = a.observationGET(ctx, prefix+"jobs/"+strconv.FormatInt(int64(candidate.ID), 10), a.credentials.VerificationToken, "rest_job", &detail)
+	out.Response, err = a.observationGET(ctx, prefix+"jobs/"+strconv.FormatInt(int64(candidate.ID), 10), token, "rest_job", &detail)
 	if err != nil || out.Response.Outcome == observationNotFound {
 		return out, err
 	}

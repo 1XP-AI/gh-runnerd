@@ -5,10 +5,12 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -32,14 +34,27 @@ type controllerV3HandoffFixture struct {
 }
 
 func newControllerV3HandoffFixture(t *testing.T, phase string) controllerV3HandoffFixture {
+	return newControllerV3HandoffFixtureWithPublicGroup(t, phase, false)
+}
+
+func newPublicControllerV3HandoffFixture(t *testing.T, phase string) controllerV3HandoffFixture {
+	return newControllerV3HandoffFixtureWithPublicGroup(t, phase, true)
+}
+
+func newControllerV3HandoffFixtureWithPublicGroup(t *testing.T, phase string, public bool) controllerV3HandoffFixture {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Second)
 	a := controllerHandoffApprovalAt(now)
+	if public {
+		a = publicCanaryOIDCApproval(now)
+	}
 	a.Phases = []string{"create"}
 	if phase != "create" {
 		a.Phases = append(a.Phases, phase)
 	}
-	a.GroupPolicy = controllerGroupPolicy()
+	if !public {
+		a.GroupPolicy = controllerGroupPolicy()
+	}
 	a.GroupPolicy.Workflow = a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40)
 	snapshot, err := json.Marshal(a)
 	if err != nil {
@@ -250,6 +265,81 @@ func TestControllerExperimentV3CreateCrossesProcessBoundary(t *testing.T) {
 	}
 }
 
+func TestControllerExperimentUsesSignedRunProvenanceBeforeCredentialHandoff(t *testing.T) {
+	selected := controllerExperimentSelection{
+		policy:   handoff.PublicPolicy{Version: 4, Source: handoff.ReusableCalleeSource},
+		grant:    handoff.PhaseGrant{Request: handoff.Request{Source: handoff.ReusableCalleeSource}},
+		approval: Approval{GroupPolicy: handoff.GroupPolicy{Version: 3, RepositoryVisibility: "public"}},
+	}
+	if controllerExperimentRequiresGitHubOIDCAdmission(selected, "controller") {
+		t.Fatal("signed App REST run provenance must admit the pre-run controller without worker-job OIDC")
+	}
+	unproven := selected
+	unproven.grant.Request.Source = "github-rest-workflow-v1"
+	if !controllerExperimentRequiresGitHubOIDCAdmission(unproven, "controller") {
+		t.Fatal("public controller lost its OIDC gate without the selected signed App REST source")
+	}
+	if !controllerProcessHandoffRequiresGitHubOIDCAdmission(selected.approval, "controller", "github-rest-workflow-v1") || runControllerProcessOIDCAdmission(context.Background(), nil, selected.approval, "controller", "github-rest-workflow-v1", nil) == nil {
+		t.Fatal("process handoff accepted a public controller without signed reusable-callee provenance or OIDC")
+	}
+	for name, mutate := range map[string]func(*controllerExperimentSelection, *string){
+		"legacy group": func(s *controllerExperimentSelection, _ *string) { s.approval.GroupPolicy.Version = 2 },
+		"private group": func(s *controllerExperimentSelection, _ *string) {
+			s.approval.GroupPolicy.RepositoryVisibility = "private"
+		},
+		"legacy policy":      func(s *controllerExperimentSelection, _ *string) { s.policy.Version = 2 },
+		"unsupported policy": func(s *controllerExperimentSelection, _ *string) { s.policy.Version = 5 },
+		"other source":       func(s *controllerExperimentSelection, _ *string) { s.policy.Source = "github-rest-workflow-v1" },
+		"paired mode":        func(_ *controllerExperimentSelection, mode *string) { *mode = "paired-terminal" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, mode := selected, "controller"
+			mutate(&got, &mode)
+			if controllerExperimentRequiresGitHubOIDCAdmission(got, mode) {
+				t.Fatal("required OIDC admission outside the public v3 reusable controller path")
+			}
+		})
+	}
+}
+
+func TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead(t *testing.T) {
+	fixture := newControllerV3HandoffFixture(t, "create")
+	control, input := v3Pipes(t, fixture.receiptRaw, fixture.bindingRaw, fixture.payload)
+	inputFD, err := syscall.Dup(int(input.Fd()))
+	if err != nil {
+		t.Fatal("duplicate credential reader for unread-byte assertion:", err)
+	}
+	inputCopy := os.NewFile(uintptr(inputFD), "g01-oidc-admission-unread-copy")
+	if inputCopy == nil {
+		syscall.Close(inputFD)
+		t.Fatal("wrap duplicated credential reader")
+	}
+	defer inputCopy.Close()
+	fake := installV3ControllerFixture(t, fixture)
+	selected, err := selectControllerExperiment(fixture.files, "controller", "create", time.Now())
+	if err != nil {
+		t.Fatal("select controller fixture:", err)
+	}
+	var admissions int
+	admit := func(_ context.Context, journal *FileJournal, _ Approval) error {
+		admissions++
+		events := journal.Events()
+		if len(events) != 1 || events[0].ControllerHandoff == nil || events[0].GitHubOIDC != nil {
+			t.Fatalf("OIDC admission ran before the durable handoff fence: events=%+v", events)
+		}
+		return ErrApproval
+	}
+
+	err = runControllerExperimentOwnedWithOIDCAdmission(context.Background(), fixture.files, "controller", "create", control, input, selected, admit)
+	if err == nil || admissions != 1 || fake.createCalls != 0 {
+		t.Fatalf("failed OIDC admission crossed the credential/API boundary: err=%v admissions=%d creates=%d", err, admissions, fake.createCalls)
+	}
+	remaining, readErr := io.ReadAll(inputCopy)
+	if readErr != nil || string(remaining) != string(fixture.payload) {
+		t.Fatalf("failed OIDC admission consumed credential input: bytes=%d err=%v", len(remaining), readErr)
+	}
+}
+
 func TestControllerExperimentV3RejectsReceiptCalleeMismatch(t *testing.T) {
 	fixture := newControllerV3HandoffFixture(t, "create")
 	badReceipt := fixture.receipt
@@ -316,6 +406,43 @@ func TestControllerProcessHandoffV3ConcurrentOnce(t *testing.T) {
 	}
 }
 
+func TestControllerProcessHandoffV3AcceptsSignedRunProvenanceWithoutJobOIDC(t *testing.T) {
+	fixture := newPublicControllerV3HandoffFixture(t, "create")
+	j, err := openTestJournal(t, fixture.stateDir, fixture.approval)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	control, input := v3Pipes(t, fixture.receiptRaw, fixture.bindingRaw, fixture.payload)
+	inputFD, err := syscall.Dup(int(input.Fd()))
+	if err != nil {
+		t.Fatal("duplicate credential reader for unread-byte assertion:", err)
+	}
+	inputCopy := os.NewFile(uintptr(inputFD), "g01-controller-oidc-unread-copy")
+	if inputCopy == nil {
+		syscall.Close(inputFD)
+		t.Fatal("wrap duplicated credential reader")
+	}
+	defer inputCopy.Close()
+	factories := 0
+	err = runControllerProcessHandoffCreateExpected(context.Background(), j, fixture.snapshot, control, input, handoff.ReusableCalleeSource, &fixture.request, fixture.workflow, fixture.issuer, time.Now, func(context.Context, Approval, Credentials) (API, error) {
+		factories++
+		return handoffValidInventoryAPI{&fakeAPI{}}, nil
+	})
+	if err != nil || factories != 1 {
+		t.Fatalf("valid broker-signed App REST provenance did not admit the controller: err=%v factories=%d", err, factories)
+	}
+	remaining, readErr := io.ReadAll(inputCopy)
+	if readErr != nil || len(remaining) != 0 {
+		t.Fatalf("admitted controller did not consume its bounded credential input: bytes=%d err=%v", len(remaining), readErr)
+	}
+	for _, event := range j.Events() {
+		if event.GitHubOIDC != nil {
+			t.Fatalf("controller unexpectedly depended on a worker-job OIDC token: %+v", event.GitHubOIDC)
+		}
+	}
+}
+
 func TestControllerProcessHandoffV3PhaseBinding(t *testing.T) {
 	fixture := newControllerV3HandoffFixture(t, "inspect")
 	j, err := openTestJournal(t, fixture.stateDir, fixture.approval)
@@ -332,6 +459,44 @@ func TestControllerProcessHandoffV3PhaseBinding(t *testing.T) {
 	})
 	if err != nil || factories != 1 {
 		t.Fatalf("v3 phase binding was not accepted at process boundary: err=%v factories=%d", err, factories)
+	}
+}
+
+func TestControllerProcessHandoffV3PhaseAcceptsSignedRunProvenanceWithoutJobOIDC(t *testing.T) {
+	fixture := newPublicControllerV3HandoffFixture(t, "inspect")
+	j, err := openTestJournal(t, fixture.stateDir, fixture.approval)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	_, fake := completedHandoffCreate(t, j, fixture.approval)
+	control, input := v3Pipes(t, fixture.receiptRaw, fixture.bindingRaw, fixture.payload)
+	inputFD, err := syscall.Dup(int(input.Fd()))
+	if err != nil {
+		t.Fatal("duplicate credential reader for unread-byte assertion:", err)
+	}
+	inputCopy := os.NewFile(uintptr(inputFD), "g01-controller-phase-oidc-unread-copy")
+	if inputCopy == nil {
+		syscall.Close(inputFD)
+		t.Fatal("wrap duplicated credential reader")
+	}
+	defer inputCopy.Close()
+	factories := 0
+	err = runControllerProcessHandoffPhaseExpected(context.Background(), j, fixture.snapshot, control, input, "controller", "inspect", nil, handoff.ReusableCalleeSource, &fixture.request, fixture.workflow, fixture.issuer, time.Now, func(context.Context, Approval, Credentials) (API, error) {
+		factories++
+		return completedCreateAPI{fake}, nil
+	})
+	if err != nil || factories != 1 {
+		t.Fatalf("valid broker-signed App REST provenance did not admit the controller phase: err=%v factories=%d", err, factories)
+	}
+	remaining, readErr := io.ReadAll(inputCopy)
+	if readErr != nil || len(remaining) != 0 {
+		t.Fatalf("admitted phase did not consume its bounded credential input: bytes=%d err=%v", len(remaining), readErr)
+	}
+	for _, event := range j.Events() {
+		if event.GitHubOIDC != nil {
+			t.Fatalf("controller phase unexpectedly depended on a worker-job OIDC token: %+v", event.GitHubOIDC)
+		}
 	}
 }
 

@@ -116,6 +116,10 @@ func cloneEvent(e Event) Event {
 		x := *e.ControllerHandoff
 		e.ControllerHandoff = &x
 	}
+	if e.GitHubOIDC != nil {
+		x := *e.GitHubOIDC
+		e.GitHubOIDC = &x
+	}
 	if e.Authority != nil {
 		x := *e.Authority
 		x.Phases = slices.Clone(x.Phases)
@@ -171,6 +175,9 @@ func (j *FileJournal) appendStored(e Event) (Event, error) {
 		return Event{}, ErrJournal
 	}
 	if e.ControllerHandoff != nil && controllerHandoffNonceUsed(j.events, e.ControllerHandoff.ReceiptNonce) {
+		return Event{}, ErrJournal
+	}
+	if e.GitHubOIDC != nil && githubOIDCTokenIDUsed(j.events, e.GitHubOIDC.TokenIDSHA256) {
 		return Event{}, ErrJournal
 	}
 	if e.Baseline == nil && e.Kind != "authority" && slices.ContainsFunc(j.events, func(old Event) bool { return old.Baseline != nil }) {

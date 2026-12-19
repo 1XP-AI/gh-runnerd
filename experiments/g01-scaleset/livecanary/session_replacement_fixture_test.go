@@ -214,10 +214,11 @@ func (f *replacementTrace) snapshot() []string {
 var replacementSuccessTrace = []string{"set", "worker", "open1", "poll1", "close1", "open2", "poll2", "set", "worker", "close2"}
 
 type replacementFixture struct {
-	base      *baselineFixture
-	trace     *replacementTrace
-	handoff   controllerHandoffFixture
-	callbacks atomic.Int32
+	base       *baselineFixture
+	trace      *replacementTrace
+	handoff    controllerHandoffFixture
+	callbacks  atomic.Int32
+	admissions atomic.Int32
 }
 
 func newReplacementFixture(t *testing.T, variant string) *replacementFixture {
@@ -275,13 +276,20 @@ func (f *replacementFixture) run(t *testing.T, ctx context.Context) error {
 		}
 	})
 	h := f.handoff
+	var oidcAdmission githubOIDCAdmissionFunc
+	if controllerProcessHandoffRequiresGitHubOIDCAdmission(h.approval, "controller", h.request.Source) {
+		oidcAdmission = func(context.Context, *FileJournal, Approval) error {
+			f.admissions.Add(1)
+			return nil
+		}
+	}
 	payload := handoffCredentialBytes(t, h.approval)
 	var deadlines []time.Time
 	if deadline, ok := ctx.Deadline(); ok {
 		deadlines = append(deadlines, deadline)
 	}
 	c, in, issuer := phasePipesDelivered(t, h, payload, payload, "controller", deadlines...)
-	return runControllerProcessHandoffPhase(ctx, f.base.j, h.snapshot, c, in, "controller", replacementPhase, nil, h.request.Source, h.root, issuer, time.Now, func(context.Context, Approval, Credentials) (API, error) { return f.base.api, nil })
+	return runControllerProcessHandoffPhaseExpectedWithOIDCAdmission(ctx, f.base.j, h.snapshot, c, in, "controller", replacementPhase, nil, h.request.Source, nil, h.root, issuer, time.Now, oidcAdmission, func(context.Context, Approval, Credentials) (API, error) { return f.base.api, nil })
 }
 
 func TestSessionReplacementV2PreflightPermitsWorkflowRunRead(t *testing.T) {
@@ -305,6 +313,9 @@ func TestSessionReplacementV3PreflightPermitsPublicApprovalReads(t *testing.T) {
 	}
 	if err := f.run(t, context.Background()); err != nil {
 		t.Fatalf("v3 preflight failed: %v trace=%v requests=%v forbidden=%d", err, f.trace.snapshot(), requests, f.base.forbidden.Load())
+	}
+	if f.admissions.Load() != 1 {
+		t.Fatalf("v3 public approval was not admitted exactly once: admissions=%d", f.admissions.Load())
 	}
 	if f.base.sources.Load() != 2 || !reflect.DeepEqual(f.trace.snapshot(), replacementSuccessTrace) {
 		t.Fatalf("run verification/preflight trace mismatch: sources=%d trace=%v", f.base.sources.Load(), f.trace.snapshot())

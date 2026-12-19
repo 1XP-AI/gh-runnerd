@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -71,14 +72,32 @@ type workflowApprovalObservation struct {
 }
 
 func matchesPublicEnvironmentPolicy(observed workflowEnvironmentObservation, policy handoff.GroupPolicy) bool {
-	if policy.Version != 3 || !policy.AllowsPublicRepositories() || observed.ID < 1 || observed.Name != policy.EnvironmentName || len(observed.ProtectionRules) != 2 || observed.DeploymentBranchPolicy == nil || observed.DeploymentBranchPolicy.ProtectedBranches == nil || !*observed.DeploymentBranchPolicy.ProtectedBranches || observed.DeploymentBranchPolicy.CustomBranchPolicies == nil || *observed.DeploymentBranchPolicy.CustomBranchPolicies {
+	expectedReviewerIDs := policy.RequiredEnvironmentReviewerIDs()
+	if policy.Version != 3 || !policy.AllowsPublicRepositories() || len(expectedReviewerIDs) == 0 || observed.ID < 1 || observed.Name != policy.EnvironmentName || len(observed.ProtectionRules) != 2 || observed.DeploymentBranchPolicy == nil || observed.DeploymentBranchPolicy.ProtectedBranches == nil || !*observed.DeploymentBranchPolicy.ProtectedBranches || observed.DeploymentBranchPolicy.CustomBranchPolicies == nil || *observed.DeploymentBranchPolicy.CustomBranchPolicies {
 		return false
 	}
 	var reviewerRule, branchRule bool
 	for _, rule := range observed.ProtectionRules {
 		switch rule.Type {
 		case "required_reviewers":
-			if reviewerRule || rule.PreventSelfReview == nil || !*rule.PreventSelfReview || len(rule.Reviewers) != 1 || rule.Reviewers[0].Type != "User" || rule.Reviewers[0].Reviewer.ID != policy.EnvironmentReviewerID {
+			if reviewerRule || rule.PreventSelfReview == nil || !*rule.PreventSelfReview || len(rule.Reviewers) != len(expectedReviewerIDs) {
+				return false
+			}
+			observedReviewerIDs := make([]int64, 0, len(rule.Reviewers))
+			seen := make(map[int64]struct{}, len(rule.Reviewers))
+			for _, reviewer := range rule.Reviewers {
+				id := reviewer.Reviewer.ID
+				if reviewer.Type != "User" || id < 1 {
+					return false
+				}
+				if _, duplicate := seen[id]; duplicate {
+					return false
+				}
+				seen[id] = struct{}{}
+				observedReviewerIDs = append(observedReviewerIDs, id)
+			}
+			slices.Sort(observedReviewerIDs)
+			if !slices.Equal(observedReviewerIDs, expectedReviewerIDs) {
 				return false
 			}
 			reviewerRule = true
@@ -95,11 +114,20 @@ func matchesPublicEnvironmentPolicy(observed workflowEnvironmentObservation, pol
 }
 
 func matchesPublicEnvironmentApproval(observed []workflowApprovalObservation, environmentID int64, policy handoff.GroupPolicy, actorID int64) bool {
-	if policy.Version != 3 || environmentID < 1 || policy.EnvironmentReviewerID < 1 || actorID < 1 || actorID == policy.EnvironmentReviewerID || len(observed) != 1 {
+	if policy.Version != 3 || !policy.AllowsPublicRepositories() || environmentID < 1 || len(policy.RequiredEnvironmentReviewerIDs()) == 0 || actorID < 1 || len(observed) == 0 {
 		return false
 	}
-	approval := observed[0]
-	return approval.State != nil && *approval.State == "approved" && approval.User != nil && approval.User.ID == policy.EnvironmentReviewerID && len(approval.Environments) == 1 && approval.Environments[0].ID == environmentID && approval.Environments[0].Name == policy.EnvironmentName
+	seen := make(map[int64]struct{}, len(observed))
+	for _, approval := range observed {
+		if approval.State == nil || *approval.State != "approved" || approval.User == nil || !policy.AllowsEnvironmentReviewer(approval.User.ID) || approval.User.ID == actorID || len(approval.Environments) != 1 || approval.Environments[0].ID != environmentID || approval.Environments[0].Name != policy.EnvironmentName {
+			return false
+		}
+		if _, duplicate := seen[approval.User.ID]; duplicate {
+			return false
+		}
+		seen[approval.User.ID] = struct{}{}
+	}
+	return true
 }
 
 func workflowRunPath(repository string, runID int64) string {

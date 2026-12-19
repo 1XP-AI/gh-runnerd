@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,7 +24,7 @@ func (a *SDKAPI) observationContext(ctx context.Context, verification bool) (con
 	if a.approval.Validate(now) != nil || a.credentials.validate(a.approval, now) != nil || ctx.Err() != nil {
 		return nil, nil, ErrApproval
 	}
-	if verification && (len(a.credentials.VerificationToken) < 20 || len(a.credentials.VerificationToken) > 1024 || a.credentials.VerificationToken == a.credentials.InstallationToken || strings.ContainsAny(a.credentials.VerificationToken, "\r\n\x00")) {
+	if verification && !validWorkflowReadCredential(a.approval, a.credentials) {
 		return nil, nil, ErrApproval
 	}
 	deadline := now.Add(operationTimeout)
@@ -115,14 +116,32 @@ type observedEnvironmentApproval struct {
 }
 
 func matchesObservedPublicEnvironment(environment observedEnvironment, policy handoff.GroupPolicy) bool {
-	if policy.Version != 3 || !policy.AllowsPublicRepositories() || environment.ID < 1 || environment.Name != policy.EnvironmentName || len(environment.ProtectionRules) != 2 || environment.BranchPolicy == nil || environment.BranchPolicy.ProtectedBranches == nil || !*environment.BranchPolicy.ProtectedBranches || environment.BranchPolicy.CustomBranchPolicies == nil || *environment.BranchPolicy.CustomBranchPolicies {
+	expectedReviewerIDs := policy.RequiredEnvironmentReviewerIDs()
+	if policy.Version != 3 || !policy.AllowsPublicRepositories() || len(expectedReviewerIDs) == 0 || environment.ID < 1 || environment.Name != policy.EnvironmentName || len(environment.ProtectionRules) != 2 || environment.BranchPolicy == nil || environment.BranchPolicy.ProtectedBranches == nil || !*environment.BranchPolicy.ProtectedBranches || environment.BranchPolicy.CustomBranchPolicies == nil || *environment.BranchPolicy.CustomBranchPolicies {
 		return false
 	}
 	var reviewerRule, branchRule bool
 	for _, rule := range environment.ProtectionRules {
 		switch rule.Type {
 		case "required_reviewers":
-			if reviewerRule || rule.PreventSelfReview == nil || !*rule.PreventSelfReview || len(rule.Reviewers) != 1 || rule.Reviewers[0].Type != "User" || rule.Reviewers[0].Reviewer.ID != policy.EnvironmentReviewerID {
+			if reviewerRule || rule.PreventSelfReview == nil || !*rule.PreventSelfReview || len(rule.Reviewers) != len(expectedReviewerIDs) {
+				return false
+			}
+			observedReviewerIDs := make([]int64, 0, len(rule.Reviewers))
+			seen := make(map[int64]struct{}, len(rule.Reviewers))
+			for _, reviewer := range rule.Reviewers {
+				id := reviewer.Reviewer.ID
+				if reviewer.Type != "User" || id < 1 {
+					return false
+				}
+				if _, duplicate := seen[id]; duplicate {
+					return false
+				}
+				seen[id] = struct{}{}
+				observedReviewerIDs = append(observedReviewerIDs, id)
+			}
+			slices.Sort(observedReviewerIDs)
+			if !slices.Equal(observedReviewerIDs, expectedReviewerIDs) {
 				return false
 			}
 			reviewerRule = true
@@ -139,11 +158,20 @@ func matchesObservedPublicEnvironment(environment observedEnvironment, policy ha
 }
 
 func matchesObservedPublicApproval(approvals []observedEnvironmentApproval, environmentID int64, policy handoff.GroupPolicy, actorID int64) bool {
-	if policy.Version != 3 || environmentID < 1 || policy.EnvironmentReviewerID < 1 || actorID < 1 || actorID == policy.EnvironmentReviewerID || len(approvals) != 1 {
+	if policy.Version != 3 || !policy.AllowsPublicRepositories() || environmentID < 1 || len(policy.RequiredEnvironmentReviewerIDs()) == 0 || actorID < 1 || len(approvals) == 0 {
 		return false
 	}
-	approval := approvals[0]
-	return approval.State != nil && *approval.State == "approved" && approval.User != nil && approval.User.ID == policy.EnvironmentReviewerID && len(approval.Environments) == 1 && approval.Environments[0].ID == environmentID && approval.Environments[0].Name == policy.EnvironmentName
+	seen := make(map[int64]struct{}, len(approvals))
+	for _, approval := range approvals {
+		if approval.State == nil || *approval.State != "approved" || approval.User == nil || !policy.AllowsEnvironmentReviewer(approval.User.ID) || approval.User.ID == actorID || len(approval.Environments) != 1 || approval.Environments[0].ID != environmentID || approval.Environments[0].Name != policy.EnvironmentName {
+			return false
+		}
+		if _, duplicate := seen[approval.User.ID]; duplicate {
+			return false
+		}
+		seen[approval.User.ID] = struct{}{}
+	}
+	return true
 }
 
 func (r observedRepository) policyValue() repository {
@@ -154,6 +182,10 @@ func (a *SDKAPI) observeApprovedRun(ctx context.Context) (observationResponse, e
 }
 
 func (a *SDKAPI) observeApprovedRunFor(ctx context.Context, approval Approval, id int64) (observationResponse, error) {
+	if !validWorkflowReadCredential(approval, a.credentials) {
+		return unresolvedResponse("rest_run"), ErrApproval
+	}
+	token := workflowReadToken(approval, a.credentials)
 	var wire struct {
 		ID                  int64              `json:"id"`
 		HeadSHA             string             `json:"head_sha"`
@@ -167,7 +199,7 @@ func (a *SDKAPI) observeApprovedRunFor(ctx context.Context, approval Approval, i
 		Repository          observedRepository `json:"repository"`
 		HeadRepository      observedRepository `json:"head_repository"`
 	}
-	out, err := a.observationGET(ctx, workflowRunAPIPath(approval, id), a.credentials.VerificationToken, "rest_run", &wire)
+	out, err := a.observationGET(ctx, workflowRunAPIPath(approval, id), token, "rest_run", &wire)
 	if err != nil || out.Outcome == observationNotFound {
 		return out, err
 	}
@@ -180,13 +212,13 @@ func (a *SDKAPI) observeApprovedRunFor(ctx context.Context, approval Approval, i
 	if approval.GroupPolicy.Version == 3 {
 		environmentPath := "/repos/" + approval.Organization + "/" + approval.Repository + "/environments/" + url.PathEscape(approval.GroupPolicy.EnvironmentName)
 		var environment observedEnvironment
-		environmentResult, err := a.observationGET(ctx, environmentPath, a.credentials.VerificationToken, "rest_environment", &environment)
+		environmentResult, err := a.observationGET(ctx, environmentPath, token, "rest_environment", &environment)
 		if err != nil || environmentResult.Status != http.StatusOK || !matchesObservedPublicEnvironment(environment, approval.GroupPolicy) {
 			return out, ErrRemote
 		}
 		var approvals []observedEnvironmentApproval
 		approvalPath := workflowRunAPIPath(approval, id) + "/approvals"
-		approvalResult, err := a.observationGET(ctx, approvalPath, a.credentials.VerificationToken, "rest_environment_approvals", &approvals)
+		approvalResult, err := a.observationGET(ctx, approvalPath, token, "rest_environment_approvals", &approvals)
 		if err != nil || approvalResult.Status != http.StatusOK || !matchesObservedPublicApproval(approvals, environment.ID, approval.GroupPolicy, approval.WorkflowActorID) {
 			return out, ErrRemote
 		}

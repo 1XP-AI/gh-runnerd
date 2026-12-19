@@ -124,7 +124,7 @@ func (p PublicPolicy) SelectGroup(mode string, request Request, digest string, n
 // groupPolicy and target inputs must come from independent approval, never a
 // provider response or receipt. The digest binds those inputs to the full grant.
 func (p PublicPolicy) SelectCallee(mode string, caller Request, organizationID, repositoryID, groupID int64, managementScope string, groupPolicy GroupPolicy, now time.Time) (PhaseGrant, error) {
-	if (p.Version != 3 && p.Version != 4) || p.Source != ReusableCalleeSource || caller.Version != 2 || caller.Source != ReusableCalleeSource || caller.Callee != (CalleeIdentity{}) || organizationID < 1 || repositoryID < 1 || groupID < 1 || groupPolicy == (GroupPolicy{}) || groupPolicy.OrganizationID != organizationID || (p.Version == 3 && groupPolicy.Version != 2) || (p.Version == 4 && (groupPolicy.Version != 3 || caller.WorkflowRef != groupPolicy.EnvironmentBranchRef)) {
+	if (p.Version != 3 && p.Version != 4) || p.Source != ReusableCalleeSource || caller.Version != 2 || caller.Source != ReusableCalleeSource || caller.Callee != (CalleeIdentity{}) || organizationID < 1 || repositoryID < 1 || groupID < 1 || groupPolicy.IsZero() || groupPolicy.OrganizationID != organizationID || (p.Version == 3 && groupPolicy.Version != 2) || (p.Version == 4 && (groupPolicy.Version != 3 || caller.WorkflowRef != groupPolicy.EnvironmentBranchRef)) {
 		return PhaseGrant{}, ErrInvalid
 	}
 	var result PhaseGrant

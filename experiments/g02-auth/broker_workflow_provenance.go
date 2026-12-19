@@ -28,7 +28,7 @@ func (g reviewedWorkflowGrant) valid() bool {
 	if !g.Request.Valid() || !(g.Request.Version == 0 && g.Request.Source == workflowProvenanceSource || g.Request.Version == 2 && g.Request.Source == handoff.ReusableCalleeSource) || !brokerWorkflowRunHeadBranchMatchesRef(strings.TrimPrefix(g.Request.WorkflowRef, "refs/heads/"), g.Request.WorkflowRef) || g.OrganizationID < 1 || g.RepositoryID < 1 || g.WorkflowActorID < 1 || g.ExpiresAt.IsZero() {
 		return false
 	}
-	if g.GroupPolicy == (handoff.GroupPolicy{}) {
+	if g.GroupPolicy.IsZero() {
 		return true // Legacy offline fixtures have no group-policy observation.
 	}
 	if !g.GroupPolicy.Valid(g.Request.Repository, "") || g.GroupPolicy.OrganizationID != g.OrganizationID {
