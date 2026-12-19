@@ -5200,3 +5200,30 @@ separate concrete public canary authorization—and continue safe offline G01
 work without waiting on them. No workflow, GitHub setting, runner, credential,
 Scale Set or host service was used; Default group #1 remains untouched. Issue
 #1 remains OPEN and Project #2 remains In progress.
+
+
+### Public canary configuration readback — 2026-12-20
+
+Read-only `gh` checks confirmed `1XP-AI/gh-runnerd-public-canary` is public
+with `main` at `0e00fcbe3a11706a518ab107a1d6246095c742e7`. The branch is
+protected by active organization ruleset `Protect G01 public canary main`
+(ID `29884877`). Repository variable `G01_PUBLIC_CALLER_SHA` matches that
+commit. The public caller and runner workflows are active; the caller pins the
+runner workflow to full SHA
+`ac8314209e98298285d8a38861fed9d7ec7eb584`. The approval environment requires
+reviewers, prevents self-review, and permits deployments from `main` only.
+
+Runner group #3 selects only the public canary repository, allows public
+repositories, and reports workflow restriction enabled; it has zero runners.
+The selected-workflow-list endpoint returned HTTP 404, so this readback could
+not independently confirm the exact group allowlist. The Actions run list is
+empty. Default group #1 still has public repositories disabled and was not
+changed. The GitHub App installation's repository-list API remains unavailable
+to the current `gh` token; the user-confirmed UI selection includes the public
+canary and excludes the private canary.
+
+This is configuration readback only. No workflow was dispatched, and no
+runner, Scale Set, credential, or host service was used. The unresolved
+allowlist readback and live-only gates are tracked follow-ups; they do not stop
+safe offline development. Issue #1 remains OPEN and Project #2 remains In
+progress.
