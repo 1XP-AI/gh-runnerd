@@ -8,10 +8,15 @@ own test server. Public dependency/toolchain downloads are separate from tests.
 
 ```sh
 cd experiments/g01-scaleset
-GOTOOLCHAIN=go1.27.4 go test -race -count=1 -timeout=45s ./...
+GOTOOLCHAIN=go1.27.4 go test -race -count=1 -timeout=180s ./...
 GOTOOLCHAIN=go1.27.4 go vet ./...
 ./compare-sdk.sh
 ```
+
+The race-instrumented `livecanary` suite now takes about 56 seconds on the
+reference Apple Silicon host, so the previous 45-second process timeout could
+terminate the suite before completion. The [2026-12-19 evidence update](../../docs/evidence/g01-live-canary.md#full-offline-g01-race-and-sdk-comparison-2026-12-19)
+records the timeout and completed rerun.
 
 Current selection is SDK `v0.5.0` and Go 1.27.4; the
 [adoption ledger](../../docs/evidence/g01-sdk-v05-adoption.md) distinguishes local

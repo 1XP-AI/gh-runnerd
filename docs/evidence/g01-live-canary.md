@@ -846,6 +846,7 @@ deletion, trusted runtime/isolation/resource qualification, the authorized
 Linux ARM64/JIT canary and sanitized live exit evidence remain open. Issue #1
 stays OPEN and Project #2 stays In progress.
 
+
 ### Workflow-run provenance GET accounting fence — 2026-11-04
 
 Issue #160 starts from the exact local base `a4d6f03b81cbc77f51bf9eb0d37fdf47d67c02f3`.
@@ -4320,3 +4321,48 @@ repository policy or host service was changed. The repository branch and
 approval configuration are present, but runtime admission, Scale Set/JIT,
 acquisition, drain and trusted-runtime behavior remain unobserved. Issue #1
 stays OPEN and Project #2 stays In progress.
+
+
+### Full offline G01 race and SDK comparison — 2026-12-19
+
+At source commit `e8f8132`, the README command with `-timeout=45s` exited 1
+after `livecanary` hit its package timeout at 45.365s while executing
+`TestCreateContinuationReplayRejectsStoredPreludeMutations/phase_payload`.
+The timeout stack was in the test fixture's journal `File.Sync`; no assertion
+failure was reported. Increasing only the test process timeout completed the
+same full module suite:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race -count=1 -timeout=180s ./...
+```
+
+Result: PASS. Package timings: `experiments/g01-scaleset` 1.234s,
+`livecanary` 56.384s, and `liveworker` 9.702s. The README now uses the 180s
+bound so a race run does not time out before the observed complete-suite time.
+
+The following checks also passed with caches on `/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go vet ./...
+
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off \
+sh ./compare-sdk.sh
+```
+
+`go vet` exited successfully with no diagnostics. `compare-sdk.sh` passed both
+the released v0.4.0 and audited `cb0405b2d874500e75ae34eff8d582ab75956b45`
+profiles under Go 1.26.9; the test packages reported 1.401s and 1.373s. Public
+toolchain/module downloads were stored under `/Volumes/worktree`. No SDK pin
+changed and no GitHub provider, Scale Set, runner, credential or host service
+was used. These results strengthen only the offline protocol evidence; live
+delivery, acquisition, drain, trust and cleanup acceptance remain open.
