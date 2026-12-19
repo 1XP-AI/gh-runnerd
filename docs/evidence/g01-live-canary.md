@@ -4429,7 +4429,7 @@ GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
 GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
 GOWORK=off GOPROXY=off \
 go test ./livecanary -run '^TestVerifyGitHubActionsOIDCIdentity' -count=1
-# PASS (0.579s)
+# PASS (0.820s)
 
 GOTOOLCHAIN=go1.27.4 \
 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
@@ -4438,6 +4438,10 @@ GOWORK=off GOPROXY=off \
 go vet ./livecanary
 # PASS
 ```
+
+Exact-source self-review kept the verifier entrypoint and result type package-
+internal until key trust, durable replay and broker integration are designed.
+The focused test and `go vet` reran successfully at local commit `0f640f3`.
 
 This does not establish production trust-root custody or JWKS discovery and
 rotation; the function does not request a token, fetch keys, integrate with the
