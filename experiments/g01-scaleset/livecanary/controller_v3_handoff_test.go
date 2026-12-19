@@ -34,14 +34,27 @@ type controllerV3HandoffFixture struct {
 }
 
 func newControllerV3HandoffFixture(t *testing.T, phase string) controllerV3HandoffFixture {
+	return newControllerV3HandoffFixtureWithPublicGroup(t, phase, false)
+}
+
+func newPublicControllerV3HandoffFixture(t *testing.T, phase string) controllerV3HandoffFixture {
+	return newControllerV3HandoffFixtureWithPublicGroup(t, phase, true)
+}
+
+func newControllerV3HandoffFixtureWithPublicGroup(t *testing.T, phase string, public bool) controllerV3HandoffFixture {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Second)
 	a := controllerHandoffApprovalAt(now)
+	if public {
+		a = publicCanaryOIDCApproval(now)
+	}
 	a.Phases = []string{"create"}
 	if phase != "create" {
 		a.Phases = append(a.Phases, phase)
 	}
-	a.GroupPolicy = controllerGroupPolicy()
+	if !public {
+		a.GroupPolicy = controllerGroupPolicy()
+	}
 	a.GroupPolicy.Workflow = a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40)
 	snapshot, err := json.Marshal(a)
 	if err != nil {
@@ -384,6 +397,38 @@ func TestControllerProcessHandoffV3ConcurrentOnce(t *testing.T) {
 	}
 }
 
+func TestControllerProcessHandoffV3RejectsMissingOIDCAdmission(t *testing.T) {
+	fixture := newPublicControllerV3HandoffFixture(t, "create")
+	j, err := openTestJournal(t, fixture.stateDir, fixture.approval)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	control, input := v3Pipes(t, fixture.receiptRaw, fixture.bindingRaw, fixture.payload)
+	inputFD, err := syscall.Dup(int(input.Fd()))
+	if err != nil {
+		t.Fatal("duplicate credential reader for unread-byte assertion:", err)
+	}
+	inputCopy := os.NewFile(uintptr(inputFD), "g01-controller-oidc-unread-copy")
+	if inputCopy == nil {
+		syscall.Close(inputFD)
+		t.Fatal("wrap duplicated credential reader")
+	}
+	defer inputCopy.Close()
+	factories := 0
+	err = runControllerProcessHandoffCreateExpected(context.Background(), j, fixture.snapshot, control, input, handoff.ReusableCalleeSource, &fixture.request, fixture.workflow, fixture.issuer, time.Now, func(context.Context, Approval, Credentials) (API, error) {
+		factories++
+		return handoffValidInventoryAPI{&fakeAPI{}}, nil
+	})
+	if err == nil || factories != 0 {
+		t.Fatalf("public v3 handoff without OIDC admission crossed the API boundary: err=%v factories=%d", err, factories)
+	}
+	remaining, readErr := io.ReadAll(inputCopy)
+	if readErr != nil || string(remaining) != string(fixture.payload) {
+		t.Fatalf("missing OIDC admission consumed credential input: bytes=%d err=%v", len(remaining), readErr)
+	}
+}
+
 func TestControllerProcessHandoffV3PhaseBinding(t *testing.T) {
 	fixture := newControllerV3HandoffFixture(t, "inspect")
 	j, err := openTestJournal(t, fixture.stateDir, fixture.approval)
@@ -400,6 +445,39 @@ func TestControllerProcessHandoffV3PhaseBinding(t *testing.T) {
 	})
 	if err != nil || factories != 1 {
 		t.Fatalf("v3 phase binding was not accepted at process boundary: err=%v factories=%d", err, factories)
+	}
+}
+
+func TestControllerProcessHandoffV3PhaseRejectsMissingOIDCAdmission(t *testing.T) {
+	fixture := newPublicControllerV3HandoffFixture(t, "inspect")
+	j, err := openTestJournal(t, fixture.stateDir, fixture.approval)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	_, fake := completedHandoffCreate(t, j, fixture.approval)
+	control, input := v3Pipes(t, fixture.receiptRaw, fixture.bindingRaw, fixture.payload)
+	inputFD, err := syscall.Dup(int(input.Fd()))
+	if err != nil {
+		t.Fatal("duplicate credential reader for unread-byte assertion:", err)
+	}
+	inputCopy := os.NewFile(uintptr(inputFD), "g01-controller-phase-oidc-unread-copy")
+	if inputCopy == nil {
+		syscall.Close(inputFD)
+		t.Fatal("wrap duplicated credential reader")
+	}
+	defer inputCopy.Close()
+	factories := 0
+	err = runControllerProcessHandoffPhaseExpected(context.Background(), j, fixture.snapshot, control, input, "controller", "inspect", nil, handoff.ReusableCalleeSource, &fixture.request, fixture.workflow, fixture.issuer, time.Now, func(context.Context, Approval, Credentials) (API, error) {
+		factories++
+		return completedCreateAPI{fake}, nil
+	})
+	if err == nil || factories != 0 {
+		t.Fatalf("public v3 phase without OIDC admission crossed the API boundary: err=%v factories=%d", err, factories)
+	}
+	remaining, readErr := io.ReadAll(inputCopy)
+	if readErr != nil || string(remaining) != string(fixture.payload) {
+		t.Fatalf("missing phase OIDC admission consumed credential input: bytes=%d err=%v", len(remaining), readErr)
 	}
 }
 

@@ -4931,3 +4931,44 @@ No OIDC token was requested and no workflow, GitHub setting, runner,
 credential, Scale Set, or host service was changed. This closes the local
 version-selection bypass; live token issuance, exact source review, runtime
 qualification, and canary execution remain unobserved or deferred.
+
+
+### Public OIDC process-handoff fail-closed boundary — 2026-12-19
+
+Follow-up review found that the controller selector supplied OIDC admission
+for the supported public route, but the lower-level process-handoff create and
+phase functions treated a missing admission callback as optional. A direct
+internal call with a valid public `GroupPolicy v3` approval could therefore
+consume the credential pipe and reach the API factory without OIDC admission.
+
+The regression now uses the public canary approval shape and checks both create
+and controller-phase handoffs. Before the fix, the create regression failed:
+`public v3 handoff without OIDC admission crossed the API boundary: err=<nil>
+factories=1`. The handoff boundary now rejects a missing callback for public
+controller GroupPolicy v3 before reading credentials; injected admission errors
+also remain fail-closed. Private/legacy and paired-terminal behavior is
+preserved. Tests verify both public paths reject before credential consumption
+or API construction.
+
+From `experiments/g01-scaleset`, with Go 1.27.4 and caches under
+`/Volumes/worktree/.cache`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestControllerProcessHandoffV3RejectsMissingOIDCAdmission|TestControllerProcessHandoffV3PhaseRejectsMissingOIDCAdmission|TestControllerProcessHandoffV3ConcurrentOnce|TestControllerProcessHandoffV3PhaseBinding|TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead|TestControllerExperimentRequiresOIDCForPublicV4ReusableController)$' -count=1
+# PASS (0.741s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race ./livecanary -run '^(TestControllerProcessHandoffV3RejectsMissingOIDCAdmission|TestControllerProcessHandoffV3PhaseRejectsMissingOIDCAdmission|TestControllerProcessHandoffV3ConcurrentOnce|TestControllerProcessHandoffV3PhaseBinding|TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead|TestControllerExperimentRequiresOIDCForPublicV4ReusableController)$' -count=1
+# PASS (1.658s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -count=1
+# PASS (40.920s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go vet ./livecanary
+# PASS
+```
+
+`git diff --check` passed. No workflow, token, GitHub setting, runner,
+credential, Scale Set, or host service was used or changed. This closes an
+offline internal admission gap; conditional Scale Set deletion and the other
+live qualification gates remain recorded follow-ups and did not stop this
+local work. Issue #1 remains OPEN and Project #2 remains In progress.

@@ -13,6 +13,20 @@ import (
 
 type githubOIDCAdmissionFunc func(context.Context, *FileJournal, Approval) error
 
+func controllerProcessHandoffRequiresGitHubOIDCAdmission(approval Approval, mode string) bool {
+	return mode == "controller" && approval.GroupPolicy.Version == 3 && approval.GroupPolicy.AllowsPublicRepositories()
+}
+
+func runControllerProcessOIDCAdmission(ctx context.Context, journal *FileJournal, approval Approval, mode string, admission githubOIDCAdmissionFunc) error {
+	if controllerProcessHandoffRequiresGitHubOIDCAdmission(approval, mode) && admission == nil {
+		return ErrApproval
+	}
+	if admission != nil && admission(ctx, journal, approval) != nil {
+		return ErrApproval
+	}
+	return nil
+}
+
 // Private injection-only receiver. Neither the CLI nor ordinary runtime supplies
 // role roots. Files transfer ownership even on rejection; possession is no proof.
 func runControllerProcessHandoffCreate(ctx context.Context, journal *FileJournal, approvalSnapshot []byte, control, input *os.File, source string, workflow handoff.TrustRoot, issuer handoff.IssuerRoot, now func() time.Time, factory func(context.Context, Approval, Credentials) (API, error)) error {
@@ -75,7 +89,7 @@ func runControllerProcessHandoffCreateExpectedWithOIDCAdmission(ctx context.Cont
 	entry, cancelEntry := context.WithDeadline(bounded, binding.ExpiresAt)
 	defer cancelEntry()
 	return runControllerHandoffCreateExpected(entry, journal, snapshot, receiptBytes, source, expected, workflow, now, func(readCtx context.Context) ([]byte, error) {
-		if oidcAdmission != nil && oidcAdmission(readCtx, journal, a) != nil {
+		if runControllerProcessOIDCAdmission(readCtx, journal, a, "controller", oidcAdmission) != nil {
 			return nil, ErrApproval
 		}
 		var data []byte
@@ -166,7 +180,7 @@ func runControllerProcessHandoffPhaseExpectedWithOIDCAdmission(ctx context.Conte
 	entry, cancelEntry := context.WithDeadline(ctx, binding.ExpiresAt)
 	defer cancelEntry()
 	return runControllerHandoffPhaseExpected(entry, journal, snapshot, receiptBytes, phase, source, expected, workflow, now, func(readCtx context.Context) ([]byte, error) {
-		if oidcAdmission != nil && oidcAdmission(readCtx, journal, a) != nil {
+		if runControllerProcessOIDCAdmission(readCtx, journal, a, mode, oidcAdmission) != nil {
 			return nil, ErrApproval
 		}
 		var data []byte
