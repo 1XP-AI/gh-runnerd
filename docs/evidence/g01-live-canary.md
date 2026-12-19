@@ -4231,3 +4231,49 @@ runtime/isolation/resource qualification, dedicated runner/JIT/acquisition/drain
 qualification, and separate concrete authorization to execute the live canary.
 The Project #2 G01 Goal text was refreshed; issue #1 remains OPEN and Project
 #2 remains In progress.
+
+### Immutable public workflow semantics — 2026-12-19
+
+Read the caller at public test repository `main` commit
+[`0e00fcbe3a11706a518ab107a1d6246095c742e7`](https://github.com/1XP-AI/gh-runnerd-public-canary/commit/0e00fcbe3a11706a518ab107a1d6246095c742e7)
+(file blob `3a0a85d9376fa3c5457b882a4fdbd3536bdaad49`) and the selected
+worker at pinned commit
+[`ac8314209e98298285d8a38861fed9d7ec7eb584`](https://github.com/1XP-AI/gh-runnerd-public-canary/commit/ac8314209e98298285d8a38861fed9d7ec7eb584)
+(file blob `b2dc0819a8632bab6c75de72453f5c2ee5ae40f1`). The caller is
+`workflow_dispatch` only, has `permissions: {}`, checks the public repository,
+protected `main`, expected `workflow_ref`, caller SHA variable, actor ID and
+first attempt, then calls only the full-SHA worker. The worker repeats those
+identity guards, enters `g01-public-canary-approval`, and targets runner group
+`gh-runnerd-canary` with its fixed label.
+
+The worker also has `permissions: {}`. Its only steps check Linux ARM64,
+non-root execution and absence of selected credential/JIT environment variables,
+then emit a 60-second heartbeat. The workflow steps do not call the Scale Set
+SDK or GitHub management APIs, create a runner or JIT configuration, check out
+source, or test ACK, acquisition or drain. This is an admission/runtime smoke
+workflow for an already registered runner; it is not the G01 Scale Set/JIT
+experiment. The live readback still reports zero runners in group #3, and `gh run list`
+returned no runs, so none of these runtime checks has executed. The expression guards and protected-branch
+setting are static configuration evidence; `github.ref_protected` and the
+runner environment have not been observed in a run.
+
+The current upstream release endpoint still reports
+[`actions/scaleset v0.5.0`](https://github.com/actions/scaleset/releases/tag/v0.5.0)
+as latest; the selected source commit remains
+`af394d86c0d5024225238b0209043c70193bcfe6`. This confirms the existing SDK pin,
+not its live delivery behavior.
+
+Read-only commands for this audit:
+
+- `gh api 'repos/1XP-AI/gh-runnerd-public-canary/contents/.github/workflows/canary-public-caller.yml?ref=0e00fcbe3a11706a518ab107a1d6246095c742e7' --jq .content | base64 -d` — returned the caller source summarized above.
+- `gh api 'repos/1XP-AI/gh-runnerd-public-canary/contents/.github/workflows/canary-public-runner.yml?ref=ac8314209e98298285d8a38861fed9d7ec7eb584' --jq .content | base64 -d` — returned the pinned worker source summarized above.
+- `gh api orgs/1XP-AI/actions/runner-groups/3/runners --jq '{total_count,runners:[.runners[]|{id,name,status,busy}]}'` — returned `total_count: 0`.
+- `gh run list -R 1XP-AI/gh-runnerd-public-canary --limit 5 --json databaseId,status,conclusion,headSha,workflowName` — returned `[]`.
+- `gh api repos/actions/scaleset/releases/latest --jq '{tag_name,published_at,html_url}'` — returned `v0.5.0`, published `2026-10-23T12:28:53Z`.
+- `gh api user/installations/159941845/repositories` — returned HTTP 403 requiring the `user` scope. No scope was added; App repository selection remains user-confirmed.
+
+No workflow was dispatched and no runner, credential, Scale Set or host service
+was changed for this audit. This was a documentation-only update; no application
+tests were run. Issue #1 remains OPEN and Project #2 remains In progress. Full
+Scale Set/JIT, provenance/trust-root, broker, conditional cleanup and trusted-
+runtime acceptance remain open.
