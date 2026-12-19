@@ -4217,6 +4217,15 @@ The public canary `main` is protected at
 `TedChun3`, `prevent_self_review=true`, and a custom deployment branch policy
 that allows only `main`.
 
+Read-only `gh api users/<login>` lookups on 2026-12-19 mapped those logins to
+immutable numeric account IDs: `1xCL` = `4981174`, `sxk0160` = `7474634`, and
+`TedChun3` = `78071394`. The matching v3 `GroupPolicy` values are primary
+`environment_reviewer_id: 4981174` and sorted
+`environment_additional_reviewer_ids: [7474634, 78071394]`. This records the
+exact policy input for the read-back set; no operator-approved approval file
+was changed. Re-read environment membership before any live canary because
+these lookups do not prove current environment configuration.
+
 `G01_PUBLIC_CALLER_SHA` was set through `gh` to
 `0e00fcbe3a11706a518ab107a1d6246095c742e7`; readback matched, and the public
 canary `main` SHA was unchanged before and after the setting. The workflow

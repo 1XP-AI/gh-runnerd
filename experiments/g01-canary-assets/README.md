@@ -21,9 +21,13 @@ contains one runner. No group setting was changed in this readback.
 Environment `g01-public-canary-approval` requires reviewers `1xCL`, `sxk0160`,
 and `TedChun3`, prevents self-review, and allows only `main`. Repository
 variable `G01_PUBLIC_CALLER_SHA` matches the protected `main` SHA above.
-The v3 broker policy pins the exact numeric user-ID set for these reviewers;
-readback compares the full configured set and accepts approval from any listed
-reviewer other than the workflow actor.
+The v3 policy schema can pin the exact numeric user-ID set and readback
+compares the full configured set, accepting approval from any listed reviewer
+other than the workflow actor. The 2026-12-19 read-only account lookup maps
+them to `1xCL=4981174`, `sxk0160=7474634`, and `TedChun3=78071394`; the policy
+values are primary reviewer `4981174` and sorted additional reviewers
+`[7474634, 78071394]`. No operator-approved approval file has been updated to
+these IDs. Re-read the environment before a live canary.
 Installation `159941845` for `1xp-gh-runnerd-test` reports selected-repository
 mode and permissions `metadata: read`, `actions: write`, and
 `organization_self_hosted_runners: write`. The user confirmed saving only the
