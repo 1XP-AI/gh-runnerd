@@ -4366,3 +4366,26 @@ toolchain/module downloads were stored under `/Volumes/worktree`. No SDK pin
 changed and no GitHub provider, Scale Set, runner, credential or host service
 was used. These results strengthen only the offline protocol evidence; live
 delivery, acquisition, drain, trust and cleanup acceptance remain open.
+
+
+### Existing offline drain barrier coverage — 2026-12-19
+
+Rechecked the existing drain concurrency fixtures at source commit `1f33843`.
+`runDrainListener` registers a request-written callback that calls
+`SetMaxRunners(0)` before the held first-poll response body is released to the
+SDK parser. `TestDrainListenerWithdrawsWhilePollResponseIsHeld` asserts the
+request-written/held boundary, capacities `[1, 0]`, and ACK-before-acquisition
+ordering. The command fixture also blocks the first poll response until the
+parent has read back the corresponding fsynced journal prefix, then exercises
+the old response, ACK, acquisition and zero-capacity poll sequence, including
+lost-ACK and inconclusive variants.
+
+This is deterministic offline evidence for client-side withdrawal ordering and
+journal durability. The synthetic server cannot establish that GitHub received
+the capacity change, how a real server orders an idle assignment against that
+change, or whether deregistration/reoffer behaves as expected. Those remain
+live acceptance evidence; no runner or workflow was used. The existing offline
+suite was not rerun for this documentation-only inspection; the last recorded
+full race, `go vet`, and SDK comparison results above remain tied to their
+recorded source and commands. Issue #1 stays OPEN, Project #2 stays In progress,
+and the G01 Goal remains active.
