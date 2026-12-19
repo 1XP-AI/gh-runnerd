@@ -70,6 +70,13 @@ caller and worker receive the required review and the group allowlist is updated
 to the reviewed worker commit. Live canary execution still requires separate
 concrete authorization.
 
+This successor is permission-only, not an executable OIDC admission path. The
+caller has no steps; the worker only checks its ARM64 environment and emits a
+heartbeat. Neither template requests an OIDC token or invokes the trusted
+controller/broker or `g01-live`. Granting `id-token: write` alone therefore
+does not establish production workflow provenance, start the controller, or
+exercise Scale Set creation, ACK, acquisition, JIT, or drain.
+
 ---
 
 ## Archived private-target proposal — excluded from current scope
