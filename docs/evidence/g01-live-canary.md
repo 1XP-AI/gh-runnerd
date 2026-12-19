@@ -4389,3 +4389,61 @@ suite was not rerun for this documentation-only inspection; the last recorded
 full race, `go vet`, and SDK comparison results above remain tied to their
 recorded source and commands. Issue #1 stays OPEN, Project #2 stays In progress,
 and the G01 Goal remains active.
+
+
+### Offline GitHub Actions OIDC identity verifier — 2026-12-19
+
+The REST workflow-run response and selected reusable-callee SHA do not prove
+the immutable caller workflow source. Added an isolated offline verifier at
+`experiments/g01-scaleset/livecanary/github_oidc_identity.go`. It accepts only
+RS256/JWT tokens signed by a caller-supplied, already-trusted key ID and binds
+the issuer, single expected audience, immutable repository/environment subject,
+owner and repository IDs, public visibility, `workflow_dispatch`, the approved
+branch ref, run SHA, caller `workflow_sha`, pinned `job_workflow_ref` and
+`job_workflow_sha`, actor, run ID, first attempt, environment, runner type,
+`jti`, and bounded `iat`/`nbf`/`exp`. The caller workflow SHA and selected-ref
+SHA must agree for this same-ref manual dispatch policy. Duplicate/case-aliased
+JSON fields, unknown JOSE headers, key URLs, algorithm changes, malformed or
+noncanonical compact tokens, mismatched claims and stale/expired tokens fail
+closed.
+
+The subject policy uses GitHub's immutable owner/repository ID form because
+the dedicated public canary repository was created after the documented
+2026-07-15 rollout. The verifier follows GitHub's documented issuer and claim
+names, including `workflow_sha`, `job_workflow_sha`, `run_id`, `run_attempt`,
+`actor_id`, `runner_environment`, `jti`, and time claims ([OIDC claim
+reference](https://docs.github.com/en/actions/reference/security/oidc),
+[OIDC token example](https://docs.github.com/en/actions/concepts/security/openid-connect)).
+The 10-minute maximum token age/lifetime is a local admission ceiling, not a
+claim about GitHub's issued token lifetime.
+
+Synthetic RSA fixtures first failed to compile because the verifier was absent;
+after implementation, a test caught and fixed the `exp == now` boundary. Focused
+coverage now passes for exact identity, single-entry audience arrays, claim
+mismatches, signature/key/JOSE rejection, freshness, duplicate fields and
+noncanonical compact tokens. With Go 1.27.4 and caches on `/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^TestVerifyGitHubActionsOIDCIdentity' -count=1
+# PASS (0.579s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go vet ./livecanary
+# PASS
+```
+
+This does not establish production trust-root custody or JWKS discovery and
+rotation; the function does not request a token, fetch keys, integrate with the
+broker/Scale Set path, consume `jti` in durable replay state, or prove required
+environment reviewer approval. The public workflow still has no OIDC token
+permission configured, and no real token claims were observed. No GitHub,
+runner, credential, Scale Set or host service was used. These remaining trust
+and integration items are recorded for later; issue #1 remains OPEN, Project
+#2 remains In progress, and the G01 Goal remains active.
