@@ -5090,6 +5090,24 @@ that selection is not independently confirmed by the API. No additional auth
 scope was requested. The organization-level runner-management permission
 remains a least-privilege and broker-boundary follow-up.
 
+#### Credential custody source trace
+
+The current handoff narrows environment inheritance but does not keep tokens
+inside the broker process. `experiments/g02-auth/broker.go:489-500` serializes
+the installation and verification tokens into the handoff payload, and
+`experiments/g02-auth/broker.go:590` clones it into controller handoff state.
+The broker launches a separate
+controller with an explicit environment (`broker_process_handoff.go:76-83,
+118-126`) and writes that payload to the child's stdin
+(`broker_process_handoff.go:142-153`). The controller reads and checks the
+payload (`livecanary/controller_process_handoff.go:95-116`), then the create
+path validates decoded credentials and passes them to its API factory
+(`livecanary/controller_handoff_entry.go:32-45`). The source path transfers
+tokens to the controller process; it does not establish whether a later worker
+subprocess inherits them, because no Scale Set job has run. Broker-only custody,
+production trust-root authority, and worker/runtime isolation remain separate
+follow-up evidence. No provider or credential code changed for this record.
+
 No workflow was dispatched or changed, and no runner, credential, Scale Set
 or host service was used. Issue #1 remains OPEN and Project #2 remains In
 progress. The unavailable workflow-list readback, App repository-list readback,
