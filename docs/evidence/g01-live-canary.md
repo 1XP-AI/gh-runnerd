@@ -14,9 +14,11 @@ live resources, minting JIT and running workflows require that authorization.
 Do not count offline fixture results as live acceptance for the checklist below.
 
 The public test repository has a manual caller and reusable runner workflow,
-but no canary run; dedicated group #3 has zero runners. The App selection is
-user-confirmed and not independently API-verified. Current readback is recorded
-in the final dated section. This document does not authorize execution.
+but no canary run; dedicated group #3 has zero runners. The App installation
+metadata is API-verified, while its selected repository membership remains
+user-confirmed because the installation-repository endpoint requires an
+additional `user` scope. Current readback is recorded in the final dated
+section. This document does not authorize execution.
 
 A separate [tagged controller phase driver](g01-live-driver.md) now provides a
 reviewable executable for bounded controller operations. It has not run live and
@@ -4268,9 +4270,10 @@ Read-only commands for this audit:
 - `gh api 'repos/1XP-AI/gh-runnerd-public-canary/contents/.github/workflows/canary-public-caller.yml?ref=0e00fcbe3a11706a518ab107a1d6246095c742e7' --jq .content | base64 -d` — returned the caller source summarized above.
 - `gh api 'repos/1XP-AI/gh-runnerd-public-canary/contents/.github/workflows/canary-public-runner.yml?ref=ac8314209e98298285d8a38861fed9d7ec7eb584' --jq .content | base64 -d` — returned the pinned worker source summarized above.
 - `gh api orgs/1XP-AI/actions/runner-groups/3/runners --jq '{total_count,runners:[.runners[]|{id,name,status,busy}]}'` — returned `total_count: 0`.
+- `gh api orgs/1XP-AI/installations --paginate | jq -c '.installations[] | select(.app_slug=="1xp-gh-runnerd-test") | {id,app_slug,repository_selection,permissions}'` — confirmed installation `159941845`, `repository_selection: selected`, and permissions `metadata: read`, `actions: write`, and `organization_self_hosted_runners: write`.
 - `gh run list -R 1XP-AI/gh-runnerd-public-canary --limit 5 --json databaseId,status,conclusion,headSha,workflowName` — returned `[]`.
 - `gh api repos/actions/scaleset/releases/latest --jq '{tag_name,published_at,html_url}'` — returned `v0.5.0`, published `2026-10-23T12:28:53Z`.
-- `gh api user/installations/159941845/repositories` — returned HTTP 403 requiring the `user` scope. No scope was added; App repository selection remains user-confirmed.
+- `gh api user/installations/159941845/repositories` — returned HTTP 403 requiring the `user` scope. No scope was added. The user confirmed saving only the public canary in this installation; the API's `repository_selection: selected` field alone does not prove which repositories are selected.
 
 No workflow was dispatched and no runner, credential, Scale Set or host service
 was changed for this audit. This was a documentation-only update; no application
