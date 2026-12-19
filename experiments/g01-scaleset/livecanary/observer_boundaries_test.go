@@ -215,9 +215,11 @@ func TestObservePublicRESTJobSelectsCanaryAfterEnvironmentApproval(t *testing.T)
 		EnvironmentProtectedBranches: true,
 		EnvironmentBranchRef:         "refs/heads/main",
 	}
+	c := credentials(a)
+	c.VerificationToken = ""
 	var environmentPolicyObserved, environmentApprovalObserved bool
 	api := observationFixture(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+credentials(a).VerificationToken {
+		if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+c.InstallationToken {
 			t.Error("public job observation used the wrong authority")
 		}
 		var body any
@@ -265,6 +267,7 @@ func TestObservePublicRESTJobSelectsCanaryAfterEnvironmentApproval(t *testing.T)
 		}
 	})
 	api.approval = a
+	api.credentials = c
 
 	got, err := api.observeRESTJob(context.Background(), 1, 0)
 	if err != nil {

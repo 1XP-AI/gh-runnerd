@@ -44,6 +44,19 @@ type brokerInput struct {
 	VerificationToken string `json:"verification_token,omitempty"`
 }
 
+type brokerControllerCredentials struct {
+	ManagementScope   string               `json:"management_scope,omitempty"`
+	InstallationToken string               `json:"installation_token"`
+	VerificationToken string               `json:"verification_token,omitempty"`
+	AppID             int64                `json:"app_id"`
+	InstallationID    int64                `json:"installation_id"`
+	Organization      string               `json:"organization"`
+	ExpiresAt         time.Time            `json:"expires_at"`
+	SelfHostedRunners string               `json:"organization_self_hosted_runners"`
+	Metadata          string               `json:"metadata"`
+	PairedBinding     *brokerPairedBinding `json:"paired_binding,omitempty"`
+}
+
 func (brokerInput) String() string   { return "[redacted broker input]" }
 func (brokerInput) GoString() string { return "[redacted broker input]" }
 
@@ -215,6 +228,18 @@ func revokeBrokerManagementToken(ctx context.Context, api *brokerAPI, j *brokerJ
 
 func brokerExecute(parent context.Context, a BrokerApproval, input brokerInput, path string, api *brokerAPI, plan *brokerControllerPlan) (BrokerResult, error) {
 	return brokerExecuteWithProvenance(parent, a, input, path, api, plan, nil)
+}
+
+func brokerChildVerificationToken(a BrokerApproval, plan *brokerControllerPlan, token string) string {
+	if plan == nil || plan.handoff == nil {
+		return token
+	}
+	v3ReusableCallee := plan.handoff.experimental && plan.handoff.request.Version == 2 && plan.handoff.request.Source == handoff.ReusableCalleeSource
+	if v3ReusableCallee && a.Mode == "controller" && a.Phase == "create" && a.ManagementScope == "" && plan.controller.ManagementScope == "" &&
+		plan.controller.GroupPolicy.Equal(a.GroupPolicy) && plan.controller.GroupPolicy.Version == 3 && plan.controller.GroupPolicy.AllowsPublicRepositories() {
+		return ""
+	}
+	return token
 }
 
 func brokerExecuteWithProvenance(parent context.Context, a BrokerApproval, input brokerInput, path string, api *brokerAPI, plan *brokerControllerPlan, provenance *BrokerProvenanceReceipt, claimed ...*brokerJournal) (BrokerResult, error) {
@@ -486,18 +511,17 @@ func brokerExecuteWithProvenance(parent context.Context, a BrokerApproval, input
 	}
 	// These facts are from authenticated identity reads and the actual mint
 	// response. The broker does not accept user-provided token issuance claims.
-	payload := struct {
-		ManagementScope   string               `json:"management_scope,omitempty"`
-		InstallationToken string               `json:"installation_token"`
-		VerificationToken string               `json:"verification_token"`
-		AppID             int64                `json:"app_id"`
-		InstallationID    int64                `json:"installation_id"`
-		Organization      string               `json:"organization"`
-		ExpiresAt         time.Time            `json:"expires_at"`
-		SelfHostedRunners string               `json:"organization_self_hosted_runners"`
-		Metadata          string               `json:"metadata"`
-		PairedBinding     *brokerPairedBinding `json:"paired_binding,omitempty"`
-	}{a.ManagementScope, issued.Token, input.VerificationToken, identity.ID, install.ID, install.Login, issued.ExpiresAt, issued.Permissions["organization_self_hosted_runners"], issued.Permissions["metadata"], nil}
+	payload := brokerControllerCredentials{
+		ManagementScope:   a.ManagementScope,
+		InstallationToken: issued.Token,
+		VerificationToken: brokerChildVerificationToken(a, plan, input.VerificationToken),
+		AppID:             identity.ID,
+		InstallationID:    install.ID,
+		Organization:      install.Login,
+		ExpiresAt:         issued.ExpiresAt,
+		SelfHostedRunners: issued.Permissions["organization_self_hosted_runners"],
+		Metadata:          issued.Permissions["metadata"],
+	}
 	if a.Mode == "paired-terminal" && plan.handoff != nil {
 		binding, e := plan.pairedBinding()
 		if e != nil {

@@ -113,7 +113,7 @@ func TestAuthoritySplitAndPolicyRejection(t *testing.T) {
 }
 
 func TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval(t *testing.T) {
-	for _, fault := range []string{"", "private-installation", "private-current", "missing-visibility", "public-group-disabled", "default-group", "private-run", "no-approval", "wrong-reviewer", "self-review-enabled", "unprotected-branch", "additional-reviewer", "multiple-approvers"} {
+	for _, fault := range []string{"", "app-token-workflow-reads", "private-installation", "private-current", "missing-visibility", "public-group-disabled", "default-group", "private-run", "no-approval", "wrong-reviewer", "self-review-enabled", "unprotected-branch", "additional-reviewer", "multiple-approvers"} {
 		t.Run(fault, func(t *testing.T) {
 			a := approval()
 			calleeSHA := strings.Repeat("d", 40)
@@ -124,11 +124,14 @@ func TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval(t *testing.
 				EnvironmentPreventSelfReview: true, EnvironmentProtectedBranches: true, EnvironmentBranchRef: "refs/heads/main",
 			}
 			c := credentials(a)
+			if fault == "app-token-workflow-reads" {
+				c.VerificationToken = ""
+			}
 			groupPath := "/orgs/" + a.Organization + "/actions/runner-groups/" + fmt.Sprint(a.RunnerGroupID)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				verify := strings.Contains(r.URL.Path, "/actions/runs/") || strings.Contains(r.URL.Path, "/environments/")
 				wantToken := c.InstallationToken
-				if verify {
+				if verify && c.VerificationToken != "" {
 					wantToken = c.VerificationToken
 				}
 				if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+wantToken {
@@ -196,11 +199,27 @@ func TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval(t *testing.
 			defer server.Close()
 			api := &SDKAPI{rest: server.Client(), baseURL: server.URL, approval: a, credentials: c}
 			err := api.Preflight(context.Background(), a)
-			wantAccepted := fault == "" || fault == "additional-reviewer" || fault == "multiple-approvers"
+			wantAccepted := fault == "" || fault == "app-token-workflow-reads" || fault == "additional-reviewer" || fault == "multiple-approvers"
 			if (err == nil) != wantAccepted {
 				t.Fatalf("public preflight accepted=%v want=%v", err == nil, wantAccepted)
 			}
 		})
+	}
+}
+
+func TestCredentialValidationAllowsInstallationTokenForPublicV3WorkflowReadsOnly(t *testing.T) {
+	a := approval()
+	a.Phases = []string{"before-ack"}
+	c := credentials(a)
+	c.VerificationToken = ""
+	if err := c.validate(a, time.Now()); err == nil {
+		t.Fatal("private profile accepted missing workflow verification credential")
+	}
+	a.GroupPolicy = publicFixtureGroupPolicy(a)
+	c = credentials(a)
+	c.VerificationToken = ""
+	if err := c.validate(a, time.Now()); err != nil {
+		t.Fatalf("public v3 profile rejected installation-token workflow reads: %v", err)
 	}
 }
 

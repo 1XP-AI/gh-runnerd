@@ -24,7 +24,7 @@ func (a *SDKAPI) observationContext(ctx context.Context, verification bool) (con
 	if a.approval.Validate(now) != nil || a.credentials.validate(a.approval, now) != nil || ctx.Err() != nil {
 		return nil, nil, ErrApproval
 	}
-	if verification && (len(a.credentials.VerificationToken) < 20 || len(a.credentials.VerificationToken) > 1024 || a.credentials.VerificationToken == a.credentials.InstallationToken || strings.ContainsAny(a.credentials.VerificationToken, "\r\n\x00")) {
+	if verification && !validWorkflowReadCredential(a.approval, a.credentials) {
 		return nil, nil, ErrApproval
 	}
 	deadline := now.Add(operationTimeout)
@@ -182,6 +182,10 @@ func (a *SDKAPI) observeApprovedRun(ctx context.Context) (observationResponse, e
 }
 
 func (a *SDKAPI) observeApprovedRunFor(ctx context.Context, approval Approval, id int64) (observationResponse, error) {
+	if !validWorkflowReadCredential(approval, a.credentials) {
+		return unresolvedResponse("rest_run"), ErrApproval
+	}
+	token := workflowReadToken(approval, a.credentials)
 	var wire struct {
 		ID                  int64              `json:"id"`
 		HeadSHA             string             `json:"head_sha"`
@@ -195,7 +199,7 @@ func (a *SDKAPI) observeApprovedRunFor(ctx context.Context, approval Approval, i
 		Repository          observedRepository `json:"repository"`
 		HeadRepository      observedRepository `json:"head_repository"`
 	}
-	out, err := a.observationGET(ctx, workflowRunAPIPath(approval, id), a.credentials.VerificationToken, "rest_run", &wire)
+	out, err := a.observationGET(ctx, workflowRunAPIPath(approval, id), token, "rest_run", &wire)
 	if err != nil || out.Outcome == observationNotFound {
 		return out, err
 	}
@@ -208,13 +212,13 @@ func (a *SDKAPI) observeApprovedRunFor(ctx context.Context, approval Approval, i
 	if approval.GroupPolicy.Version == 3 {
 		environmentPath := "/repos/" + approval.Organization + "/" + approval.Repository + "/environments/" + url.PathEscape(approval.GroupPolicy.EnvironmentName)
 		var environment observedEnvironment
-		environmentResult, err := a.observationGET(ctx, environmentPath, a.credentials.VerificationToken, "rest_environment", &environment)
+		environmentResult, err := a.observationGET(ctx, environmentPath, token, "rest_environment", &environment)
 		if err != nil || environmentResult.Status != http.StatusOK || !matchesObservedPublicEnvironment(environment, approval.GroupPolicy) {
 			return out, ErrRemote
 		}
 		var approvals []observedEnvironmentApproval
 		approvalPath := workflowRunAPIPath(approval, id) + "/approvals"
-		approvalResult, err := a.observationGET(ctx, approvalPath, a.credentials.VerificationToken, "rest_environment_approvals", &approvals)
+		approvalResult, err := a.observationGET(ctx, approvalPath, token, "rest_environment_approvals", &approvals)
 		if err != nil || approvalResult.Status != http.StatusOK || !matchesObservedPublicApproval(approvals, environment.ID, approval.GroupPolicy, approval.WorkflowActorID) {
 			return out, ErrRemote
 		}

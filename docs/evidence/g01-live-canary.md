@@ -5236,3 +5236,42 @@ runner, Scale Set, credential, or host service was used. The App repository-list
 API limitation and live-only gates are tracked follow-ups; they do not stop
 safe offline development. Issue #1 remains OPEN and Project #2 remains In
 progress.
+
+
+### Public v3 verification-token minimization — 2026-12-20
+
+The G02 broker continues using the supplied verification token for its own
+workflow provenance and final pre-mint checks. For the exact public reusable-
+callee controller `create` path, it now omits that separate token from the
+child's credential JSON. The controller uses the already repository-scoped App
+installation token for workflow run, environment, approval, and job reads. The
+fallback requires a valid public v3 group policy and no organization-wide
+management scope; explicit verification credentials remain preferred. Other
+profiles and handoff phases continue forwarding the separate credential.
+
+TDD red: the new public preflight case first failed because a public v3
+controller without the second token was rejected (`public preflight
+accepted=false want=true`; `approval rejected`). The new broker-route test also
+failed to build before its token-selection helper existed. After the fix, the
+focused public preflight, full public run/environment/job observation, exact
+preflight request-scope, and broker handoff tests passed normally and under the
+race detector. `go vet ./livecanary` and `go vet .` also passed:
+
+```sh
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval|TestCredentialValidationAllowsInstallationTokenForPublicV3WorkflowReadsOnly|TestScopedPreflightRequestsPublicProfileIncludesApprovalReads|TestObservePublicRESTJobSelectsCanaryAfterEnvironmentApproval|TestObserveRESTJobRejectsSourceAndAttemptAmbiguity)$' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race ./livecanary -run '^(TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval|TestCredentialValidationAllowsInstallationTokenForPublicV3WorkflowReadsOnly|TestScopedPreflightRequestsPublicProfileIncludesApprovalReads|TestObservePublicRESTJobSelectsCanaryAfterEnvironmentApproval|TestObserveRESTJobRejectsSourceAndAttemptAmbiguity)$' -count=1
+
+cd ../g02-auth
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test . -run '^(TestBrokerChildVerificationTokenIsOmittedOnlyForPublicReusableCreate|TestBrokerHandoffUsesSignedRESTAdmissionForPublicReusableRun)$' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race . -run '^(TestBrokerChildVerificationTokenIsOmittedOnlyForPublicReusableCreate|TestBrokerHandoffUsesSignedRESTAdmissionForPublicReusableRun)$' -count=1
+```
+
+This narrows one token's exposure; it does not establish broker-only custody.
+The installation/management token still crosses bounded stdin into the
+controller, and worker inheritance/isolation remains unproven. The changed
+credential boundary still needs the repository's independent security review
+before any PR or merge. This is offline evidence only: no workflow, runner,
+credential request, Scale Set or host service was used; Default group #1 is
+untouched. The user-deferred conditional-cleanup investigation and live canary
+remain open. Issue #1 remains OPEN and Project #2 remains In progress.

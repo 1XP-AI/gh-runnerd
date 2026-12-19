@@ -19,8 +19,9 @@ func scopedWorkflowRunVerificationRequests(approval Approval, baseURL string, cr
 		)
 	}
 	permitted := make(map[string]string, len(paths))
+	token := workflowReadToken(approval, credentials)
 	for _, path := range paths {
-		permitted["GET "+baseURL+path] = "Bearer " + credentials.VerificationToken
+		permitted["GET "+baseURL+path] = "Bearer " + token
 	}
 	return permitted
 }

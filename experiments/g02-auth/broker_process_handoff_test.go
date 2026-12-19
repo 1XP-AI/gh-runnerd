@@ -195,6 +195,58 @@ func TestBrokerHandoffUsesSignedRESTAdmissionForPublicReusableRun(t *testing.T) 
 	}
 }
 
+func TestBrokerChildVerificationTokenIsOmittedOnlyForPublicReusableCreate(t *testing.T) {
+	policy := handoff.GroupPolicy{Version: 3, RepositoryVisibility: "public"}
+	controller := controllerApproval{GroupPolicy: policy}
+	base := BrokerApproval{Mode: "controller", Phase: "create", GroupPolicy: policy}
+	plan := func(c controllerApproval, source string) *brokerControllerPlan {
+		return &brokerControllerPlan{
+			controller: c,
+			handoff:    &brokerHandoffAssembly{experimental: true, request: BrokerProvenanceRequest{Version: 2, Source: source}},
+		}
+	}
+	reusable := plan(controller, handoff.ReusableCalleeSource)
+	for _, tc := range []struct {
+		name             string
+		approval         BrokerApproval
+		plan             *brokerControllerPlan
+		wantForwardToken bool
+	}{
+		{name: "public reusable create", approval: base, plan: reusable, wantForwardToken: false},
+		{name: "private reusable create", approval: func() BrokerApproval { a := base; a.GroupPolicy.RepositoryVisibility = "private"; return a }(), plan: plan(func() controllerApproval { c := controller; c.GroupPolicy.RepositoryVisibility = "private"; return c }(), handoff.ReusableCalleeSource), wantForwardToken: true},
+		{name: "legacy group", approval: func() BrokerApproval { a := base; a.GroupPolicy = handoff.GroupPolicy{Version: 2}; return a }(), plan: plan(controllerApproval{GroupPolicy: handoff.GroupPolicy{Version: 2}}, handoff.ReusableCalleeSource), wantForwardToken: true},
+		{name: "public non-reusable create", approval: base, plan: plan(controller, "github-rest-workflow-v1"), wantForwardToken: true},
+		{name: "public reusable non-create phase", approval: func() BrokerApproval { a := base; a.Phase = "before-ack"; return a }(), plan: reusable, wantForwardToken: true},
+		{name: "public paired route", approval: func() BrokerApproval { a := base; a.Mode = "paired-terminal"; return a }(), plan: reusable, wantForwardToken: true},
+		{name: "public organization scope", approval: func() BrokerApproval { a := base; a.ManagementScope = organizationOnlyManagementScope; return a }(), plan: func() *brokerControllerPlan {
+			c := controller
+			c.ManagementScope = organizationOnlyManagementScope
+			return plan(c, handoff.ReusableCalleeSource)
+		}(), wantForwardToken: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := brokerChildVerificationToken(tc.approval, tc.plan, "synthetic-verification-token")
+			want := ""
+			if tc.wantForwardToken {
+				want = "synthetic-verification-token"
+			}
+			if got != want {
+				t.Fatalf("child verification token = %q, want %q", got, want)
+			}
+			data, err := json.Marshal(brokerControllerCredentials{InstallationToken: "synthetic-installation-token", VerificationToken: got})
+			if err != nil || !bytes.Contains(data, []byte("synthetic-installation-token")) {
+				t.Fatal("child payload lost its installation token")
+			}
+			if tc.wantForwardToken && !bytes.Contains(data, []byte("synthetic-verification-token")) {
+				t.Fatal("non-public route lost its required verification token")
+			}
+			if !tc.wantForwardToken && (bytes.Contains(data, []byte("synthetic-verification-token")) || bytes.Contains(data, []byte(`"verification_token"`))) {
+				t.Fatalf("public reusable payload retained verification credential: %s", data)
+			}
+		})
+	}
+}
+
 func TestBrokerHandoffCarrierBoundedChildFailures(t *testing.T) {
 	binary := testBrokerBinary(t)
 	parent, _ := filepath.EvalSymlinks(t.TempDir())
