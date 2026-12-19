@@ -4277,3 +4277,16 @@ was changed for this audit. This was a documentation-only update; no application
 tests were run. Issue #1 remains OPEN and Project #2 remains In progress. Full
 Scale Set/JIT, provenance/trust-root, broker, conditional cleanup and trusted-
 runtime acceptance remain open.
+
+### Older SDK cleanup fallback check — 2026-12-19
+
+Inspected the immutable `actions/scaleset` v0.4.0 source commit
+[`6ce025902cd964747a078c2aabe7340ebc667eca`](https://github.com/actions/scaleset/commit/6ce025902cd964747a078c2aabe7340ebc667eca).
+Its [`DeleteRunnerScaleSet` method](https://github.com/actions/scaleset/blob/6ce025902cd964747a078c2aabe7340ebc667eca/client.go#L477-L485)
+also accepts only a Scale Set ID and issues an ID-based DELETE; it has no
+revision/ETag precondition. Downgrading from the selected v0.5.0 therefore does
+not satisfy `ConditionalScaleSetDeleter`. No dependency pin changed and no
+Scale Set service was called. This closes only the older-release source check;
+provider-side atomic deletion and live cleanup remain unverified, so production
+cleanup stays quarantined. Issue #1 remains OPEN and Project #2 remains In
+progress.
