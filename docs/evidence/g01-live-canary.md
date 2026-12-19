@@ -5058,3 +5058,41 @@ GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCA
 GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset OFFLINE_EXPERIMENT_PROFILE=jit bash scripts/check-offline-experiments.sh
 # PASS: offline experiment checks passed: 1 module(s)
 ```
+
+
+### Public canary settings and source readback — 2026-12-20
+
+Read-only `gh` CLI calls confirmed the dedicated target remains public, its
+default branch is `main` at `0e00fcbe3a11706a518ab107a1d6246095c742e7`, and
+`G01_PUBLIC_CALLER_SHA` equals that commit. The caller and worker workflow
+blobs are `3a0a85d9376fa3c5457b882a4fdbd3536bdaad49` and
+`b2dc0819a8632bab6c75de72453f5c2ee5ae40f1`; the worker remains pinned by the
+caller to `ac8314209e98298285d8a38861fed9d7ec7eb584`. The caller's fixed actor
+ID `927149` matches the authenticated `jjangg96` account. The repository has
+zero Actions runs. The installed worker only checks its disposable Linux
+ARM64 environment and emits a heartbeat; it does not exercise Scale Set
+creation, ACK, acquisition, JIT or drain.
+
+Runner group #3 still selects only `1XP-AI/gh-runnerd-public-canary`, allows
+public repositories, restricts workflows, and has zero registered runners.
+The exact selected-workflow list endpoint returned HTTP 404, so this readback
+does not re-prove its current full-SHA allowlist. Default group #1 still has
+public-repository access disabled and one runner. The target ruleset is active
+on the default branch, and the approval environment's only deployment branch
+is `main`; it retains the three configured reviewers and prevents self-review.
+
+Installation `159941845` remains in selected-repository mode and reports
+`metadata: read`, `actions: write`, and
+`organization_self_hosted_runners: write`. The user confirmed saving access
+for the public test repository only. The installation-repository read endpoint
+still returns HTTP 403 because this `gh` identity lacks the `user` scope, so
+that selection is not independently confirmed by the API. No additional auth
+scope was requested. The organization-level runner-management permission
+remains a least-privilege and broker-boundary follow-up.
+
+No workflow was dispatched or changed, and no runner, credential, Scale Set
+or host service was used. Issue #1 remains OPEN and Project #2 remains In
+progress. The unavailable workflow-list readback, App repository-list readback,
+production provenance/trust-root, broker-only execution, conditional cleanup,
+runtime/isolation/resource qualification, and separately authorized public
+Scale Set/JIT canary remain unresolved.
