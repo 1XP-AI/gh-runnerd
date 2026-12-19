@@ -87,7 +87,7 @@ func (f *processBrokerHTTP) workflow() processWorkflowRunSnapshot {
 		if f.approval != nil {
 			snapshot.RunID = f.approval.WorkflowRunID
 			snapshot.SHA = f.approval.WorkflowSHA
-			if f.approval.GroupPolicy != (handoff.GroupPolicy{}) {
+			if !f.approval.GroupPolicy.IsZero() {
 				snapshot.ReferencedWorkflow = f.approval.GroupPolicy.Workflow
 			}
 		}

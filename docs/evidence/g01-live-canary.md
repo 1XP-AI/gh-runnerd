@@ -4832,3 +4832,31 @@ This is local workflow evidence only. The successor pair is not installed in
 still allowlists the previously read-back worker. No workflow was dispatched.
 Keep the Goal active, issue #1 OPEN, and Project #2 In progress until the
 remaining acceptance evidence is complete.
+
+
+### Offline multi-reviewer environment policy alignment — 2026-12-19
+
+The public canary environment currently has three eligible user reviewers,
+while the v3 broker and controller observers previously required exactly one.
+That mismatch would reject the configured environment and any approval from a
+reviewer other than the one pinned in the old policy shape.
+
+The v3 group policy now supports a sorted list of up to five additional user
+IDs alongside its existing primary reviewer ID, preserving the existing
+single-reviewer encoding. This covers GitHub's six-reviewer maximum, where one
+configured reviewer is sufficient for approval ([deployment environment
+rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)).
+Both broker and controller readback require the observed reviewer set to equal
+the pinned set, reject duplicate, unlisted, or team reviewers, and accept one
+or more approval records only when every approver is pinned, distinct, and not
+the workflow actor. The local fixtures
+cover the configured three-reviewer shape, approval by either additional
+reviewer, multiple valid approvals, and wrong or duplicate identities.
+
+The first policy-schema test failed because the strict v3 decoder rejected the
+additional reviewer field. After implementation, the focused G02 policy and
+broker-observer tests and G01 controller preflight test passed with Go 1.27.4
+and caches under `/Volumes/worktree`. No live environment read, GitHub write,
+workflow dispatch, runner, credential, or host operation occurred. Exact
+current reviewer IDs still belong in the operator-approved policy instance;
+this local implementation does not change the environment or launch a canary.

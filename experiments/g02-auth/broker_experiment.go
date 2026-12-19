@@ -33,7 +33,7 @@ func selectBrokerExperiment(files BrokerFiles, now time.Time) (brokerExperimentS
 	}
 	legacyPrivate := a.GroupPolicy.Version == 2 && p.Version == 3
 	publicFree := a.GroupPolicy.Version == 3 && p.Version == 4
-	if a.GroupPolicy == (handoff.GroupPolicy{}) || (!legacyPrivate && !publicFree) || !a.GroupPolicy.Valid(a.Organization+"/"+a.Repository, "") || p.Source != handoff.ReusableCalleeSource {
+	if a.GroupPolicy.IsZero() || (!legacyPrivate && !publicFree) || !a.GroupPolicy.Valid(a.Organization+"/"+a.Repository, "") || p.Source != handoff.ReusableCalleeSource {
 		return brokerExperimentSelection{}, errBroker
 	}
 	var c controllerApproval

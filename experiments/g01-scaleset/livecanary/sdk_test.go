@@ -27,15 +27,16 @@ func credentials(a Approval) Credentials {
 
 func publicFixtureGroupPolicy(a Approval) handoff.GroupPolicy {
 	return handoff.GroupPolicy{
-		Version:                      3,
-		OrganizationID:               101,
-		Workflow:                     a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40),
-		RepositoryVisibility:         "public",
-		EnvironmentName:              "g01-public-canary-approval",
-		EnvironmentReviewerID:        74,
-		EnvironmentPreventSelfReview: true,
-		EnvironmentProtectedBranches: true,
-		EnvironmentBranchRef:         "refs/heads/main",
+		Version:                          3,
+		OrganizationID:                   101,
+		Workflow:                         a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + strings.Repeat("d", 40),
+		RepositoryVisibility:             "public",
+		EnvironmentName:                  "g01-public-canary-approval",
+		EnvironmentReviewerID:            74,
+		EnvironmentAdditionalReviewerIDs: []int64{75, 76},
+		EnvironmentPreventSelfReview:     true,
+		EnvironmentProtectedBranches:     true,
+		EnvironmentBranchRef:             "refs/heads/main",
 	}
 }
 
@@ -112,14 +113,14 @@ func TestAuthoritySplitAndPolicyRejection(t *testing.T) {
 }
 
 func TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval(t *testing.T) {
-	for _, fault := range []string{"", "private-installation", "private-current", "missing-visibility", "public-group-disabled", "default-group", "private-run", "no-approval", "wrong-reviewer", "self-review-enabled", "unprotected-branch"} {
+	for _, fault := range []string{"", "private-installation", "private-current", "missing-visibility", "public-group-disabled", "default-group", "private-run", "no-approval", "wrong-reviewer", "self-review-enabled", "unprotected-branch", "additional-reviewer", "multiple-approvers"} {
 		t.Run(fault, func(t *testing.T) {
 			a := approval()
 			calleeSHA := strings.Repeat("d", 40)
 			a.GroupPolicy = handoff.GroupPolicy{
 				Version: 3, OrganizationID: 101,
 				Workflow:             a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + calleeSHA,
-				RepositoryVisibility: "public", EnvironmentName: "g01-public-canary-approval", EnvironmentReviewerID: 74,
+				RepositoryVisibility: "public", EnvironmentName: "g01-public-canary-approval", EnvironmentReviewerID: 74, EnvironmentAdditionalReviewerIDs: []int64{75, 76},
 				EnvironmentPreventSelfReview: true, EnvironmentProtectedBranches: true, EnvironmentBranchRef: "refs/heads/main",
 			}
 			c := credentials(a)
@@ -150,16 +151,27 @@ func TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval(t *testing.
 					if fault == "unprotected-branch" {
 						protected = false
 					}
-					body = map[string]any{"id": 1001, "name": a.GroupPolicy.EnvironmentName, "protection_rules": []any{map[string]any{"type": "required_reviewers", "prevent_self_review": preventSelfReview, "reviewers": []any{map[string]any{"type": "User", "reviewer": map[string]any{"id": a.GroupPolicy.EnvironmentReviewerID}}}}, map[string]any{"type": "branch_policy"}}, "deployment_branch_policy": map[string]any{"protected_branches": protected, "custom_branch_policies": false}}
+					reviewers := []any{}
+					for _, reviewerID := range a.GroupPolicy.RequiredEnvironmentReviewerIDs() {
+						reviewers = append(reviewers, map[string]any{"type": "User", "reviewer": map[string]any{"id": reviewerID}})
+					}
+					body = map[string]any{"id": 1001, "name": a.GroupPolicy.EnvironmentName, "protection_rules": []any{map[string]any{"type": "required_reviewers", "prevent_self_review": preventSelfReview, "reviewers": reviewers}, map[string]any{"type": "branch_policy"}}, "deployment_branch_policy": map[string]any{"protected_branches": protected, "custom_branch_policies": false}}
 				case r.URL.Path == workflowRunAPIPath(a, a.WorkflowRunID)+"/approvals":
 					if fault == "no-approval" {
 						body = []any{}
 					} else {
-						reviewerID := a.GroupPolicy.EnvironmentReviewerID
+						reviewerID := int64(75)
 						if fault == "wrong-reviewer" {
-							reviewerID++
+							reviewerID = 77
 						}
-						body = []any{map[string]any{"state": "approved", "environments": []any{map[string]any{"id": 1001, "name": a.GroupPolicy.EnvironmentName}}, "user": map[string]any{"id": reviewerID}}}
+						approval := map[string]any{"state": "approved", "environments": []any{map[string]any{"id": 1001, "name": a.GroupPolicy.EnvironmentName}}, "user": map[string]any{"id": reviewerID}}
+						body = []any{approval}
+						if fault == "additional-reviewer" {
+							approval["user"] = map[string]any{"id": int64(76)}
+						}
+						if fault == "multiple-approvers" {
+							body = append(body.([]any), map[string]any{"state": "approved", "environments": []any{map[string]any{"id": 1001, "name": a.GroupPolicy.EnvironmentName}}, "user": map[string]any{"id": int64(76)}})
+						}
 					}
 				case r.URL.Path == "/installation/repositories":
 					if fault == "missing-visibility" {
@@ -184,8 +196,9 @@ func TestPublicFreePreflightRequiresPublicRepositoryGroupAndApproval(t *testing.
 			defer server.Close()
 			api := &SDKAPI{rest: server.Client(), baseURL: server.URL, approval: a, credentials: c}
 			err := api.Preflight(context.Background(), a)
-			if (err == nil) != (fault == "") {
-				t.Fatalf("public preflight accepted=%v want=%v", err == nil, fault == "")
+			wantAccepted := fault == "" || fault == "additional-reviewer" || fault == "multiple-approvers"
+			if (err == nil) != wantAccepted {
+				t.Fatalf("public preflight accepted=%v want=%v", err == nil, wantAccepted)
 			}
 		})
 	}

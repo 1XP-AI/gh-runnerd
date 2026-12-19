@@ -58,7 +58,7 @@ func (c controllerApproval) validate(a BrokerApproval, now time.Time) error {
 	if c.RetainScaleSet && ((c.GroupPolicy.Version != 2 && c.GroupPolicy.Version != 3) || c.WorkflowRunID <= 0 || c.WorkflowRef == "" || (a.Phase != "create" && a.Phase != "paired-terminal")) {
 		return errBroker
 	}
-	if c.GroupPolicy != a.GroupPolicy || !c.GroupPolicy.Valid(c.Organization+"/"+c.Repository, c.WorkflowPath) {
+	if !c.GroupPolicy.Equal(a.GroupPolicy) || !c.GroupPolicy.Valid(c.Organization+"/"+c.Repository, c.WorkflowPath) {
 		return errBroker
 	}
 	if c.ManagementScope != a.ManagementScope || (c.ManagementScope != "" && c.ManagementScope != organizationOnlyManagementScope) {
