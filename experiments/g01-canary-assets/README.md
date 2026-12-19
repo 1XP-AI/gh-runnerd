@@ -77,6 +77,34 @@ controller/broker or `g01-live`. Granting `id-token: write` alone therefore
 does not establish production workflow provenance, start the controller, or
 exercise Scale Set creation, ACK, acquisition, JIT, or drain.
 
+## Controller bootstrap and message transport
+
+An OIDC token requested from this self-hosted job is available only after the
+Scale Set has assigned and started its runner. It cannot authorize the Scale
+Set creation or JIT needed to start that same job. `id-token: write` is not a
+bootstrap signal, and adding an OIDC request step to the worker would not fix
+that ordering.
+
+The selected `actions/scaleset` v0.5.0 listener provides the inbound job path:
+its `JobAvailable` message carries the workflow run ID, runner request ID, and
+repository identity. The listener calls the `Scale` callback before
+`DeleteMessage`; the current G01 drain callback checks the exact run/repository
+and calls the App API run verifier before returning to the SDK ACK path
+(`experiments/g01-scaleset/livecanary/drain_driver.go`). This message is a
+candidate input, not authority by itself. The broker must compare it with a
+reviewed policy and independently observed run, workflow, group, and environment
+approval before ACK, acquisition, or JIT.
+
+This transport is not wired into an executable foreground broker. `g01-broker`
+is one-shot, its current approval/policy binds a fixed run ID, and public v3/v4
+controller handoff currently requires an OIDC admission callback before reading
+management credentials. The next offline implementation slice is a bounded
+foreground admission loop that consumes the Scale Set message, verifies the
+candidate run against the preapproved trust root and App API, and durably binds
+that exact run before ACK/acquisition. Trust-root provisioning, key custody,
+and live worker/runtime qualification remain separate gates. No workflow
+transport or canary execution is claimed by this design note.
+
 ---
 
 ## Archived private-target proposal — excluded from current scope
