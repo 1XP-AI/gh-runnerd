@@ -4620,3 +4620,69 @@ behavior. No runtime OIDC key request, token request, Scale Set, runner,
 credential, or host-service operation was performed. Public issuer metadata
 was consulted only to confirm the fixed discovery/JWKS URL values. Issue #1
 stays OPEN, Project #2 stays In progress, and the G01 Goal remains active.
+
+
+### Offline OIDC request capability and public admission policy — 2026-12-19
+
+`github_oidc_request.go` now validates the job-scoped Actions OIDC request
+capability, restricts its HTTPS endpoint to the Actions OIDC host pattern,
+requests only the fixed `gh-runnerd-g01-admission-v1` audience, and bounds the
+response. Redirects, preexisting audience parameters (including case aliases),
+invalid capability values, non-JSON/duplicate/trailing responses, and malformed
+compact tokens fail closed. `github_oidc_admission.go` derives expected claims
+from the exact approved public GroupPolicy v3 record, refreshes issuer keys
+before requesting a token, verifies the identity, and durably consumes `jti`
+before returning. Synthetic tests cover the claim policy, request construction,
+replay rejection, and environment capability parsing. GitHub documents that
+Actions jobs need `id-token: write` to request an OIDC token and exposes the
+request capability to the job ([OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)).
+
+This component is not connected to the executing broker path. The public
+reusable runner workflow and its job both currently declare `permissions: {}`;
+the caller proposal also declares `permissions: {}`. More importantly,
+`experiments/g02-auth/broker_process.go` launches `g01-live` with only
+`LANG=C` and `LC_ALL=C` (`invokeBrokerController`, `command.Env`), intentionally
+stripping inherited credentials and the Actions OIDC request capability. A
+production connection therefore needs a separately reviewed broker-mediated
+token handoff and an appropriately scoped caller job permission. No environment
+permission or subprocess inheritance was widened here. Until that handoff is
+implemented and reviewed, the admission pipeline is only exercised with
+synthetic key/token sources and must not be described as live admission.
+
+With Go 1.27.4 and caches under `/Volumes/worktree`, the current worktree passed:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^(TestGitHubOIDCPolicyFromApproval|TestAdmitGitHubActionsOIDCWithSyntheticSourcesConsumesBeforeReturn|TestReadGitHubActionsOIDCRequestCapabilityValidatesJobEnvironment|TestRequestGitHubActionsOIDCToken|TestValidateGitHubActionsOIDCTokenRequestURL|TestFetchGitHubActionsOIDCVerificationKeys|TestParseGitHubActionsOIDCJWKS|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+# PASS (1.011s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -count=1
+# PASS (38.102s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race ./livecanary -run '^(TestGitHubOIDCPolicyFromApproval|TestAdmitGitHubActionsOIDCWithSyntheticSourcesConsumesBeforeReturn|TestReadGitHubActionsOIDCRequestCapabilityValidatesJobEnvironment|TestRequestGitHubActionsOIDCToken|TestFetchGitHubActionsOIDCVerificationKeys|TestParseGitHubActionsOIDCJWKS|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+# PASS (2.120s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go vet ./livecanary
+# PASS
+```
+
+No live request, workflow permission, GitHub write, runner/Scale Set, credential,
+or host operation occurred. Conditional Scale Set deletion support and the
+broker-mediated OIDC handoff remain recorded follow-up work; neither changes
+this completed offline verification. Issue #1 remains OPEN, Project #2 remains
+In progress, and the G01 Goal remains active.

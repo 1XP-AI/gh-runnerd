@@ -25,6 +25,12 @@ const (
 // signing keys for each admission. It uses fixed HTTPS endpoints and the
 // system certificate roots; redirects and stale key fallback are rejected.
 func fetchGitHubActionsOIDCVerificationKeys(ctx context.Context) (map[string]*rsa.PublicKey, error) {
+	transport := newGitHubOIDCHTTPTransport()
+	defer transport.CloseIdleConnections()
+	return fetchGitHubActionsOIDCVerificationKeysWithTransport(ctx, transport)
+}
+
+func newGitHubOIDCHTTPTransport() *http.Transport {
 	transport := &http.Transport{
 		Proxy:                  http.ProxyFromEnvironment,
 		DialContext:            (&net.Dialer{Timeout: 2 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
@@ -37,8 +43,7 @@ func fetchGitHubActionsOIDCVerificationKeys(ctx context.Context) (map[string]*rs
 		MaxConnsPerHost:        2,
 		IdleConnTimeout:        30 * time.Second,
 	}
-	defer transport.CloseIdleConnections()
-	return fetchGitHubActionsOIDCVerificationKeysWithTransport(ctx, transport)
+	return transport
 }
 
 func fetchGitHubActionsOIDCVerificationKeysWithTransport(ctx context.Context, transport http.RoundTripper) (map[string]*rsa.PublicKey, error) {
