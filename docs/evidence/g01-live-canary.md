@@ -4866,6 +4866,30 @@ The first policy-schema test failed because the strict v3 decoder rejected the
 additional reviewer field. After implementation, the focused G02 policy and
 broker-observer tests and G01 controller preflight test passed with Go 1.27.4
 and caches under `/Volumes/worktree`. No live environment read, GitHub write,
-workflow dispatch, runner, credential, or host operation occurred. Exact
-current reviewer IDs still belong in the operator-approved policy instance;
-this local implementation does not change the environment or launch a canary.
+workflow dispatch, runner, credential, or host operation occurred. Reviewer
+IDs are recorded in the public environment readback above, but no current
+operator-approved policy file was read or updated. This local implementation
+does not change the environment or launch a canary.
+
+
+### Public OIDC immutable-subject contract readback — 2026-12-19
+
+Read-only `gh` readback reports public target `1XP-AI/gh-runnerd-public-canary`
+was created at `2026-12-18T06:51:46Z` with repository ID `1501663024`; the
+owner ID is `258160258`. Its OIDC customization endpoint returns
+`use_default=true`, `use_immutable_subject=true`, and no custom
+`include_claim_keys`. GitHub documents that repositories created after
+2026-07-15 use immutable owner/repository IDs in the `sub` claim, and lists
+`workflow_ref`, `workflow_sha`, `job_workflow_ref`, and `job_workflow_sha` as
+supported claims ([OIDC reference](https://docs.github.com/en/actions/reference/security/oidc),
+[reusable workflow claim semantics](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows)).
+
+The expected environment subject is therefore
+`repo:1XP-AI@258160258/gh-runnerd-public-canary@1501663024:environment:g01-public-canary-approval`.
+The local verifier constructs that immutable subject from the supplied v3
+approval's owner, repository and environment IDs and separately pins caller
+and reusable-callee workflow refs and SHAs. This closes the subject-format assumption for the
+read-back target. No workflow has requested a token, so actual issued claims,
+runtime permission propagation, and end-to-end token verification remain
+unobserved. The deployed workflows still use `permissions: {}`; inert OIDC
+successors remain local. No setting or workflow was changed.
