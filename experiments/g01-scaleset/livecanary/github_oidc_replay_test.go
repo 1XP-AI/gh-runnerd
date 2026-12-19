@@ -38,6 +38,18 @@ func TestVerifyAndConsumeGitHubActionsOIDCIdentityRejectsJTIReplayAfterRestart(t
 	if err != nil || identity.TokenID != "fixture-jti" {
 		t.Fatalf("consume verified identity: identity=%+v err=%v", identity, err)
 	}
+	firstEvents := journal.Events()
+	if len(firstEvents) != 1 || firstEvents[0].GitHubOIDC == nil {
+		t.Fatalf("consumed identity event missing: %+v", firstEvents)
+	}
+	originalTokenIDHash := firstEvents[0].GitHubOIDC.TokenIDSHA256
+	firstEvents[0].GitHubOIDC.TokenIDSHA256 = strings.Repeat("0", 64)
+	if got := journal.Events()[0].GitHubOIDC.TokenIDSHA256; got != originalTokenIDHash {
+		t.Fatal("mutating an Events snapshot changed the journal's replay record")
+	}
+	if _, err := verifyAndConsumeGitHubActionsOIDCIdentity(journal, firstToken, keys, policy, clock); err == nil {
+		t.Fatal("accepted the same token after a returned Events snapshot was mutated")
+	}
 
 	stored, err := os.ReadFile(filepath.Join(directory, "journal.jsonl"))
 	if err != nil || bytes.Contains(stored, []byte(firstToken)) || bytes.Contains(stored, []byte("fixture-jti")) {
@@ -107,6 +119,32 @@ func TestVerifyAndConsumeGitHubActionsOIDCIdentityRejectsPolicyApprovalMismatch(
 	}
 	if got := len(journal.Events()); got != 0 {
 		t.Fatalf("policy mismatch changed the journal: events=%d want=0", got)
+	}
+}
+
+func TestFileJournalAppendClonesGitHubOIDCConsumption(t *testing.T) {
+	now := time.Now().UTC()
+	approval := githubOIDCReplayApproval(testGitHubOIDCPolicy(), now)
+	journal, err := openTestJournal(t, privateDir(t), approval)
+	if err != nil {
+		t.Fatal("open private G01 journal:", err)
+	}
+	defer journal.Close()
+
+	consumption := githubOIDCConsumption{
+		TokenIDSHA256:  strings.Repeat("a", 64),
+		IdentitySHA256: strings.Repeat("b", 64),
+		RunID:          "70001",
+		RunAttempt:     "1",
+		WorkflowSHA:    strings.Repeat("c", 40),
+		JobWorkflowSHA: strings.Repeat("d", 40),
+	}
+	if err := journal.Append(Event{Kind: githubOIDCConsumedEventKind, GitHubOIDC: &consumption}); err != nil {
+		t.Fatal("append synthetic OIDC replay record:", err)
+	}
+	consumption.TokenIDSHA256 = strings.Repeat("0", 64)
+	if got := journal.Events()[0].GitHubOIDC.TokenIDSHA256; got != strings.Repeat("a", 64) {
+		t.Fatal("mutating the appended record changed the journal's replay state")
 	}
 }
 

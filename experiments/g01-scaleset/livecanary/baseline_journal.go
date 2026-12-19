@@ -116,6 +116,10 @@ func cloneEvent(e Event) Event {
 		x := *e.ControllerHandoff
 		e.ControllerHandoff = &x
 	}
+	if e.GitHubOIDC != nil {
+		x := *e.GitHubOIDC
+		e.GitHubOIDC = &x
+	}
 	if e.Authority != nil {
 		x := *e.Authority
 		x.Phases = slices.Clone(x.Phases)
