@@ -323,3 +323,20 @@ run was interrupted during a G01 paired-fixture race partition (exit 130);
 `make vuln` was not reached. This is an incomplete full gate, not a pass or a
 code failure. No GitHub Actions workflow was dispatched, and this candidate
 remains local with no PR.
+
+
+## Additional local vulnerability check — 2026-12-20
+
+After the full `make check` was interrupted, the pinned vulnerability target was
+run separately on local candidate `448883dc1bc5295eeb380defbff420a6fada4e13b`:
+
+```sh
+make vuln
+```
+
+`GOCACHE`, `GOMODCACHE`, and `GOTMPDIR` were redirected to an external work
+volume. The command exited 0 with `govulncheck v1.7.0`: it found no
+vulnerabilities that the code appears to call, and reported six vulnerabilities
+in required modules that the code does not appear to call. This standalone
+result does not complete the interrupted `make check`. No GitHub Actions
+workflow was dispatched.
