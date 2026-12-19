@@ -1,49 +1,53 @@
-# Inactive G01 workload assets
+# G01 canary workload assets
 
-## Current Free-plan scope — 2026-12-18
+## Current Free-plan scope — read back 2026-12-19
 
 The live-test target is the dedicated public `1XP-AI/gh-runnerd-public-canary`
 repository. `1XP-AI/gh-runnerd` remains the development repository. Private-
 repository canary execution is excluded because `1XP-AI` uses GitHub Free.
-The public test repository exists. Its reviewed reusable worker was merged in
-PR [#1](https://github.com/1XP-AI/gh-runnerd-public-canary/pull/1) at commit
-`ac8314209e98298285d8a38861fed9d7ec7eb584`; no caller or
-protection settings are installed.
+The public target's `main` is protected by active ruleset `29884877` at
+`0e00fcbe3a11706a518ab107a1d6246095c742e7`. It contains the reviewed manual
+caller and reusable worker. The caller invokes worker commit
+`ac8314209e98298285d8a38861fed9d7ec7eb584` by full SHA; both workflows are
+active, but the run inventory is empty.
 
-Keep the caller template and live configuration inert until independent review
-and separate authorization for live configuration. The public test repository
-contains the reviewed worker and will receive a caller only after its source is
-reviewed, keeping caller and callee identities within one repository as
-required by the current G01 policy model. The development repository keeps the
-canonical worker source and an inert caller template; it must not host an
-active canary caller. Both jobs must check the
-public test repository, protected `main`, exact caller path and SHA via
-`G01_PUBLIC_CALLER_SHA`, actor ID `927149`, and first run attempt. The caller
-must pin the test repository's worker to a full commit SHA. The worker waits on
-`g01-public-canary-approval` and uses existing non-Default runner group #3
-(`gh-runnerd-canary`).
+Read-only `gh` checks confirm group #3 (`gh-runnerd-canary`) selects only the
+public target, allows public repositories, restricts jobs to
+`.github/workflows/canary-public-runner.yml@ac8314209e98298285d8a38861fed9d7ec7eb584`,
+and has zero runners. Default group #1 remains `visibility: all`, with public
+repositories disabled and workflow restrictions disabled; its runner inventory
+contains one runner. No group setting was changed in this readback.
+
+Environment `g01-public-canary-approval` requires reviewers `1xCL`, `sxk0160`,
+and `TedChun3`, prevents self-review, and allows only `main`. Repository
+variable `G01_PUBLIC_CALLER_SHA` matches the protected `main` SHA above.
+Installation `159941845` for `1xp-gh-runnerd-test` reports selected-repository
+mode and permissions `metadata: read`, `actions: write`, and
+`organization_self_hosted_runners: write`. The user confirmed saving only the
+public test repository in that selection. The installation-repository API
+still returns 403 without the `user` scope; no additional scope was requested.
 
 The canonical worker source is
 `.github/workflows/canary-public-runner.yml`. The test repository's worker at
 `ac8314209e98298285d8a38861fed9d7ec7eb584` was read back with `gh`; its Git blob
 is `b2dc0819a8632bab6c75de72453f5c2ee5ae40f1` and its bytes match this source.
-The inert caller template pins that exact full commit SHA. Add the caller to the
-test repository only after its source is reviewed. Then set
-`G01_PUBLIC_CALLER_SHA` to the commit containing that caller and update it
-whenever the caller changes. The worker has no checkout, external action,
-secret reference, or network command; it checks the disposable ARM64 runner and
-emits a bounded heartbeat.
+The development repository keeps the canonical worker source and inert caller
+templates; it must not host an active canary caller. The deployed caller checks
+the exact repository, protected `main`, caller path and SHA, actor ID `927149`,
+and first run attempt. The reusable worker repeats the identity checks, waits on
+`g01-public-canary-approval`, and uses group #3. It has no checkout, external
+action, secret reference, or network command; it checks a disposable ARM64
+runner and emits a bounded heartbeat.
 
-Before any separately authorized canary, configure protected `main`, the
-required-reviewer environment, the caller SHA variable, and the App installation
-for the public test repository. Configure only group #3 to select
-`1XP-AI/gh-runnerd-public-canary`, allow public repositories, and restrict jobs
-to the exact worker workflow SHA in that repository. Limit the App installation
-to the test repository and exclude the development repository and private
-canary. If Free blocks the group change, stop without upgrading, creating a
-group, or changing Default #1. No group, ruleset, environment, variable,
-runner, Scale Set, credential, host service, or workflow dispatch was changed
-while adding the inert worker.
+This installed worker is an admission/runtime smoke for an already registered
+runner. It does not call the Scale Set SDK or management APIs, create a runner
+or JIT configuration, or exercise acquisition, ACK, or drain. The canary has
+not run; no runner is registered in group #3. Do not dispatch until production
+provenance/trust roots, broker-only execution, conditional cleanup, trusted
+runtime/isolation/resource qualification, and separate concrete authorization
+for the exact live experiment are resolved. No workflow, runner, JIT
+configuration, credential, host service, or group setting was changed during
+this readback.
 
 ---
 
