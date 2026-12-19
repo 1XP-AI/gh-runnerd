@@ -4293,3 +4293,30 @@ Scale Set service was called. This closes only the older-release source check;
 provider-side atomic deletion and live cleanup remain unverified, so production
 cleanup stays quarantined. Issue #1 remains OPEN and Project #2 remains In
 progress.
+
+
+### Public canary protection and runner readback — 2026-12-19
+
+Fresh read-only `gh` checks reconcile the branch-protection endpoints and
+confirm the current public target state:
+
+- `GET /repos/1XP-AI/gh-runnerd-public-canary/branches/main` reports
+  `protected: true` at `0e00fcbe3a11706a518ab107a1d6246095c742e7`. The classic
+  `/branches/main/protection` endpoint returns 404 because this repository
+  uses active ruleset #29884877 (`Protect G01 public canary main`), targeting
+  `~DEFAULT_BRANCH`; the ruleset requires a pull request, one approval, latest
+  push approval and resolved review threads. The 404 does not indicate an
+  unprotected branch.
+- Environment `g01-public-canary-approval` has required reviewers and its
+  deployment-branch-policy endpoint returns only `main`.
+- Runner group #3 remains selected-only, allows public repositories, and lists
+  only
+  `1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@ac8314209e98298285d8a38861fed9d7ec7eb584`.
+  Its runner inventory is empty (`total_count: 0`). Both canary workflows are
+  active, but `gh run list` returns no runs.
+
+No workflow was dispatched and no runner, Scale Set, credential, App setting,
+repository policy or host service was changed. The repository branch and
+approval configuration are present, but runtime admission, Scale Set/JIT,
+acquisition, drain and trusted-runtime behavior remain unobserved. Issue #1
+stays OPEN and Project #2 stays In progress.
