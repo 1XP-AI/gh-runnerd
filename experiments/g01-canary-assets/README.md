@@ -195,60 +195,49 @@ actor/path/ref checks do not bind an immutable caller commit. At the time, the
 alternative below had not been authorized for installation or execution. The
 current public test target is defined in the scope section above.
 
-### Dedicated public test repository — offline configuration candidate
+### Public test target and remaining qualification — read back 2026-12-19
 
-The caller and reusable worker must both live in the separate public
+The caller and reusable worker are deployed in the separate public
 `1XP-AI/gh-runnerd-public-canary` test repository. The development repository
-contains the reviewed worker source and an inert caller template only. Keeping
-caller and callee in the test repository preserves the current G01 policy
-contract, which binds them to one repository. Versioned broker and Scale Set
-policies admit this profile only when the target and dedicated group are
-public-enabled, caller and callee SHAs match their approvals, and the exact
-required-reviewer environment has approved the run. Offline fixtures do not
-verify live GitHub configuration.
+contains the canonical worker source and inert caller templates. Keeping both
+deployed workflows in the test repository satisfies the current G01 policy
+contract, which binds caller and callee to one repository. Exact current
+settings and readback are recorded in
+[`docs/evidence/g01-live-canary.md`](../../docs/evidence/g01-live-canary.md).
 
-Before any installation or dispatch, the proposed route requires all of the
-following:
+Read-only checks verify the ruleset, selected-only public runner group, exact
+reusable-worker SHA, required-reviewer environment and caller SHA variable. The
+App installation metadata is verified; the user confirmed its selected
+repository is only the public test target, while the API endpoint to enumerate
+those repositories is unavailable without the `user` scope. Group #3 has no
+registered runners and the workflow run inventory is empty. Default group #1
+was not changed.
 
-1. An active ruleset on the public repository's `main` that requires a reviewed
-   pull request. Verify that `github.ref_protected` is true on the exact caller
-   run. GitHub Free supports rulesets for public repositories.
-2. Reconfigure existing non-Default group #3 (`gh-runnerd-canary`); do not
-   create an organization group. Keep `Default` #1 unchanged. Select only
-   `1XP-AI/gh-runnerd-public-canary`, enable public-repository access, retain
-   workflow restrictions, and allow only
-   `1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@<full SHA>`.
-   Remove the private `1XP-AI/gh-runnerd-canary` repository. Do not register a
-   runner until the group and workflow policy have been independently reviewed.
-3. A configured `g01-public-canary-approval` environment with required
-   reviewers. The YAML reference alone does not create an approval gate.
-4. Limit the existing `1xp-gh-runnerd-test` App installation's repository
-   access to the public test repository; exclude both the development repository
-   and private `gh-runnerd-canary`. Keep the App out of workflow dispatch.
-5. The trusted controller must bind the exact caller SHA, run ID, actor, callee
-   path/SHA, and first attempt before the canary job can reach the Scale Set.
-   Keep all App credentials in the controller; workflows receive none.
-6. Keep pull-request validation on hosted runners. The caller is
-   `workflow_dispatch` only. Its worker requires the protected `main` ref,
-   exact caller path/SHA, approved actor, and first attempt.
+The deployed caller is `workflow_dispatch` only and statically checks the public
+repository, protected `main`, caller path/SHA, actor ID and first attempt. Its
+worker repeats the identity checks and waits for the required-reviewer
+environment. Runtime `github.ref_protected` and the runner environment have not
+been observed in a run. Pull-request validation stays on hosted runners.
 
-GitHub warns that self-hosted runners should almost never be used for public
-repositories because untrusted pull-request code can compromise a persistent
-runner. The selected-repository group, single reusable-workflow allowlist,
-protected `main`, and dispatch-only caller reduce exposure but do not provide
-hostile-code isolation. If these controls cannot be established and verified,
-do not use this route. The test repository contains only the reviewed
-`workflow_call` worker described above; no caller, ruleset, environment,
-variable, App access, runner, Scale Set or group policy has been configured.
-No workflow was dispatched. Default #1 remains untouched.
+The worker is an admission/runtime smoke for an already registered runner. It
+does not call the Scale Set SDK or management APIs, create a runner or JIT
+configuration, or test ACK, acquisition or drain. Before any Scale Set/JIT
+canary, the trusted controller must authenticate caller provenance and trust
+roots, bind the exact caller SHA, run ID, actor, callee path/SHA and first
+attempt before remote effects, and keep App credentials in the controller.
+Provider-side conditional cleanup and trusted runtime/isolation/resource
+qualification remain open. Public self-hosted execution has security risks;
+the selected-repository group, single-workflow allowlist, protected branch and
+dispatch-only caller reduce exposure but do not prove hostile-code isolation.
+Do not register a runner or dispatch until those gates and separate concrete
+authorization for the exact experiment are satisfied. No workflow was
+dispatched; Default #1 remains untouched.
 
 The focused offline contract tests cover repository separation, workflow pins,
-repository visibility, public runner-group admission, environment reviewer
-configuration, self-review rejection, branch policy, exact approval identity,
-and caller/callee provenance. They do not verify live branch protection,
-runner-group settings, environment state, actor identity, production trust
-roots, runtime isolation, or canary behavior. Independent review remains
-required before treating this candidate as ready.
+public runner-group admission, environment reviewer configuration, self-review
+rejection, branch policy, approval identity and caller/callee provenance. They
+do not verify live provider behavior, runtime identity, isolation or canary
+execution.
 
 Sources: [public repository ruleset availability](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets),
 [runner group repository and workflow restrictions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access),
