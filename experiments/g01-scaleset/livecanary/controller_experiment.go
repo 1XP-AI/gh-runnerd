@@ -95,7 +95,8 @@ func runControllerExperimentOwned(parent context.Context, files PairedTerminalFi
 }
 
 func controllerExperimentRequiresGitHubOIDCAdmission(selected controllerExperimentSelection, mode string) bool {
-	return mode == "controller" && selected.approval.GroupPolicy.AllowsPublicRepositories() && selected.policy.Version == 3 && selected.policy.Source == handoff.ReusableCalleeSource
+	return mode == "controller" && selected.approval.GroupPolicy.AllowsPublicRepositories() &&
+		(selected.policy.Version == 3 || selected.policy.Version == 4) && selected.policy.Source == handoff.ReusableCalleeSource
 }
 
 func runControllerExperimentOwnedWithOIDCAdmission(parent context.Context, files PairedTerminalFiles, mode, phase string, control, input *os.File, selected controllerExperimentSelection, oidcAdmission githubOIDCAdmissionFunc) error {

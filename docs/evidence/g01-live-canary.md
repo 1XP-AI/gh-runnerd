@@ -4893,3 +4893,41 @@ read-back target. No workflow has requested a token, so actual issued claims,
 runtime permission propagation, and end-to-end token verification remain
 unobserved. The deployed workflows still use `permissions: {}`; inert OIDC
 successors remain local. No setting or workflow was changed.
+
+
+### Public v4/v3 controller OIDC admission guard — 2026-12-19
+
+Deep review found a version mismatch in the controller's OIDC gate. The
+selector accepts `PublicPolicy` versions 3 and 4, while the valid public
+Free-plan profile is `PublicPolicy v4` with `GroupPolicy v3`. The guard checked
+only `PublicPolicy v3`, so the accepted public v4/v3 controller path could
+reach the credential read without OIDC admission.
+
+Added a regression test for the valid v4/v3 combination. It first failed with
+`valid public v4/v3 reusable controller did not require job-scoped OIDC
+admission`. The guard now requires admission for controller mode, the public
+GroupPolicy v3 profile, reusable-callee source, and either supported public
+policy version. Legacy/private profiles and paired-terminal mode remain
+outside this OIDC gate.
+
+From `experiments/g01-scaleset`, with Go 1.27.4 and caches under
+`/Volumes/worktree/.cache`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^TestControllerExperimentRequiresOIDCForPublicV4ReusableController$' -count=1
+# FAIL before implementation: public v4/v3 did not require OIDC admission
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestControllerExperimentRequiresOIDCForPublicV4ReusableController|TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead)$' -count=1
+# PASS (0.329s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race ./livecanary -run '^(TestControllerExperimentRequiresOIDCForPublicV4ReusableController|TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead)$' -count=1
+# PASS (1.384s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -count=1
+# PASS (33.099s)
+```
+
+No OIDC token was requested and no workflow, GitHub setting, runner,
+credential, Scale Set, or host service was changed. This closes the local
+version-selection bypass; live token issuance, exact source review, runtime
+qualification, and canary execution remain unobserved or deferred.

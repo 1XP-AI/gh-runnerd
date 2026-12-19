@@ -252,22 +252,23 @@ func TestControllerExperimentV3CreateCrossesProcessBoundary(t *testing.T) {
 	}
 }
 
-func TestControllerExperimentRequiresOIDCOnlyForPublicV3ReusableController(t *testing.T) {
+func TestControllerExperimentRequiresOIDCForPublicV4ReusableController(t *testing.T) {
 	selected := controllerExperimentSelection{
-		policy:   handoff.PublicPolicy{Version: 3, Source: handoff.ReusableCalleeSource},
+		policy:   handoff.PublicPolicy{Version: 4, Source: handoff.ReusableCalleeSource},
 		approval: Approval{GroupPolicy: handoff.GroupPolicy{Version: 3, RepositoryVisibility: "public"}},
 	}
 	if !controllerExperimentRequiresGitHubOIDCAdmission(selected, "controller") {
-		t.Fatal("public v3 reusable controller did not require job-scoped OIDC admission")
+		t.Fatal("valid public v4/v3 reusable controller did not require job-scoped OIDC admission")
 	}
 	for name, mutate := range map[string]func(*controllerExperimentSelection, *string){
 		"legacy group": func(s *controllerExperimentSelection, _ *string) { s.approval.GroupPolicy.Version = 2 },
 		"private group": func(s *controllerExperimentSelection, _ *string) {
 			s.approval.GroupPolicy.RepositoryVisibility = "private"
 		},
-		"legacy policy": func(s *controllerExperimentSelection, _ *string) { s.policy.Version = 2 },
-		"other source":  func(s *controllerExperimentSelection, _ *string) { s.policy.Source = "github-rest-workflow-v1" },
-		"paired mode":   func(_ *controllerExperimentSelection, mode *string) { *mode = "paired-terminal" },
+		"legacy policy":      func(s *controllerExperimentSelection, _ *string) { s.policy.Version = 2 },
+		"unsupported policy": func(s *controllerExperimentSelection, _ *string) { s.policy.Version = 5 },
+		"other source":       func(s *controllerExperimentSelection, _ *string) { s.policy.Source = "github-rest-workflow-v1" },
+		"paired mode":        func(_ *controllerExperimentSelection, mode *string) { *mode = "paired-terminal" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, mode := selected, "controller"
