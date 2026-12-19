@@ -24,11 +24,11 @@ const (
 	maxGitHubOIDCLifetime = 10 * time.Minute
 )
 
-// GitHubOIDCPolicy binds one approved public canary job. Its values come from
+// githubOIDCPolicy binds one approved public canary job. Its values come from
 // reviewed configuration; this type does not discover or infer authority from
 // token claims. Subject uses GitHub's immutable owner/repository ID format and
 // the named environment.
-type GitHubOIDCPolicy struct {
+type githubOIDCPolicy struct {
 	Audience             string
 	Subject              string
 	RepositoryOwner      string
@@ -52,10 +52,10 @@ type GitHubOIDCPolicy struct {
 	MaxTokenLifetime     time.Duration
 }
 
-// GitHubOIDCIdentity contains only verified identity claims. TokenID must be
+// githubOIDCIdentity contains only verified identity claims. TokenID must be
 // consumed by durable replay state before any protected effect; this function
 // is stateless and does not prevent reuse of the same valid token.
-type GitHubOIDCIdentity struct {
+type githubOIDCIdentity struct {
 	Issuer               string
 	Audience             string
 	Subject              string
@@ -82,22 +82,22 @@ type GitHubOIDCIdentity struct {
 	ExpiresAt            time.Time
 }
 
-// VerifyGitHubActionsOIDCIdentity verifies an RS256 GitHub Actions OIDC token
+// verifyGitHubActionsOIDCIdentity verifies an RS256 GitHub Actions OIDC token
 // against keys that the caller has already obtained and trusted. It performs
 // no discovery, network access, token request, credential handling, or replay
 // accounting. A production caller must source/rotate the keys from a reviewed
 // issuer trust policy and durably consume TokenID before protected effects.
-func VerifyGitHubActionsOIDCIdentity(token string, trustedKeys map[string]*rsa.PublicKey, policy GitHubOIDCPolicy, now time.Time) (GitHubOIDCIdentity, error) {
+func verifyGitHubActionsOIDCIdentity(token string, trustedKeys map[string]*rsa.PublicKey, policy githubOIDCPolicy, now time.Time) (githubOIDCIdentity, error) {
 	if len(token) == 0 || len(token) > maxGitHubOIDCTokenBytes || now.IsZero() || !policy.valid() {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	first := strings.IndexByte(token, '.')
 	if first < 1 {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	relativeSecond := strings.IndexByte(token[first+1:], '.')
 	if relativeSecond < 1 || strings.IndexByte(token[first+1+relativeSecond+1:], '.') >= 0 {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	second := first + 1 + relativeSecond
 	encodedHeader, encodedClaims, encodedSignature := token[:first], token[first+1:second], token[second+1:]
@@ -105,49 +105,49 @@ func VerifyGitHubActionsOIDCIdentity(token string, trustedKeys map[string]*rsa.P
 	claimsBytes, okClaims := decodeGitHubOIDCPart(encodedClaims, maxGitHubOIDCPartBytes)
 	signature, okSignature := decodeGitHubOIDCPart(encodedSignature, maxGitHubOIDCPartBytes)
 	if !okHeader || !okClaims || !okSignature {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	var header map[string]json.RawMessage
 	if DecodeStrict(headerBytes, &header) != nil || header == nil {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	for name := range header {
 		if name != "alg" && name != "typ" && name != "kid" && name != "x5t" {
-			return GitHubOIDCIdentity{}, ErrApproval
+			return githubOIDCIdentity{}, ErrApproval
 		}
 	}
 	algorithm, errAlgorithm := decodeGitHubOIDCStringClaim(header["alg"], 32)
 	tokenType, errType := decodeGitHubOIDCStringClaim(header["typ"], 32)
 	keyID, errKeyID := decodeGitHubOIDCStringClaim(header["kid"], 256)
 	if errAlgorithm != nil || errType != nil || errKeyID != nil || algorithm != "RS256" || tokenType != "JWT" {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	if thumbprint, ok := header["x5t"]; ok {
 		if _, err := decodeGitHubOIDCStringClaim(thumbprint, 256); err != nil {
-			return GitHubOIDCIdentity{}, ErrApproval
+			return githubOIDCIdentity{}, ErrApproval
 		}
 	}
 	key := trustedKeys[keyID]
 	if !validGitHubOIDCSigningKey(key) || len(signature) != (key.N.BitLen()+7)/8 {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	signed := token[:second]
 	digest := sha256.Sum256([]byte(signed))
 	if rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], signature) != nil {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	var claims map[string]json.RawMessage
 	if DecodeStrict(claimsBytes, &claims) != nil || claims == nil {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	identity, err := decodeGitHubOIDCIdentity(claims)
 	if err != nil || !identity.matches(policy, now) {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	return identity, nil
 }
 
-func decodeGitHubOIDCIdentity(claims map[string]json.RawMessage) (GitHubOIDCIdentity, error) {
+func decodeGitHubOIDCIdentity(claims map[string]json.RawMessage) (githubOIDCIdentity, error) {
 	stringClaim := func(name string) (string, error) {
 		raw, ok := claims[name]
 		if !ok {
@@ -168,9 +168,9 @@ func decodeGitHubOIDCIdentity(claims map[string]json.RawMessage) (GitHubOIDCIden
 	}
 	audience, err := decodeGitHubOIDCAudience(claims["aud"])
 	if err != nil {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
-	var identity GitHubOIDCIdentity
+	var identity githubOIDCIdentity
 	identity.Audience = audience
 	fields := []struct {
 		name string
@@ -190,21 +190,21 @@ func decodeGitHubOIDCIdentity(claims map[string]json.RawMessage) (GitHubOIDCIden
 	for _, field := range fields {
 		value, e := stringClaim(field.name)
 		if e != nil {
-			return GitHubOIDCIdentity{}, ErrApproval
+			return githubOIDCIdentity{}, ErrApproval
 		}
 		*field.to = value
 	}
 	issued, err := numberClaim("iat")
 	if err != nil {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	notBefore, err := numberClaim("nbf")
 	if err != nil {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	expires, err := numberClaim("exp")
 	if err != nil {
-		return GitHubOIDCIdentity{}, ErrApproval
+		return githubOIDCIdentity{}, ErrApproval
 	}
 	identity.IssuedAt = time.Unix(issued, 0).UTC()
 	identity.NotBefore = time.Unix(notBefore, 0).UTC()
@@ -250,7 +250,7 @@ func validGitHubOIDCSigningKey(key *rsa.PublicKey) bool {
 	return key != nil && key.N != nil && key.N.Sign() > 0 && key.N.Bit(0) == 1 && key.N.BitLen() >= 2048 && key.N.BitLen() <= 8192 && key.E >= 3 && key.E <= (1<<31)-1 && key.E%2 == 1
 }
 
-func (p GitHubOIDCPolicy) valid() bool {
+func (p githubOIDCPolicy) valid() bool {
 	if !validOIDCString(p.Audience, 512) || !validOIDCString(p.RepositoryOwner, 100) || !component.MatchString(p.RepositoryOwner) || !validOIDCString(p.Repository, 205) || !validOIDCPositiveDecimal(p.RepositoryOwnerID) || !validOIDCPositiveDecimal(p.RepositoryID) || p.RepositoryVisibility != "public" || p.EventName != "workflow_dispatch" || p.RunnerEnvironment != "self-hosted" || p.RunAttempt != "1" || !validOIDCPositiveDecimal(p.ActorID) || !validOIDCPositiveDecimal(p.RunID) || !validOIDCPositiveDecimal(p.RunAttempt) || !validOIDCString(p.Environment, 100) || !component.MatchString(p.Environment) || !validOIDCString(p.Subject, 512) || !sha.MatchString(p.SHA) || p.SHA != p.WorkflowSHA || !sha.MatchString(p.WorkflowSHA) || !sha.MatchString(p.JobWorkflowSHA) || !handoffValidBranchRef(p.Ref) || p.MaxTokenAge <= 0 || p.MaxTokenAge > maxGitHubOIDCAge || p.MaxTokenLifetime <= 0 || p.MaxTokenLifetime > maxGitHubOIDCLifetime {
 		return false
 	}
@@ -265,7 +265,7 @@ func (p GitHubOIDCPolicy) valid() bool {
 	return true
 }
 
-func (identity GitHubOIDCIdentity) matches(policy GitHubOIDCPolicy, now time.Time) bool {
+func (identity githubOIDCIdentity) matches(policy githubOIDCPolicy, now time.Time) bool {
 	if identity.Issuer != githubActionsOIDCIssuer || identity.Audience != policy.Audience || identity.Subject != policy.Subject ||
 		identity.RepositoryOwner != policy.RepositoryOwner || identity.RepositoryOwnerID != policy.RepositoryOwnerID ||
 		identity.Repository != policy.Repository || identity.RepositoryID != policy.RepositoryID || identity.RepositoryVisibility != policy.RepositoryVisibility ||

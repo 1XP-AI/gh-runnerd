@@ -23,7 +23,7 @@ func TestVerifyGitHubActionsOIDCIdentityBindsImmutablePublicCallee(t *testing.T)
 	claims := testGitHubOIDCClaims(policy, now)
 	token := signGitHubOIDCToken(t, key, `{"alg":"RS256","typ":"JWT","kid":"fixture-key"}`, claims)
 
-	identity, err := VerifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, policy, now)
+	identity, err := verifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, policy, now)
 	if err != nil {
 		t.Fatalf("verify exact identity: %v", err)
 	}
@@ -32,7 +32,7 @@ func TestVerifyGitHubActionsOIDCIdentityBindsImmutablePublicCallee(t *testing.T)
 	}
 	claims["aud"] = []string{policy.Audience}
 	token = signGitHubOIDCToken(t, key, `{"alg":"RS256","typ":"JWT","kid":"fixture-key"}`, claims)
-	if _, err := VerifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, policy, now); err != nil {
+	if _, err := verifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, policy, now); err != nil {
 		t.Fatalf("verify exact single-entry audience array: %v", err)
 	}
 }
@@ -77,7 +77,7 @@ func TestVerifyGitHubActionsOIDCIdentityRejectsMismatchedAuthorityClaims(t *test
 			claims := cloneGitHubOIDCClaims(t, base)
 			claims[tc.claim] = tc.value
 			token := signGitHubOIDCToken(t, key, `{"alg":"RS256","typ":"JWT","kid":"fixture-key"}`, claims)
-			if _, err := VerifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, policy, now); err == nil {
+			if _, err := verifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, policy, now); err == nil {
 				t.Fatalf("accepted mismatched %s claim", tc.claim)
 			}
 		})
@@ -112,7 +112,7 @@ func TestVerifyGitHubActionsOIDCIdentityRejectsInvalidSignatureAndJOSEHeader(t *
 		{name: "remote key reference", token: signGitHubOIDCToken(t, key, `{"alg":"RS256","typ":"JWT","kid":"fixture-key","jku":"https://attacker.invalid/keys"}`, claims), keys: map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := VerifyGitHubActionsOIDCIdentity(tc.token, tc.keys, policy, now); err == nil {
+			if _, err := verifyGitHubActionsOIDCIdentity(tc.token, tc.keys, policy, now); err == nil {
 				t.Fatal("accepted invalid signature or JOSE header")
 			}
 		})
@@ -144,7 +144,7 @@ func TestVerifyGitHubActionsOIDCIdentityEnforcesFreshnessAndShape(t *testing.T) 
 			claims := cloneGitHubOIDCClaims(t, base)
 			tc.mutate(claims)
 			token := signGitHubOIDCToken(t, key, `{"alg":"RS256","typ":"JWT","kid":"fixture-key"}`, claims)
-			if _, err := VerifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, policy, now); err == nil {
+			if _, err := verifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, policy, now); err == nil {
 				t.Fatal("accepted invalid timestamp or missing claim")
 			}
 		})
@@ -152,22 +152,22 @@ func TestVerifyGitHubActionsOIDCIdentityEnforcesFreshnessAndShape(t *testing.T) 
 
 	invalidPolicies := []struct {
 		name   string
-		mutate func(*GitHubOIDCPolicy)
+		mutate func(*githubOIDCPolicy)
 	}{
-		{name: "no audience", mutate: func(p *GitHubOIDCPolicy) { p.Audience = "" }},
-		{name: "not immutable subject", mutate: func(p *GitHubOIDCPolicy) {
+		{name: "no audience", mutate: func(p *githubOIDCPolicy) { p.Audience = "" }},
+		{name: "not immutable subject", mutate: func(p *githubOIDCPolicy) {
 			p.Subject = "repo:1XP-AI/gh-runnerd-public-canary:environment:g01-public-canary-approval"
 		}},
-		{name: "caller workflow and run SHA differ", mutate: func(p *GitHubOIDCPolicy) { p.SHA = strings.Repeat("d", 40) }},
-		{name: "not first attempt", mutate: func(p *GitHubOIDCPolicy) { p.RunAttempt = "2" }},
-		{name: "overlong age", mutate: func(p *GitHubOIDCPolicy) { p.MaxTokenAge = time.Hour }},
+		{name: "caller workflow and run SHA differ", mutate: func(p *githubOIDCPolicy) { p.SHA = strings.Repeat("d", 40) }},
+		{name: "not first attempt", mutate: func(p *githubOIDCPolicy) { p.RunAttempt = "2" }},
+		{name: "overlong age", mutate: func(p *githubOIDCPolicy) { p.MaxTokenAge = time.Hour }},
 	}
 	for _, tc := range invalidPolicies {
 		t.Run("policy/"+tc.name, func(t *testing.T) {
 			badPolicy := policy
 			tc.mutate(&badPolicy)
 			token := signGitHubOIDCToken(t, key, `{"alg":"RS256","typ":"JWT","kid":"fixture-key"}`, base)
-			if _, err := VerifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, badPolicy, now); err == nil {
+			if _, err := verifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, badPolicy, now); err == nil {
 				t.Fatal("accepted invalid identity policy")
 			}
 		})
@@ -198,7 +198,7 @@ func TestVerifyGitHubActionsOIDCIdentityRejectsDuplicateAndNoncanonicalJSON(t *t
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			token := signGitHubOIDCBytes(t, key, tc.header, tc.payload)
-			if _, err := VerifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, policy, now); err == nil {
+			if _, err := verifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, policy, now); err == nil {
 				t.Fatal("accepted duplicate JSON member")
 			}
 		})
@@ -206,14 +206,14 @@ func TestVerifyGitHubActionsOIDCIdentityRejectsDuplicateAndNoncanonicalJSON(t *t
 
 	good := signGitHubOIDCBytes(t, key, header, claims)
 	for _, token := range []string{good + ".extra", "=" + good, good[:len(good)-1] + "="} {
-		if _, err := VerifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, policy, now); err == nil {
+		if _, err := verifyGitHubActionsOIDCIdentity(token, map[string]*rsa.PublicKey{"fixture-key": &key.PublicKey}, policy, now); err == nil {
 			t.Fatal("accepted noncompact or noncanonical JWT")
 		}
 	}
 }
 
-func testGitHubOIDCPolicy() GitHubOIDCPolicy {
-	return GitHubOIDCPolicy{
+func testGitHubOIDCPolicy() githubOIDCPolicy {
+	return githubOIDCPolicy{
 		Audience:        "gh-runnerd-g01-admission-v1",
 		Subject:         "repo:1XP-AI@12345/gh-runnerd-public-canary@67890:environment:g01-public-canary-approval",
 		RepositoryOwner: "1XP-AI", RepositoryOwnerID: "12345",
@@ -230,7 +230,7 @@ func testGitHubOIDCPolicy() GitHubOIDCPolicy {
 	}
 }
 
-func testGitHubOIDCClaims(policy GitHubOIDCPolicy, now time.Time) map[string]any {
+func testGitHubOIDCClaims(policy githubOIDCPolicy, now time.Time) map[string]any {
 	return map[string]any{
 		"iss": "https://token.actions.githubusercontent.com", "aud": policy.Audience,
 		"sub": policy.Subject, "repository": policy.Repository,
