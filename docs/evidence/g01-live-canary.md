@@ -5301,3 +5301,25 @@ No live provider, runner, Scale Set, credential request or host service was
 used. The remaining broker-only custody and runtime gates stay recorded while
 safe offline work continues; Issue #1 remains OPEN and Project #2 remains In
 progress.
+
+### Worker create-request credential separation — 2026-12-20
+
+Extended the tagged paired controller/worker fixture to capture the actual
+synthetic Docker create request. `TestPairedBaselineActualJournalsExecuteAndCollect`
+now requires the request's `Env` to contain only
+`ACTIONS_RUNNER_INPUT_JITCONFIG`, and checks that the body contains neither
+`GITHUB_TOKEN` nor the controller's installation and workflow-verification
+tokens. The same test exercises the paired Scale Set listener, JIT result,
+worker request, and credential-free journals through the local HTTP/Unix-socket
+fixtures.
+
+```sh
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -tags=g01_pair_fixture ./livecanary -run '^TestPairedBaselineActualJournalsExecuteAndCollect$' -count=1
+```
+
+Result: pass (`35.745s`). This is offline create-request evidence. It does not
+verify the environment inside a real runner process or provide isolation from
+hostile code; the installation token still reaches the trusted controller.
+No real Docker daemon, runner, Scale Set, credential request, or host service
+was used. Issue #1 remains OPEN and Project #2 remains In progress.
