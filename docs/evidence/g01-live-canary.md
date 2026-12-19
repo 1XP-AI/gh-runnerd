@@ -5,18 +5,18 @@ public test repository `1XP-AI/gh-runnerd-public-canary` under GitHub Free. The
 development repository `1XP-AI/gh-runnerd` is not the test target.
 Private-repository tests are excluded.
 The private-target records below are historical evidence and do not define
-current acceptance. The current public-only readiness state and missing
-configuration are recorded in the final dated section.
+current acceptance. The current public-only readiness state and remaining gates
+are recorded in the final dated sections.
 
 Status: **not run; public execution still needs explicit authorization for the
 named environment and reviewed immutable harness/workflow commit**. Registering
 live resources, minting JIT and running workflows require that authorization.
 Do not count offline fixture results as live acceptance for the checklist below.
 
-Current public caller-bound workflow proposal and runner-group readback are
-recorded in the final dated section. The public test repository has no caller
-or canary run; dedicated group #3 has zero runners. This document does not
-authorize execution.
+The public test repository has a manual caller and reusable runner workflow,
+but no canary run; dedicated group #3 has zero runners. The App selection is
+user-confirmed and not independently API-verified. Current readback is recorded
+in the final dated section. This document does not authorize execution.
 
 A separate [tagged controller phase driver](g01-live-driver.md) now provides a
 reviewable executable for bounded controller operations. It has not run live and
@@ -4189,3 +4189,45 @@ repository, trusted runtime/isolation and resource qualification, production
 provenance and trust roots, JIT acquisition and drain, and provider-side
 conditional cleanup remain open. Issue #1 stays OPEN and Project #2 stays In
 progress; private-repository testing remains excluded.
+
+
+### Public canary readback after App selection update — 2026-12-19
+
+The 1XP-AI organization is on the GitHub Free plan. Private-repository tests
+remain excluded.
+
+User-reported App state: installation `159941845` now has only public
+`1XP-AI/gh-runnerd-public-canary` selected after the private canary was
+deselected and the change was saved. This is user-confirmed; the current `gh`
+authentication did not independently read the installation repository list.
+
+Read-only `gh` checks verified that group #3 `gh-runnerd-canary` is
+selected-only, selects only `1XP-AI/gh-runnerd-public-canary`, allows public
+repositories, has `restricted_to_workflows=true`, permits exactly
+`1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@ac8314209e98298285d8a38861fed9d7ec7eb584`,
+and has zero runners. Default group #1 remains the default group with
+visibility `all` and public access disabled; no setting on it changed.
+
+The public canary `main` is protected at
+`0e00fcbe3a11706a518ab107a1d6246095c742e7`. Environment
+`g01-public-canary-approval` has required reviewers `1xCL`, `sxk0160`, and
+`TedChun3`, `prevent_self_review=true`, and a custom deployment branch policy
+that allows only `main`.
+
+`G01_PUBLIC_CALLER_SHA` was set through `gh` to
+`0e00fcbe3a11706a518ab107a1d6246095c742e7`; readback matched, and the public
+canary `main` SHA was unchanged before and after the setting. The workflow
+inventory shows the caller and reusable runner workflows active. Run inventory
+has `total_count=0`. `G01_PUBLIC_CALLER_SHA` is the only repository Actions
+variable; it was absent before this setting.
+
+No workflow was dispatched, no JIT configuration was minted, no runner was
+registered, and no host service was changed. Setting `G01_PUBLIC_CALLER_SHA`
+does not authorize or run the canary.
+
+The remaining gates are authenticated caller-workflow provenance and trust
+roots, broker-only execution, conditional Scale Set cleanup, trusted
+runtime/isolation/resource qualification, dedicated runner/JIT/acquisition/drain
+qualification, and separate concrete authorization to execute the live canary.
+The Project #2 G01 Goal text was refreshed; issue #1 remains OPEN and Project
+#2 remains In progress.
