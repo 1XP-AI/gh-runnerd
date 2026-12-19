@@ -53,6 +53,7 @@ type Event struct {
 	Replacement        *replacementRecord            `json:"replacement,omitempty"`
 	Baseline           *baselineRecord               `json:"baseline,omitempty"`
 	ControllerHandoff  *controllerHandoffConsumption `json:"controller_handoff,omitempty"`
+	GitHubOIDC         *githubOIDCConsumption        `json:"github_oidc,omitempty"`
 	Drain              *drainObservation             `json:"drain,omitempty"`
 	DrainSnapshot      *drainSnapshot                `json:"drain_snapshot,omitempty"`
 	DrainMarker        string                        `json:"drain_marker,omitempty"`

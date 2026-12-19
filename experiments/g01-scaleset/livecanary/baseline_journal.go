@@ -173,6 +173,9 @@ func (j *FileJournal) appendStored(e Event) (Event, error) {
 	if e.ControllerHandoff != nil && controllerHandoffNonceUsed(j.events, e.ControllerHandoff.ReceiptNonce) {
 		return Event{}, ErrJournal
 	}
+	if e.GitHubOIDC != nil && githubOIDCTokenIDUsed(j.events, e.GitHubOIDC.TokenIDSHA256) {
+		return Event{}, ErrJournal
+	}
 	if e.Baseline == nil && e.Kind != "authority" && slices.ContainsFunc(j.events, func(old Event) bool { return old.Baseline != nil }) {
 		return Event{}, ErrJournal
 	}

@@ -15,10 +15,11 @@ import (
 )
 
 const (
-	githubActionsOIDCIssuer = "https://token.actions.githubusercontent.com"
-	maxGitHubOIDCTokenBytes = 32 * 1024
-	maxGitHubOIDCPartBytes  = 16 * 1024
-	githubOIDCClockSkew     = 30 * time.Second
+	githubActionsOIDCIssuer     = "https://token.actions.githubusercontent.com"
+	githubOIDCAdmissionAudience = "gh-runnerd-g01-admission-v1"
+	maxGitHubOIDCTokenBytes     = 32 * 1024
+	maxGitHubOIDCPartBytes      = 16 * 1024
+	githubOIDCClockSkew         = 30 * time.Second
 	// Local admission ceilings; they are not claims about GitHub's configured token TTL.
 	maxGitHubOIDCAge      = 10 * time.Minute
 	maxGitHubOIDCLifetime = 10 * time.Minute
@@ -251,7 +252,7 @@ func validGitHubOIDCSigningKey(key *rsa.PublicKey) bool {
 }
 
 func (p githubOIDCPolicy) valid() bool {
-	if !validOIDCString(p.Audience, 512) || !validOIDCString(p.RepositoryOwner, 100) || !component.MatchString(p.RepositoryOwner) || !validOIDCString(p.Repository, 205) || !validOIDCPositiveDecimal(p.RepositoryOwnerID) || !validOIDCPositiveDecimal(p.RepositoryID) || p.RepositoryVisibility != "public" || p.EventName != "workflow_dispatch" || p.RunnerEnvironment != "self-hosted" || p.RunAttempt != "1" || !validOIDCPositiveDecimal(p.ActorID) || !validOIDCPositiveDecimal(p.RunID) || !validOIDCPositiveDecimal(p.RunAttempt) || !validOIDCString(p.Environment, 100) || !component.MatchString(p.Environment) || !validOIDCString(p.Subject, 512) || !sha.MatchString(p.SHA) || p.SHA != p.WorkflowSHA || !sha.MatchString(p.WorkflowSHA) || !sha.MatchString(p.JobWorkflowSHA) || !handoffValidBranchRef(p.Ref) || p.MaxTokenAge <= 0 || p.MaxTokenAge > maxGitHubOIDCAge || p.MaxTokenLifetime <= 0 || p.MaxTokenLifetime > maxGitHubOIDCLifetime {
+	if p.Audience != githubOIDCAdmissionAudience || !validOIDCString(p.RepositoryOwner, 100) || !component.MatchString(p.RepositoryOwner) || !validOIDCString(p.Repository, 205) || !validOIDCPositiveDecimal(p.RepositoryOwnerID) || !validOIDCPositiveDecimal(p.RepositoryID) || p.RepositoryVisibility != "public" || p.EventName != "workflow_dispatch" || p.RunnerEnvironment != "self-hosted" || p.RunAttempt != "1" || !validOIDCPositiveDecimal(p.ActorID) || !validOIDCPositiveDecimal(p.RunID) || !validOIDCPositiveDecimal(p.RunAttempt) || !validOIDCString(p.Environment, 100) || !component.MatchString(p.Environment) || !validOIDCString(p.Subject, 512) || !sha.MatchString(p.SHA) || p.SHA != p.WorkflowSHA || !sha.MatchString(p.WorkflowSHA) || !sha.MatchString(p.JobWorkflowSHA) || !handoffValidBranchRef(p.Ref) || p.MaxTokenAge <= 0 || p.MaxTokenAge > maxGitHubOIDCAge || p.MaxTokenLifetime <= 0 || p.MaxTokenLifetime > maxGitHubOIDCLifetime {
 		return false
 	}
 	repositoryParts := strings.Split(p.Repository, "/")

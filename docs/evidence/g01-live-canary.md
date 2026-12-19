@@ -4451,3 +4451,58 @@ permission configured, and no real token claims were observed. No GitHub,
 runner, credential, Scale Set or host service was used. These remaining trust
 and integration items are recorded for later; issue #1 remains OPEN, Project
 #2 remains In progress, and the G01 Goal remains active.
+
+
+### Offline OIDC token replay consumption — 2026-12-19
+
+The next local G01 gap is now implemented in
+`experiments/g01-scaleset/livecanary/github_oidc_replay.go`. The
+package-internal verification-and-consumption entry rechecks that the OIDC
+policy matches the exact approved public v3 workflow run, caller workflow,
+selected reusable callee, repository IDs, actor, branch, environment, and
+workflow SHAs. After signature and claim verification, it acquires the
+existing account-pinned G01 journal lease and fsyncs a one-use record before
+returning the identity to its caller.
+
+The journal stores a domain-separated SHA-256 of `jti`, a digest of the
+verified identity, run and attempt numbers, and the caller/callee workflow
+SHAs. It never stores the OIDC token or raw `jti`. Duplicate token IDs are
+rejected during append and journal replay; replay after process restart and
+duplicate historical records both fail closed. The admission audience is
+fixed to `gh-runnerd-g01-admission-v1`.
+
+Synthetic RSA tests pass for a second valid token with the same `jti`, restart
+replay, malformed duplicate history, policy/approval mismatch, and absence of
+raw token material in the journal. The earlier verifier tests were rerun with
+Go 1.27.4 and caches under `/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^(TestJournalLocksBindsApprovalAndRetainsIncompleteIntent|TestJournalRejectsTornTailSymlinksAndSharedModes|TestAdmissionAuthorityChecksTheCurrentClaim|TestStrictJSONRejectsDuplicateAuthorityFields|TestVerifyGitHubActionsOIDCIdentity|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)' -count=1
+# PASS (1.016s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race ./livecanary -run '^(TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)' -count=1
+# PASS (1.641s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go vet ./livecanary
+# PASS
+```
+
+This closes the local durable replay-state component. The helper is not yet
+called by a broker or provider-effect path. Production key custody and JWKS
+discovery/rotation, workflow OIDC permission, broker/effect integration, and
+evidence of required environment reviewer approval remain queued. No real
+token was requested; no GitHub, Scale Set, runner, credential, or host-service
+operation was performed. Issue #1 stays OPEN, Project #2 stays In progress,
+and the G01 Goal remains active.

@@ -214,7 +214,7 @@ func TestVerifyGitHubActionsOIDCIdentityRejectsDuplicateAndNoncanonicalJSON(t *t
 
 func testGitHubOIDCPolicy() githubOIDCPolicy {
 	return githubOIDCPolicy{
-		Audience:        "gh-runnerd-g01-admission-v1",
+		Audience:        githubOIDCAdmissionAudience,
 		Subject:         "repo:1XP-AI@12345/gh-runnerd-public-canary@67890:environment:g01-public-canary-approval",
 		RepositoryOwner: "1XP-AI", RepositoryOwnerID: "12345",
 		Repository: "1XP-AI/gh-runnerd-public-canary", RepositoryID: "67890",

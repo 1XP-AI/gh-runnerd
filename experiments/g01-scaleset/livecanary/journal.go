@@ -232,6 +232,9 @@ func openJournalAtAdmission(directory string, a Approval, admissionDirectory str
 		if validateControllerHandoffReplay(j.events) != nil {
 			return nil, ErrJournal
 		}
+		if validateGitHubOIDCReplay(j.events) != nil {
+			return nil, ErrJournal
+		}
 	}
 	if incoming.Digest != j.authority.Digest {
 		if slices.Contains(a.Phases, replacementPhase) || slices.Contains(a.Phases, beforeJITPhase) || slices.ContainsFunc(j.events, func(e Event) bool { return e.JITBoundary != nil }) {
@@ -293,6 +296,9 @@ func validEvent(e Event) bool {
 	}
 	if e.ControllerHandoff != nil || e.Kind == "controller-handoff-consumed" {
 		return validControllerHandoffEvent(e)
+	}
+	if e.GitHubOIDC != nil || e.Kind == "github-oidc-identity-consumed" {
+		return validGitHubOIDCConsumptionEvent(e)
 	}
 	if e.Operation == "observe-poll" && len(e.RequestIDs) > 1 {
 		return false
