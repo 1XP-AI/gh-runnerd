@@ -5275,3 +5275,29 @@ before any PR or merge. This is offline evidence only: no workflow, runner,
 credential request, Scale Set or host service was used; Default group #1 is
 untouched. The user-deferred conditional-cleanup investigation and live canary
 remain open. Issue #1 remains OPEN and Project #2 remains In progress.
+
+#### Broker-generated public create payload regression — 2026-12-20
+
+Expanded `TestBrokerOfflineReusableCalleeReceiptReachesHandoff` from an
+inspection-phase fixture to the public Free create profile. It now passes
+through independent v4 grant selection, read-only provider preflight, public
+workflow/environment approval observation, management-token preflight, final
+workflow recheck and the broker's actual in-memory child handoff. The captured
+child JSON contains the scoped installation token and omits the separate
+verification-token field. This verifies the broker serialization path; it does
+not establish broker-only installation-token custody or worker isolation.
+
+The focused regression and the complete G02 module suite passed after this
+fixture change. The complete run was non-race; the earlier focused token
+selection/broker-route tests passed under the race detector. Commands:
+
+```sh
+cd experiments/g02-auth
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test . -run '^TestBrokerOfflineReusableCalleeReceiptReachesHandoff$' -count=1
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./... -count=1
+```
+
+No live provider, runner, Scale Set, credential request or host service was
+used. The remaining broker-only custody and runtime gates stay recorded while
+safe offline work continues; Issue #1 remains OPEN and Project #2 remains In
+progress.

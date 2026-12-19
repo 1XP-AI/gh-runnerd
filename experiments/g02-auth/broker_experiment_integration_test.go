@@ -19,8 +19,21 @@ import (
 
 func TestBrokerOfflineReusableCalleeReceiptReachesHandoff(t *testing.T) {
 	a, candidate, _, fixture, attempt := newBrokerFixture(t)
-	a.Mode, a.Phase = "controller", "inspect"
-	a.GroupPolicy = groupPolicyFixture()
+	a.Mode, a.Phase = "controller", "create"
+	calleeSHA := strings.Repeat("d", 40)
+	a.GroupPolicy = handoff.GroupPolicy{
+		Version:                          3,
+		OrganizationID:                   a.OrganizationID,
+		Workflow:                         a.Organization + "/" + a.Repository + "/.github/workflows/runner.yml@" + calleeSHA,
+		RepositoryVisibility:             "public",
+		EnvironmentName:                  "g01-public-canary-approval",
+		EnvironmentReviewerID:            74,
+		EnvironmentAdditionalReviewerIDs: []int64{75, 76},
+		EnvironmentPreventSelfReview:     true,
+		EnvironmentProtectedBranches:     true,
+		EnvironmentBranchRef:             "refs/heads/main",
+	}
+	fixture.publicRepository = true
 	plan := brokerTestPlan(t, &a, filepath.Dir(attempt), func(context.Context, []byte, string) error {
 		return nil
 	})
@@ -61,10 +74,10 @@ func TestBrokerOfflineReusableCalleeReceiptReachesHandoff(t *testing.T) {
 	}
 	request.Version = 2
 	request.Source = handoff.ReusableCalleeSource
-	request.Callee = handoff.CalleeIdentity{Repository: request.Repository, WorkflowPath: ".github/workflows/runner.yml", SHA: strings.Repeat("d", 40)}
+	request.Callee = handoff.CalleeIdentity{Repository: request.Repository, WorkflowPath: ".github/workflows/runner.yml", SHA: calleeSHA}
 	grant := handoff.PhaseGrant{Request: request, Mode: a.Mode, OrganizationID: a.OrganizationID, RepositoryID: a.RepositoryID, ExpiresAt: a.ExpiresAt}
 	grant.GroupPolicySHA256 = a.GroupPolicy.GrantDigest(request, a.RepositoryID, a.RunnerGroupID, a.ManagementScope)
-	policy := handoff.PublicPolicy{Version: 3, Role: "broker", Source: handoff.ReusableCalleeSource, WorkflowKeyID: workflowRoot.KeyID(), WorkflowPublicKey: hexPublicKey(workflowKey.Public().(ed25519.PublicKey)), IssuerKeyID: issuerRoot.KeyID(), IssuerPublicKey: hexPublicKey(issuerKey.Public().(ed25519.PublicKey)), Grants: []handoff.PhaseGrant{grant}}
+	policy := handoff.PublicPolicy{Version: 4, Role: "broker", Source: handoff.ReusableCalleeSource, WorkflowKeyID: workflowRoot.KeyID(), WorkflowPublicKey: hexPublicKey(workflowKey.Public().(ed25519.PublicKey)), IssuerKeyID: issuerRoot.KeyID(), IssuerPublicKey: hexPublicKey(issuerKey.Public().(ed25519.PublicKey)), Grants: []handoff.PhaseGrant{grant}}
 	policyData, err := json.Marshal(policy)
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +90,7 @@ func TestBrokerOfflineReusableCalleeReceiptReachesHandoff(t *testing.T) {
 		t.Fatalf("independent broker grant selection failed: %v", err)
 	}
 
-	reviewed := reviewedWorkflowGrant{Request: selected.grant.Request, OrganizationID: selected.grant.OrganizationID, RepositoryID: selected.grant.RepositoryID, WorkflowActorID: selected.controller.WorkflowActorID, ExpiresAt: selected.grant.ExpiresAt}
+	reviewed := reviewedWorkflowGrant{Request: selected.grant.Request, GroupPolicy: a.GroupPolicy, OrganizationID: selected.grant.OrganizationID, RepositoryID: selected.grant.RepositoryID, WorkflowActorID: selected.controller.WorkflowActorID, ExpiresAt: selected.grant.ExpiresAt}
 	runJSON := workflowRunJSON(t, reviewed)
 	runJSON = strings.TrimSuffix(runJSON, "}") + `,"referenced_workflows":[{"path":"org-a/canary/.github/workflows/runner.yml@` + request.Callee.SHA + `","sha":"` + request.Callee.SHA + `"}]}`
 	transport := transportFunc(func(r *http.Request) (*http.Response, error) {
@@ -92,7 +105,7 @@ func TestBrokerOfflineReusableCalleeReceiptReachesHandoff(t *testing.T) {
 				"visibility":                 "selected",
 				"default":                    false,
 				"inherited":                  false,
-				"allows_public_repositories": false,
+				"allows_public_repositories": a.GroupPolicy.AllowsPublicRepositories(),
 				"restricted_to_workflows":    true,
 				"selected_workflows":         []string{a.GroupPolicy.Workflow},
 			})
@@ -100,6 +113,12 @@ func TestBrokerOfflineReusableCalleeReceiptReachesHandoff(t *testing.T) {
 				return nil, errBroker
 			}
 			return response(http.StatusOK, string(groupJSON)), nil
+		}
+		if r.URL.Path == "/repos/"+a.Organization+"/"+a.Repository+"/environments/"+a.GroupPolicy.EnvironmentName {
+			return response(http.StatusOK, `{"id":1001,"name":"g01-public-canary-approval","protection_rules":[{"type":"required_reviewers","prevent_self_review":true,"reviewers":[{"type":"User","reviewer":{"id":74}},{"type":"User","reviewer":{"id":75}},{"type":"User","reviewer":{"id":76}}]},{"type":"branch_policy"}],"deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}`), nil
+		}
+		if r.URL.Path == workflowRunPath(request.Repository, request.WorkflowRunID)+"/approvals" {
+			return response(http.StatusOK, `[{"state":"approved","environments":[{"id":1001,"name":"g01-public-canary-approval"}],"user":{"id":75}}]`), nil
 		}
 		return fixture.RoundTrip(r)
 	})
@@ -132,6 +151,7 @@ func TestBrokerOfflineReusableCalleeReceiptReachesHandoff(t *testing.T) {
 	}
 	launches := 0
 	var handoffBytes []byte
+	var childPayload []byte
 	plan.receiptRaw = receiptData
 	plan.handoff = &brokerHandoffAssembly{
 		experimental: true,
@@ -145,12 +165,13 @@ func TestBrokerOfflineReusableCalleeReceiptReachesHandoff(t *testing.T) {
 		issuer:   selected.issuer,
 		workflow: selected.workflow,
 		request:  selected.grant.Request,
-		grant:    reviewedWorkflowGrant{Request: selected.grant.Request, OrganizationID: selected.grant.OrganizationID, RepositoryID: selected.grant.RepositoryID, WorkflowActorID: selected.controller.WorkflowActorID, ExpiresAt: selected.grant.ExpiresAt},
+		grant:    reviewedWorkflowGrant{Request: selected.grant.Request, GroupPolicy: a.GroupPolicy, OrganizationID: selected.grant.OrganizationID, RepositoryID: selected.grant.RepositoryID, WorkflowActorID: selected.controller.WorkflowActorID, ExpiresAt: selected.grant.ExpiresAt},
 		source:   selected.grant.Request.Source,
 		launch: func(_ context.Context, h *issuedControllerHandoff, _ string) error {
 			launches++
 			fixture.events = append(fixture.events, "handoff-launch")
 			handoffBytes = bytes.Clone(h.envelope)
+			childPayload = bytes.Clone(h.payload)
 			return nil
 		},
 	}
@@ -162,7 +183,11 @@ func TestBrokerOfflineReusableCalleeReceiptReachesHandoff(t *testing.T) {
 	}
 	result, err := brokerExecuteWithProvenance(context.Background(), a, brokerInput{PEM: string(candidate.PEM), VerificationToken: "synthetic-private-workflow-token"}, attempt, api, plan, &provenance, journal)
 	if err != nil || result.Status != "controller_completed" || launches != 1 {
-		t.Fatalf("offline v2 broker handoff failed: result=%+v err=%v launches=%d token=%d calls=%v", result, err, launches, fixture.tokenCalls, fixture.calls)
+		t.Fatalf("offline v2 broker handoff failed: result=%+v err=%v launches=%d token=%d calls=%v events=%v", result, err, launches, fixture.tokenCalls, fixture.calls, fixture.events)
+	}
+	var credentials brokerControllerCredentials
+	if json.Unmarshal(childPayload, &credentials) != nil || credentials.InstallationToken != fixture.token || credentials.VerificationToken != "" || bytes.Contains(childPayload, []byte(`"verification_token"`)) {
+		t.Fatal("public reusable-callee create payload did not omit its separate verification token")
 	}
 	workflowEvent := "GET " + workflowRunPath(request.Repository, request.WorkflowRunID)
 	signAt, finalGetAt, launchAt := -1, -1, -1
@@ -180,9 +205,9 @@ func TestBrokerOfflineReusableCalleeReceiptReachesHandoff(t *testing.T) {
 	if signAt < 0 || finalGetAt <= signAt || launchAt != finalGetAt+1 {
 		t.Fatalf("final workflow GET did not immediately precede handoff after binding construction: sign=%d final_get=%d launch=%d events=%v", signAt, finalGetAt, launchAt, fixture.events)
 	}
-	phase, err := handoff.DecodeStrictPhaseBinding(handoffBytes)
-	if err != nil || phase.Request != request || phase.Request.Callee != request.Callee || phase.Version != 2 {
-		t.Fatalf("handoff lost selected callee grant: phase=%+v err=%v", phase, err)
+	binding, err := handoff.DecodeStrictBinding(handoffBytes)
+	if err != nil || binding.Request != request || binding.Request.Callee != request.Callee || binding.Version != 1 {
+		t.Fatalf("handoff lost selected callee grant: binding=%+v err=%v", binding, err)
 	}
 	wantRead := map[string]string{"metadata": "read", "organization_self_hosted_runners": "read"}
 	wantWrite := map[string]string{"metadata": "read", "organization_self_hosted_runners": "write"}
