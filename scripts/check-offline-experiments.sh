@@ -15,6 +15,16 @@ ack_command_regex='^TestExperimentalACKBoundaryCommand$'
 jit_boundary_regex='^TestJITBoundary'
 jit_boundary_storage_regex='^TestJITBoundaryStorageAndCancellationEveryAppend$'
 jit_boundary_expiry_regex='^TestJITBoundaryExpiryAtEveryAppend$'
+jit_boundary_expiry_test_regexes=(
+	'^TestJITBoundaryExpiryAtEveryAppend$/^before-jit$/^0[1-5]$'
+	'^TestJITBoundaryExpiryAtEveryAppend$/^before-jit$/^(0[6-9]|10)$'
+	'^TestJITBoundaryExpiryAtEveryAppend$/^before-jit$/^1[1-5]$'
+	'^TestJITBoundaryExpiryAtEveryAppend$/^jit-loss$/^0[1-5]$'
+	'^TestJITBoundaryExpiryAtEveryAppend$/^jit-loss$/^(0[6-9]|10)$'
+	'^TestJITBoundaryExpiryAtEveryAppend$/^jit-loss$/^1[1-5]$'
+	'^TestJITBoundaryExpiryAtEveryAppend$/^jit-loss$/^16$'
+	'^TestJITBoundaryExpiryAtEveryAppend$/^slow-append$'
+)
 jit_boundary_admission_regex='^TestJITBoundary(PreparationRequiresOriginalFreshCreate|AtomicPrefixBeforeCredentialInput|ConcurrentConsumesOnce|HistoryCannotResumeOrRenew|StrictJournalSchemaAndRawReferences|ProofCannotCrossOpen|DirectRunAndCredentialShapes|CloneOwnsNestedPayload)$'
 jit_boundary_physical_regex='^TestJITBoundaryPhysicalMutationsStop$'
 jit_boundary_heavy_regex='^TestJITBoundary(StorageAndCancellationEveryAppend|ExpiryAtEveryAppend|PreparationRequiresOriginalFreshCreate|AtomicPrefixBeforeCredentialInput|ConcurrentConsumesOnce|HistoryCannotResumeOrRenew|StrictJournalSchemaAndRawReferences|ProofCannotCrossOpen|DirectRunAndCredentialShapes|CloneOwnsNestedPayload|PhysicalMutationsStop)$'
@@ -109,13 +119,14 @@ for module_dir in "${selected_modules[@]}"; do
 		cd "${module_dir}"
 		if [[ "${module_dir}" == "experiments/g01-scaleset" ]]; then
 			if [[ "${profile}" != jit ]]; then
-				# Keep the baseline-statistics and expanded controller-handoff families
-				# in separate bounded processes while retaining ./... discovery.
+				# Keep baseline statistics and controller handoff separate, then bound
+				# the remaining tests by disjoint name ranges. Preserve ./... discovery.
 				GOTOOLCHAIN="${exact_toolchain}" "${go_cmd}" test -race -count=1 -timeout=45s -run "${default_heavy_test_regex}" ./...
 				GOTOOLCHAIN="${exact_toolchain}" "${go_cmd}" test -race -count=1 -timeout=45s -run "${default_handoff_test_regex}" ./...
-				# Keep the remainder unfiltered so examples and fuzz seeds execute;
-				# skip exactly the disjoint union of the two named partitions.
-				GOTOOLCHAIN="${exact_toolchain}" "${go_cmd}" test -race -count=1 -timeout=45s -skip "${default_heavy_and_handoff_skip_regex}" ./...
+				for test_regex in "${non_paired_test_regexes[@]}"; do
+					GOTOOLCHAIN="${exact_toolchain}" "${go_cmd}" test -race -count=1 -timeout=45s -run "${test_regex}" -skip "${default_heavy_and_handoff_skip_regex}" ./...
+				done
+				GOTOOLCHAIN="${exact_toolchain}" "${go_cmd}" test -race -count=1 -timeout=45s -run "${non_paired_example_fuzz_regex}" ./...
 			fi
 		elif [[ "${module_dir}" == "experiments/g02-auth" ]]; then
 			# Bounded fixture clone/build is a separate 45-second process so the
@@ -192,7 +203,12 @@ for module_dir in "${selected_modules[@]}"; do
 			fi
 			if [[ "${profile}" != core ]]; then
 				GOTOOLCHAIN="${exact_toolchain}" "${go_cmd}" test -race -count=1 -timeout=120s -tags=g01_pair_fixture -run "${jit_boundary_storage_regex}" ./livecanary
-				GOTOOLCHAIN="${exact_toolchain}" "${go_cmd}" test -race -count=1 -timeout=120s -tags=g01_pair_fixture -run "${jit_boundary_expiry_regex}" ./livecanary
+				# Each expiry subtest has an independent three-second deadline. Run
+				# at most five append targets per process so a slow case cannot starve
+				# later targets; the selectors cover both phases and the slow witness.
+				for test_regex in "${jit_boundary_expiry_test_regexes[@]}"; do
+					GOTOOLCHAIN="${exact_toolchain}" "${go_cmd}" test -race -count=1 -timeout=120s -tags=g01_pair_fixture -run "${test_regex}" ./livecanary
+				done
 				GOTOOLCHAIN="${exact_toolchain}" "${go_cmd}" test -race -count=1 -timeout=120s -tags=g01_pair_fixture -run "${jit_boundary_admission_regex}" ./livecanary
 				GOTOOLCHAIN="${exact_toolchain}" "${go_cmd}" test -race -count=1 -timeout=120s -tags=g01_pair_fixture -run "${jit_boundary_physical_regex}" ./livecanary
 				GOTOOLCHAIN="${exact_toolchain}" "${go_cmd}" test -race -count=1 -timeout=120s -tags=g01_pair_fixture -run "${jit_boundary_regex}" -skip "${jit_boundary_heavy_regex}" ./livecanary

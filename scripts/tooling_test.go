@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -3699,6 +3700,19 @@ func toolingSameNames(got, want []string) bool {
 	return true
 }
 
+func toolingTestRunMatches(run, name string) bool {
+	runParts, nameParts := strings.Split(run, "/"), strings.Split(name, "/")
+	if len(runParts) > len(nameParts) {
+		return false
+	}
+	for i, part := range runParts {
+		if !regexp.MustCompile(part).MatchString(nameParts[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 func toolingScriptAssignment(t *testing.T, body, name string) string {
 	t.Helper()
 	prefix := name + "='"
@@ -3962,7 +3976,10 @@ func FuzzDefaultG01Fixture(f *testing.F) {
 		"TOOLING_GO_LOG=" + logPath,
 		"TOOLING_SENTINEL_LOG=" + sentinelLogPath,
 	}
-	if out, err := toolingRun(t, root, env, "bash", "scripts/check-offline-experiments.sh"); err != nil {
+	// The default profile now starts one bounded process per disjoint G01 name
+	// range; preserve each script-level timeout while allowing the full positive
+	// control to run its expanded command set.
+	if out, err := toolingRunWithTimeout(t, 90*time.Second, root, env, "bash", "scripts/check-offline-experiments.sh"); err != nil {
 		t.Fatalf("default G01 positive control: %s", out)
 	}
 	sentinelData, err := os.ReadFile(sentinelLogPath)
@@ -3990,7 +4007,15 @@ func FuzzDefaultG01Fixture(f *testing.F) {
 	for _, invocation := range []string{
 		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^TestBaselineStatisticsPresenceAndEligibility$ ./...",
 		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^TestControllerHandoff ./...",
-		"go1.27.4\ttest -race -count=1 -timeout=45s -skip ^Test(BaselineStatisticsPresenceAndEligibility|ControllerHandoff.*)$ ./...",
+		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^TestA -skip ^Test(BaselineStatisticsPresenceAndEligibility|ControllerHandoff.*)$ ./...",
+		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^TestB -skip ^Test(BaselineStatisticsPresenceAndEligibility|ControllerHandoff.*)$ ./...",
+		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^TestC -skip ^Test(BaselineStatisticsPresenceAndEligibility|ControllerHandoff.*)$ ./...",
+		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^Test[D-F] -skip ^Test(BaselineStatisticsPresenceAndEligibility|ControllerHandoff.*)$ ./...",
+		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^Test[G-J] -skip ^Test(BaselineStatisticsPresenceAndEligibility|ControllerHandoff.*)$ ./...",
+		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^Test[K-P] -skip ^Test(BaselineStatisticsPresenceAndEligibility|ControllerHandoff.*)$ ./...",
+		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^Test[Q-Z] -skip ^Test(BaselineStatisticsPresenceAndEligibility|ControllerHandoff.*)$ ./...",
+		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^Test($|[^A-Za-z]) -skip ^Test(BaselineStatisticsPresenceAndEligibility|ControllerHandoff.*)$ ./...",
+		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^(Example|Fuzz) ./...",
 		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^TestPairedBrokerPrepareReviewedG01LiveBinary$ ./...",
 		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^TestPairedBrokerRealCadenceChildExceedsThirtySeconds$ ./...",
 		"go1.27.4\ttest -race -count=1 -timeout=45s -run ^Test(LegacyControllerEntryRejectsMalformedInputBeforeAdmission|LegacyPairedEntryRejectsMalformedInputBeforeAdmission|BrokerControllerClaimsAttemptBeforeProvenanceSideEffects)$ ./...",
@@ -5042,7 +5067,7 @@ case "$*" in
   test -x "$G01_PHASE_BROKER_TEST_BINARY"
   printf 'jit-storage %s\n' "$G01_PHASE_HELPER_DIR" >> "$PHASE_ROUTE_LOG"
   ;;
- *'-tags=g01_pair_fixture -run ^TestJITBoundaryExpiryAtEveryAppend$ ./livecanary'*)
+ *'TestJITBoundaryExpiryAtEveryAppend$/'*'./livecanary'*)
   test -x "$G01_PHASE_CONTROLLER_TEST_BINARY"
   test -x "$G01_PHASE_BROKER_TEST_BINARY"
   printf 'jit-expiry %s\n' "$G01_PHASE_HELPER_DIR" >> "$PHASE_ROUTE_LOG"
@@ -5085,7 +5110,7 @@ exit 0
 				t.Fatalf("no helper preparation: %v output=%s", e, output)
 			}
 			lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-			want := 11
+			want := 18
 			if failPrep {
 				want = 1
 			}
@@ -5096,8 +5121,17 @@ exit 0
 			if _, e := os.Stat(dir); !os.IsNotExist(e) {
 				t.Fatal("owned helper directory survived completion")
 			}
-			if !failPrep && (lines[1] != "replacement "+dir || lines[2] != "acquire-loss "+dir || lines[3] != "drain "+dir || lines[4] != "ack "+dir || lines[5] != "jit-storage "+dir || lines[6] != "jit-expiry "+dir || lines[7] != "jit-admission "+dir || lines[8] != "jit-physical "+dir || lines[9] != "jit-boundary "+dir || lines[10] != "consume "+dir) {
-				t.Fatal("fixture partition consumed different helpers")
+			if !failPrep {
+				wantRoutes := []string{"replacement", "acquire-loss", "drain", "ack", "jit-storage"}
+				for range 8 {
+					wantRoutes = append(wantRoutes, "jit-expiry")
+				}
+				wantRoutes = append(wantRoutes, "jit-admission", "jit-physical", "jit-boundary", "consume")
+				for i, route := range wantRoutes {
+					if lines[i+1] != route+" "+dir {
+						t.Fatalf("fixture partition route %d = %q, want %q", i+1, lines[i+1], route+" "+dir)
+					}
+				}
 			}
 		})
 	}
@@ -5181,8 +5215,29 @@ func TestToolingSessionReplacementPartitionDisjoint(t *testing.T) {
 			t.Fatalf("non-paired selector %s is not registered exactly once", variable)
 		}
 	}
-	if strings.Count(string(data), `-run "${non_paired_example_fuzz_regex}" ./livecanary`) != 1 || strings.Count(string(data), `for test_regex in "${non_paired_test_regexes[@]}"; do`) != 1 || strings.Count(string(data), `-run "${test_regex}" -skip "${non_paired_skip_regex}" ./livecanary`) != 1 || strings.Count(string(data), `-run "${ack_command_regex}" ./livecanary`) != 1 || strings.Count(string(data), `-run "${drain_command_regex}" ./livecanary`) != 1 || strings.Count(string(data), `-run "${acquire_loss_command_regex}" ./livecanary`) != 1 || strings.Count(string(data), `-run "${replacement_regex}" ./livecanary`) != 1 || strings.Count(string(data), `-run "${jit_boundary_storage_regex}" ./livecanary`) != 1 || strings.Count(string(data), `-run "${jit_boundary_expiry_regex}" ./livecanary`) != 1 || strings.Count(string(data), `-run "${jit_boundary_admission_regex}" ./livecanary`) != 1 || strings.Count(string(data), `-run "${jit_boundary_physical_regex}" ./livecanary`) != 1 || strings.Count(string(data), `-run "${jit_boundary_regex}" -skip "${jit_boundary_heavy_regex}" ./livecanary`) != 1 {
-		t.Fatal("replacement partition not consumed exactly once")
+	for _, requirement := range []struct {
+		name, text string
+		count      int
+	}{
+		{"tagged examples and fuzz", `-run "${non_paired_example_fuzz_regex}" ./livecanary`, 1},
+		{"default examples and fuzz", `-run "${non_paired_example_fuzz_regex}" ./...`, 1},
+		{"name-range loops", `for test_regex in "${non_paired_test_regexes[@]}"; do`, 2},
+		{"default name ranges", `-run "${test_regex}" -skip "${default_heavy_and_handoff_skip_regex}" ./...`, 1},
+		{"tagged name ranges", `-run "${test_regex}" -skip "${non_paired_skip_regex}" ./livecanary`, 1},
+		{"ack command", `-run "${ack_command_regex}" ./livecanary`, 1},
+		{"drain command", `-run "${drain_command_regex}" ./livecanary`, 1},
+		{"acquire-loss command", `-run "${acquire_loss_command_regex}" ./livecanary`, 1},
+		{"replacement command", `-run "${replacement_regex}" ./livecanary`, 1},
+		{"JIT storage command", `-run "${jit_boundary_storage_regex}" ./livecanary`, 1},
+		{"JIT expiry loop", `for test_regex in "${jit_boundary_expiry_test_regexes[@]}"; do`, 1},
+		{"JIT expiry invocation", `-run "${test_regex}" ./livecanary`, 1},
+		{"JIT admission command", `-run "${jit_boundary_admission_regex}" ./livecanary`, 1},
+		{"JIT physical command", `-run "${jit_boundary_physical_regex}" ./livecanary`, 1},
+		{"JIT complement command", `-run "${jit_boundary_regex}" -skip "${jit_boundary_heavy_regex}" ./livecanary`, 1},
+	} {
+		if got := strings.Count(string(data), requirement.text); got != requirement.count {
+			t.Fatalf("%s command count = %d, want %d", requirement.name, got, requirement.count)
+		}
 	}
 }
 
@@ -5282,8 +5337,8 @@ func TestToolingG01ProfileRouting(t *testing.T) {
 	if !toolingSameNames(profiles["all"], union) {
 		t.Error("core+jit behavioral command multiset differs from all")
 	}
-	if len(profiles["jit"]) != 5 {
-		t.Errorf("jit has %d behavioral calls, want exactly five", len(profiles["jit"]))
+	if len(profiles["jit"]) != 12 {
+		t.Errorf("jit has %d behavioral calls, want exactly twelve", len(profiles["jit"]))
 	}
 	for profile, calls := range profiles {
 		acquireLoss, drain, ack := 0, 0, 0
@@ -5336,6 +5391,23 @@ func TestToolingG01ProfileRouting(t *testing.T) {
 	// Name discovery compiles/lists current tagged tests without executing them.
 	// Include future family members and Example/Fuzz names to guard complements.
 	names := toolingListLivecanary(t, "^Test")
+	var expirySubtests []string
+	for _, phase := range []struct {
+		name string
+		last int
+	}{{"before-jit", 15}, {"jit-loss", 16}} {
+		for target := 1; target <= phase.last; target++ {
+			expirySubtests = append(expirySubtests, fmt.Sprintf("TestJITBoundaryExpiryAtEveryAppend/%s/%02d", phase.name, target))
+		}
+	}
+	expirySubtests = append(expirySubtests, "TestJITBoundaryExpiryAtEveryAppend/slow-append")
+	filtered := names[:0]
+	for _, name := range names {
+		if name != "TestJITBoundaryExpiryAtEveryAppend" {
+			filtered = append(filtered, name)
+		}
+	}
+	names = append(filtered, expirySubtests...)
 	names = append(names, "TestJITBoundaryFuture", "TestSessionReplacementFuture", "TestPairedTerminalFuture", "TestFuture", "Test", "Test_", "TestExperimentalACKBoundaryCommandFuture", "ExampleFuture", "FuzzFuture")
 	for _, name := range names {
 		if name == "TestExperimentalPrepareCommandHelpers" {
@@ -5357,7 +5429,7 @@ func TestToolingG01ProfileRouting(t *testing.T) {
 						skip = args[i+1]
 					}
 				}
-				if regexp.MustCompile(run).MatchString(name) && !regexp.MustCompile(skip).MatchString(name) {
+				if toolingTestRunMatches(run, name) && !toolingTestRunMatches(skip, name) {
 					counts[profile]++
 				}
 			}

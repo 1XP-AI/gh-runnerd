@@ -164,10 +164,14 @@ func newBaselineFixtureWithCreate(t *testing.T, change func(string, any) any, in
 			if r.Header.Get("Authorization") != "Bearer "+c.VerificationToken {
 				t.Error("wrong public environment verification authority")
 			}
+			reviewers := make([]any, 0, len(f.a.GroupPolicy.RequiredEnvironmentReviewerIDs()))
+			for _, reviewerID := range f.a.GroupPolicy.RequiredEnvironmentReviewerIDs() {
+				reviewers = append(reviewers, map[string]any{"type": "User", "reviewer": map[string]any{"id": reviewerID}})
+			}
 			body = map[string]any{
 				"id": 1001, "name": f.a.GroupPolicy.EnvironmentName,
 				"protection_rules": []any{
-					map[string]any{"type": "required_reviewers", "prevent_self_review": true, "reviewers": []any{map[string]any{"type": "User", "reviewer": map[string]any{"id": f.a.GroupPolicy.EnvironmentReviewerID}}}},
+					map[string]any{"type": "required_reviewers", "prevent_self_review": true, "reviewers": reviewers},
 					map[string]any{"type": "branch_policy"},
 				},
 				"deployment_branch_policy": map[string]any{"protected_branches": true, "custom_branch_policies": false},

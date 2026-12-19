@@ -31,6 +31,7 @@ type jitBoundaryFixture struct {
 	ops                  []string
 	committed            string
 	jit, workers         int
+	admissions           int
 	before               func(http.ResponseWriter, *http.Request) bool
 }
 
@@ -169,6 +170,13 @@ func newJITBoundaryFixtureWithPolicy(t *testing.T, phase, variant string, policy
 func (f *jitBoundaryFixture) run(t *testing.T, ctx context.Context) error {
 	t.Helper()
 	h := f.handoff
+	var oidcAdmission githubOIDCAdmissionFunc
+	if controllerProcessHandoffRequiresGitHubOIDCAdmission(h.approval, "controller") {
+		oidcAdmission = func(context.Context, *FileJournal, Approval) error {
+			f.admissions++
+			return nil
+		}
+	}
 	original, err := os.Stat(f.path)
 	if err != nil {
 		t.Fatal("original approval stat")
@@ -187,7 +195,7 @@ func (f *jitBoundaryFixture) run(t *testing.T, ctx context.Context) error {
 		deadlines = append(deadlines, d)
 	}
 	c, in, issuer := phasePipesDelivered(t, h, payload, payload, "controller", deadlines...)
-	return runControllerProcessHandoffPhase(ctx, f.base.j, h.snapshot, c, in, "controller", f.phase, nil, h.request.Source, h.root, issuer, time.Now, func(context.Context, Approval, Credentials) (API, error) { return f.base.api, nil })
+	return runControllerProcessHandoffPhaseExpectedWithOIDCAdmission(ctx, f.base.j, h.snapshot, c, in, "controller", f.phase, nil, h.request.Source, nil, h.root, issuer, time.Now, oidcAdmission, func(context.Context, Approval, Credentials) (API, error) { return f.base.api, nil })
 }
 func (f *jitBoundaryFixture) counts() (int, int, int) {
 	f.mu.Lock()
@@ -298,6 +306,9 @@ func TestJITBoundaryV3PreflightPermitsPublicApprovalReads(t *testing.T) {
 	}
 	if err := f.run(t, context.Background()); err != nil {
 		t.Fatalf("v3 preflight failed: %v stages=%v requests=%v forbidden=%d", err, jitBoundaryStages(f.base.j.Events()), requests, f.base.forbidden.Load())
+	}
+	if f.admissions != 1 {
+		t.Fatalf("v3 public approval was not admitted exactly once: admissions=%d", f.admissions)
 	}
 	if f.base.sources.Load() != 1 {
 		t.Fatalf("workflow-run verification count=%d, want 1", f.base.sources.Load())

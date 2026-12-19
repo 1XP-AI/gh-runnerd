@@ -4972,3 +4972,89 @@ credential, Scale Set, or host service was used or changed. This closes an
 offline internal admission gap; conditional Scale Set deletion and the other
 live qualification gates remain recorded follow-ups and did not stop this
 local work. Issue #1 remains OPEN and Project #2 remains In progress.
+
+
+### G01 core partition and public approval fixture correction — 2026-12-20
+
+The official Go 1.27.4 G01 core gate initially timed out in its untagged
+remainder partition at the existing 45-second package limit. The named
+`TestInvalidOwnedProofCannotBeClearedBeforeFirstCleanup/inspect/nil_object/file_reopen`
+phase passed in isolation in 1.501s, so the evidence did not attribute the
+timeout to that case. The default G01 remainder now runs through the existing
+disjoint test-name ranges, with examples and fuzz seeds in their own process.
+Every test process retains `-race -count=1 -timeout=45s` and `./...` discovery;
+the tagged tests and their 120-second process caps were unchanged by this core
+partition. The later JIT expiry subpartitions are recorded below. The tooling contract
+asserts each command and exact-once routing for sentinels across packages.
+
+The first post-partition core run then exposed a stale public-environment
+fixture in `TestSessionReplacementV3PreflightPermitsPublicApprovalReads`:
+the policy pinned three reviewers while the fixture returned only one. The
+fixture now derives all configured reviewers from the policy. Its process
+handoff supplies a synthetic OIDC admission callback and verifies one callback
+for the public v3 controller path; the separate missing-callback regressions
+continue to cover fail-closed behavior. No production policy was relaxed.
+
+Using Go 1.27.4 with cache and temporary files on `/Volumes/worktree`, offline
+network resolution disabled, and no GitHub or host operations:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off go test ./scripts -run '^TestToolingDefaultG01PartitionsRun$' -count=1
+# PASS (110.133s)
+
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off go test -race -count=1 -timeout=120s -tags=g01_pair_fixture -run '^TestSessionReplacementV3PreflightPermitsPublicApprovalReads$' ./livecanary
+# PASS (2.491s)
+
+cd ../..
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset OFFLINE_EXPERIMENT_PROFILE=core bash scripts/check-offline-experiments.sh
+# PASS: offline experiment checks passed: 1 module(s)
+```
+
+The full core gate completed its race-instrumented untagged, command, tagged
+fixture, and vet partitions. The failure was in the test fixture, not a live
+acceptance result. The gate did not contact GitHub, dispatch a workflow, use a
+runner or credential, create or delete a Scale Set, or access a host service.
+Issue #1 stays OPEN and Project #2 stays In progress while live acceptance and
+the conditional-delete capability remain outstanding.
+
+The complementary JIT profile then exposed two further offline-fixture
+issues. First, `TestJITBoundaryExpiryAtEveryAppend/before-jit/15` exhausted its
+three-second per-case deadline when run as the fifteenth case in the complete
+expiry family; the same case passed alone in 4.297s. The family is now divided
+into eight disjoint invocations: before-JIT targets 1–5, 6–10, and 11–15;
+JIT-loss targets 1–5, 6–10, 11–15, and 16; plus the slow-append witness. The
+three-second per-case deadline, all 31 append targets, the slow witness, race
+instrumentation, and each 120-second command cap remain intact. Routing tests
+check each synthetic/current nested test name executes exactly once.
+
+The first JIT profile also found that
+`TestJITBoundaryV3PreflightPermitsPublicApprovalReads` used a public v3
+approval without its synthetic process OIDC-admission callback. The fixture
+now injects the callback and asserts one invocation; the isolated race test
+passed in 3.071s. This is test-only wiring and does not weaken the missing
+callback rejection tests.
+
+The focused selector and tooling contracts passed, followed by the complete
+JIT profile under Go 1.27.4. Output was `offline experiment checks passed: 1
+module(s)`. All test/build caches remained under `/Volumes/worktree`; the
+profile performed no GitHub, workflow, runner, credential, Scale Set, or host
+service operation.
+
+The follow-up tooling results and JIT invocation were:
+
+```sh
+cd experiments/g01-scaleset
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off go test -race -count=1 -timeout=120s -tags=g01_pair_fixture -run '^TestJITBoundaryExpiryAtEveryAppend$/^before-jit$/^1[1-5]$' ./livecanary
+# PASS (17.480s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off go test -race -count=1 -timeout=120s -tags=g01_pair_fixture -run '^TestJITBoundaryV3PreflightPermitsPublicApprovalReads$' ./livecanary
+# PASS (3.071s)
+
+cd ../..
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off go test ./scripts -run '^(TestToolingG01ProfileRouting|TestToolingSessionReplacementPartitionDisjoint|TestToolingG01ProfileFailuresCleanUp)$' -count=1
+# PASS (13.499s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOTMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01/go-tmp TMPDIR=/Volumes/worktree/.tmp/gh-runnerd-g01 GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset OFFLINE_EXPERIMENT_PROFILE=jit bash scripts/check-offline-experiments.sh
+# PASS: offline experiment checks passed: 1 module(s)
+```
