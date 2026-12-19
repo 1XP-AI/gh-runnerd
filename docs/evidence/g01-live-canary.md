@@ -5075,8 +5075,15 @@ creation, ACK, acquisition, JIT or drain.
 
 Runner group #3 still selects only `1XP-AI/gh-runnerd-public-canary`, allows
 public repositories, restricts workflows, and has zero registered runners.
-The exact selected-workflow list endpoint returned HTTP 404, so this readback
-does not re-prove its current full-SHA allowlist. Default group #1 still has
+The documented group-detail endpoint returns the selected workflow, and the
+current `main` caller uses the same reusable-workflow pin:
+
+`1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@ac8314209e98298285d8a38861fed9d7ec7eb584`
+
+The runner-group repository endpoint lists only the public canary. The earlier
+`/workflows` subroute's 404 was a failed lookup path; the exact full-SHA
+allowlist is now verified. Group #3 reports
+`workflow_restrictions_read_only: false`. Default group #1 still has
 public-repository access disabled and one runner. The target ruleset is active
 on the default branch, and the approval environment's only deployment branch
 is `main`; it retains the three configured reviewers and prevents self-review.
