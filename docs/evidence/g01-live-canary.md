@@ -4506,3 +4506,65 @@ evidence of required environment reviewer approval remain queued. No real
 token was requested; no GitHub, Scale Set, runner, credential, or host-service
 operation was performed. Issue #1 stays OPEN, Project #2 stays In progress,
 and the G01 Goal remains active.
+
+
+### Offline GitHub OIDC JWKS parsing — 2026-12-19
+
+`experiments/g01-scaleset/livecanary/github_oidc_jwks.go` now parses a bounded
+JWKS document into the RSA public keys accepted by the offline RS256 verifier.
+The parser rejects duplicate JSON members, oversized documents/keys, private
+RSA parameters, ambiguous RSA key IDs, malformed base64url integers, weak or
+invalid RSA parameters, and key metadata that cannot verify RS256. It accepts
+other public key types as non-candidates so a mixed issuer key set can still
+provide a compatible RSA signing key. Parsing follows the JWK Set structure in
+[RFC 7517](https://www.rfc-editor.org/rfc/rfc7517).
+
+GitHub's public OIDC discovery metadata advertises the issuer's JWKS endpoint
+at `https://token.actions.githubusercontent.com/.well-known/jwks`
+([discovery metadata](https://token.actions.githubusercontent.com/.well-known/openid-configuration)).
+This change does not fetch that endpoint, establish a trusted source for the
+bytes, persist or rotate keys, or request a token. Trust-root configuration,
+key custody/refresh/rotation, integration before broker effects, workflow OIDC
+permission, and reviewer-approval evidence remain queued for later work.
+
+Synthetic RSA fixtures verify that parsed keys feed the existing RS256 identity
+verifier, including mixed public key sets and optional JWK metadata. Negative
+coverage checks duplicate members and IDs, invalid use/key_ops/alg, malformed
+modulus/exponent, private parameters, unsupported-only sets, oversized input,
+and trailing JSON. With Go 1.27.4 and caches under `/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^(TestParseGitHubActionsOIDCJWKS|TestVerifyGitHubActionsOIDCIdentity|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+# PASS (0.477s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race ./livecanary -run '^(TestParseGitHubActionsOIDCJWKS|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+# PASS (1.421s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -count=1
+# PASS (53.799s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go vet ./livecanary
+# PASS
+```
+
+The parser is deliberately not wired to a key fetch or provider effect. The
+trust source and refresh policy must be selected and reviewed before any
+caller treats parsed keys as trusted. No GitHub, Scale Set, runner, credential,
+or host-service operation was performed. Issue #1 stays OPEN, Project #2 stays
+In progress, and the G01 Goal remains active.
