@@ -5174,3 +5174,29 @@ change still needs an independent review before any PR/merge. No live workflow,
 Scale Set, runner, credential, or host service was used; Default group #1 was
 untouched. The user deferred the conditional-cleanup investigation. Issue #1
 remains OPEN and Project #2 remains In progress.
+
+
+### Complete G01 and G02 offline profiles — 2026-12-20
+
+At `c3672bb54010a0ed09ef13821e14d721ff7b79ad`, the complete reviewed offline
+profiles for G01 Scale Set and G02 authentication both passed with Go 1.27.4.
+Each run used `scripts/check-offline-experiments.sh`, including its full race
+test partitions, tagged synthetic command fixtures where applicable, and
+`go vet`. Both commands exited 0. Go build, module and temporary caches were
+kept on external worktree storage; host-specific paths are intentionally
+omitted:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE="$WORKTREE_CACHE_ROOT/gh-runnerd-gocache" GOMODCACHE="$WORKTREE_CACHE_ROOT/gh-runnerd-gomodcache" GOTMPDIR="$WORKTREE_TMP_ROOT/g01/go-tmp" TMPDIR="$WORKTREE_TMP_ROOT/g01" GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= OFFLINE_EXPERIMENT_MODULE=experiments/g01-scaleset bash scripts/check-offline-experiments.sh
+GOTOOLCHAIN=go1.27.4 GOCACHE="$WORKTREE_CACHE_ROOT/gh-runnerd-gocache" GOMODCACHE="$WORKTREE_CACHE_ROOT/gh-runnerd-gomodcache" GOTMPDIR="$WORKTREE_TMP_ROOT/g02/go-tmp" TMPDIR="$WORKTREE_TMP_ROOT/g02" GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= OFFLINE_EXPERIMENT_MODULE=experiments/g02-auth bash scripts/check-offline-experiments.sh
+```
+
+The R1 credentials module and root Public CI matrix were not part of this
+recheck. These offline results do not satisfy live canary acceptance. Keep the
+remaining live-only items recorded—production trust-root/key custody,
+broker-only token custody and worker inheritance/isolation, provider-side
+conditional cleanup (deferred by the user), runtime qualification, and
+separate concrete public canary authorization—and continue safe offline G01
+work without waiting on them. No workflow, GitHub setting, runner, credential,
+Scale Set or host service was used; Default group #1 remains untouched. Issue
+#1 remains OPEN and Project #2 remains In progress.
