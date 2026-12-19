@@ -304,3 +304,22 @@ git diff --check origin/main...HEAD
 No hosted workflow was dispatched. This is local candidate evidence; Public CI
 and PR quick-check automatic triggers remain unchanged on `main` until an
 authorized merge. Issue #192 remains OPEN / In progress.
+
+## Local-first workflow gate update — 2026-12-20
+
+At candidate `585506c065b2bcdbf8318486259f5de2addce783`, rebased on current
+`main` `d4211298a35717d099989577e6eb25ed4ed4d3b1`, the focused workflow
+contract test passed (`ok github.com/1XP-AI/gh-runnerd/scripts 0.510s`),
+`actionlint .github/workflows/ci.yml .github/workflows/pr-fast.yml` passed,
+`gofmt -d scripts/tooling_test.go` produced no diff, and
+`git diff --check origin/main...HEAD` passed. Go caches and temporary files
+were redirected to external work storage.
+
+The full local `make check` was intentionally interrupted after more than 27
+minutes to continue bounded issue work. Root normal/race and fixture checks,
+fuzz smoke, dependency verification, and license inventory had passed. The
+offline experiment matrix had started and several partitions passed, but the
+run was interrupted during a G01 paired-fixture race partition (exit 130);
+`make vuln` was not reached. This is an incomplete full gate, not a pass or a
+code failure. No GitHub Actions workflow was dispatched, and this candidate
+remains local with no PR.
