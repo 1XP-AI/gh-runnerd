@@ -158,3 +158,71 @@ CLI integration is established by this slice. The full repository suites and
 the paired bridge executable fixture were not run; compile-only checks confirm
 the local module closure without executing those tests. These gaps remain
 explicit and require separate authorization and evidence.
+
+## Follow-up: permanent signature-shape cases — 2026-12-19
+
+The prior P2 for malformed-encoding and 63-byte signature regression coverage
+is resolved for the current offline controller-handoff path. The existing
+`TestControllerHandoffRejectsParserTrustAndTupleFailuresBeforeReader` now
+includes `!` as malformed RawURL-base64 and a validly encoded 63-byte Ed25519
+signature. Both cases pass through receipt decoding and trust verification,
+and the shared assertion confirms rejection occurs before the credential-reader
+callback. The implementation was already rejecting these shapes; this change
+adds permanent regression coverage without changing production behavior.
+
+Focused command in `experiments/g01-scaleset`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^TestControllerHandoffRejectsParserTrustAndTupleFailuresBeforeReader$' -count=1
+```
+
+Result: PASS (`livecanary`, 0.719s). No testdata recipe, credential source,
+GitHub API, runner, Scale Set, App, host service or live workflow was used.
+This resolves only the permanent signature-shape test gap; the separate
+production trust-root, cancellation-aware OS input, cleanup and live canary
+gaps recorded above remain unresolved.
+
+## Current-worktree reassessment of earlier P2 findings — 2026-12-19
+
+The ledger above preserves findings against its immutable review candidate
+`66d3cc75141b1170f30e6d17d9af5ab18bb11a64`. On the current worktree based on
+`40a0a8f`, two of those findings are already addressed in code and one now has
+permanent regression coverage:
+
+- **Receipt cancellation and journal lease:** resolved for the existing
+  quarantined offline input source. `consumeControllerHandoffWithProofExpected`
+  reads and verifies the bounded, owned memory/pipe source before calling
+  `journal.authorizeAt`; `readControllerHandoffReceipt` closes the owned pipe
+  on cancellation and joins its watcher before returning. The permanent
+  `TestControllerHandoffCancellationClosesOwnedSourceAndReleasesLease` test
+  confirms cancellation unblocks the read, refuses the result, closes the
+  writer, and leaves the journal authorizable. This does not qualify a future
+  OS-backed reader, which must define its own cancellation and ownership
+  contract before integration.
+- **G02 module compile selection:** resolved in the current
+  `.github/workflows/pr-fast.yml`; G01 selection includes
+  `experiments/g02-auth/(go.mod|go.sum)` as well as the G02 handoff subtree.
+  `TestG01WorkflowModuleSelectionPredicate` passes against that workflow.
+- **Signature-shape coverage:** resolved for malformed RawURL-base64 and a
+  validly encoded 63-byte signature by the permanent cases recorded above.
+
+Verification on the current worktree, with Go 1.27.4 and caches under
+`/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -run '^(TestControllerHandoffRejectsParserTrustAndTupleFailuresBeforeReader|TestControllerHandoffCancellationClosesOwnedSourceAndReleasesLease)$' -count=1
+```
+
+Result: PASS (`livecanary`, 0.832s).
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./scripts -run '^TestG01WorkflowModuleSelectionPredicate$' -count=1
+```
+
+Result: PASS (`scripts`, 0.432s). These results are offline evidence only;
+they do not qualify external OS input, provider cleanup, production trust
+provenance, runner acquisition/drain, or the authorized public canary.

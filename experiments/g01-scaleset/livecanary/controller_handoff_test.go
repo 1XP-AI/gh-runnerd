@@ -214,6 +214,10 @@ func TestControllerHandoffRejectsParserTrustAndTupleFailuresBeforeReader(t *test
 	malformedNonceReceipt.ReceiptNonce = "not-a-valid-nonce"
 	badSignature := fixture.receipt
 	badSignature.Signature = strings.Repeat("A", len(badSignature.Signature))
+	malformedSignature := fixture.receipt
+	malformedSignature.Signature = "!"
+	shortSignature := fixture.receipt
+	shortSignature.Signature = base64.RawURLEncoding.EncodeToString(make([]byte, ed25519.SignatureSize-1))
 	rootFromOtherKey, err := handoff.NewTrustRoot(fixture.root.KeyID(), ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x55}, ed25519.SeedSize)).Public().(ed25519.PublicKey))
 	if err != nil {
 		t.Fatal("construct wrong test root")
@@ -238,6 +242,8 @@ func TestControllerHandoffRejectsParserTrustAndTupleFailuresBeforeReader(t *test
 		{name: "wrong key ID", snapshot: fixture.snapshot, phase: "before-ack", source: "signed-fixture-v1", data: fixture.encodeReceipt(t, wrongKeyReceipt, true), root: fixture.root},
 		{name: "wrong receipt phase", snapshot: fixture.snapshot, phase: "before-ack", source: "signed-fixture-v1", data: fixture.encodeReceipt(t, wrongPhaseReceipt, true), root: fixture.root},
 		{name: "malformed receipt nonce", snapshot: fixture.snapshot, phase: "before-ack", source: "signed-fixture-v1", data: fixture.encodeReceipt(t, malformedNonceReceipt, true), root: fixture.root},
+		{name: "malformed signature encoding", snapshot: fixture.snapshot, phase: "before-ack", source: "signed-fixture-v1", data: fixture.encodeReceipt(t, malformedSignature, false), root: fixture.root},
+		{name: "short signature", snapshot: fixture.snapshot, phase: "before-ack", source: "signed-fixture-v1", data: fixture.encodeReceipt(t, shortSignature, false), root: fixture.root},
 		{name: "tampered signature", snapshot: fixture.snapshot, phase: "before-ack", source: "signed-fixture-v1", data: fixture.encodeReceipt(t, badSignature, false), root: fixture.root},
 		{name: "expired receipt", snapshot: fixture.snapshot, phase: "before-ack", source: "signed-fixture-v1", data: fixture.encodeReceipt(t, func() handoff.Receipt {
 			r := fixture.receipt
