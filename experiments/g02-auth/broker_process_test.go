@@ -202,8 +202,17 @@ func TestMain(m *testing.M) {
 		if (!experimental && (len(os.Args) != 8 || os.Args[2] != "--approval" || os.Args[4] != "--state-dir" || os.Args[6] != "--phase")) || (experimental && (len(os.Args) != 10 || os.Args[2] != "--mode" || os.Args[3] != "controller" || os.Args[4] != "--approval" || os.Args[6] != "--state-dir" || os.Args[8] != "--phase")) {
 			os.Exit(3)
 		}
+		allowedEnv := map[string]bool{"LANG=C": true, "LC_ALL=C": true}
+		approvalPath := os.Args[3]
+		if experimental {
+			approvalPath = os.Args[5]
+		}
+		if filepath.Base(approvalPath) == "handoff-oidc-env" {
+			allowedEnv["ACTIONS_ID_TOKEN_REQUEST_URL=https://pipelines.actions.githubusercontent.com/job/token"] = true
+			allowedEnv["ACTIONS_ID_TOKEN_REQUEST_TOKEN=synthetic-oidc-request-capability"] = true
+		}
 		for _, entry := range os.Environ() {
-			if entry != "LANG=C" && entry != "LC_ALL=C" {
+			if !allowedEnv[entry] {
 				os.Exit(4)
 			}
 		}

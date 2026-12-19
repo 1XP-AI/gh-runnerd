@@ -462,6 +462,7 @@ func runBrokerWithPrivateHandoff(ctx context.Context, files BrokerFiles, input *
 				if selected.experimental {
 					h.mode = approval.Mode
 					h.phase = approval.Phase
+					h.oidcAdmission = brokerHandoffNeedsGitHubOIDCAdmission(approval, &selected)
 					if h.mode == "paired-terminal" {
 						h.phase = h.mode
 						h.workerApproval = files.WorkerApproval
@@ -502,6 +503,10 @@ func runBrokerWithPrivateHandoff(ctx context.Context, files BrokerFiles, input *
 		}
 	}
 	return brokerExecuteWithProvenance(ctx, approval, credentialInput, files.StateDirectory, api, plan, provenance, attempt)
+}
+
+func brokerHandoffNeedsGitHubOIDCAdmission(approval BrokerApproval, assembly *brokerHandoffAssembly) bool {
+	return assembly != nil && assembly.experimental && approval.Mode == "controller" && approval.GroupPolicy.AllowsPublicRepositories() && assembly.request.Version == 2 && assembly.request.Source == handoff.ReusableCalleeSource && assembly.source == handoff.ReusableCalleeSource && assembly.request.WorkflowRunID > 0 && assembly.grant.WorkflowActorID > 0
 }
 func (a *brokerAPI) verifyWorkflow(ctx context.Context, approval BrokerApproval, controller controllerApproval, token string) error {
 	return a.verifyWorkflowWithReceipt(ctx, approval, controller, token, nil)

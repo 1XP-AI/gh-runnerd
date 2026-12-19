@@ -5,10 +5,12 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -247,6 +249,71 @@ func TestControllerExperimentV3CreateCrossesProcessBoundary(t *testing.T) {
 	}
 	if fake.createCalls != 1 {
 		t.Fatalf("selected request reached %d create calls, want 1", fake.createCalls)
+	}
+}
+
+func TestControllerExperimentRequiresOIDCOnlyForPublicV3ReusableController(t *testing.T) {
+	selected := controllerExperimentSelection{
+		policy:   handoff.PublicPolicy{Version: 3, Source: handoff.ReusableCalleeSource},
+		approval: Approval{GroupPolicy: handoff.GroupPolicy{Version: 3, RepositoryVisibility: "public"}},
+	}
+	if !controllerExperimentRequiresGitHubOIDCAdmission(selected, "controller") {
+		t.Fatal("public v3 reusable controller did not require job-scoped OIDC admission")
+	}
+	for name, mutate := range map[string]func(*controllerExperimentSelection, *string){
+		"legacy group": func(s *controllerExperimentSelection, _ *string) { s.approval.GroupPolicy.Version = 2 },
+		"private group": func(s *controllerExperimentSelection, _ *string) {
+			s.approval.GroupPolicy.RepositoryVisibility = "private"
+		},
+		"legacy policy": func(s *controllerExperimentSelection, _ *string) { s.policy.Version = 2 },
+		"other source":  func(s *controllerExperimentSelection, _ *string) { s.policy.Source = "github-rest-workflow-v1" },
+		"paired mode":   func(_ *controllerExperimentSelection, mode *string) { *mode = "paired-terminal" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, mode := selected, "controller"
+			mutate(&got, &mode)
+			if controllerExperimentRequiresGitHubOIDCAdmission(got, mode) {
+				t.Fatal("required OIDC admission outside the public v3 reusable controller path")
+			}
+		})
+	}
+}
+
+func TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead(t *testing.T) {
+	fixture := newControllerV3HandoffFixture(t, "create")
+	control, input := v3Pipes(t, fixture.receiptRaw, fixture.bindingRaw, fixture.payload)
+	inputFD, err := syscall.Dup(int(input.Fd()))
+	if err != nil {
+		t.Fatal("duplicate credential reader for unread-byte assertion:", err)
+	}
+	inputCopy := os.NewFile(uintptr(inputFD), "g01-oidc-admission-unread-copy")
+	if inputCopy == nil {
+		syscall.Close(inputFD)
+		t.Fatal("wrap duplicated credential reader")
+	}
+	defer inputCopy.Close()
+	fake := installV3ControllerFixture(t, fixture)
+	selected, err := selectControllerExperiment(fixture.files, "controller", "create", time.Now())
+	if err != nil {
+		t.Fatal("select controller fixture:", err)
+	}
+	var admissions int
+	admit := func(_ context.Context, journal *FileJournal, _ Approval) error {
+		admissions++
+		events := journal.Events()
+		if len(events) != 1 || events[0].ControllerHandoff == nil || events[0].GitHubOIDC != nil {
+			t.Fatalf("OIDC admission ran before the durable handoff fence: events=%+v", events)
+		}
+		return ErrApproval
+	}
+
+	err = runControllerExperimentOwnedWithOIDCAdmission(context.Background(), fixture.files, "controller", "create", control, input, selected, admit)
+	if err == nil || admissions != 1 || fake.createCalls != 0 {
+		t.Fatalf("failed OIDC admission crossed the credential/API boundary: err=%v admissions=%d creates=%d", err, admissions, fake.createCalls)
+	}
+	remaining, readErr := io.ReadAll(inputCopy)
+	if readErr != nil || string(remaining) != string(fixture.payload) {
+		t.Fatalf("failed OIDC admission consumed credential input: bytes=%d err=%v", len(remaining), readErr)
 	}
 }
 

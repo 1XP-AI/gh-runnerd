@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
@@ -16,7 +17,15 @@ type issuedControllerHandoff struct {
 	receipt, envelope, payload               []byte
 	deadline                                 time.Time
 	mode, phase, workerApproval, workerState string
+	oidcAdmission                            bool
 }
+
+const (
+	brokerOIDCRequestURLVariable   = "ACTIONS_ID_TOKEN_REQUEST_URL"
+	brokerOIDCRequestTokenVariable = "ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+	maxBrokerOIDCRequestURLBytes   = 4096
+	maxBrokerOIDCCapabilityBytes   = 16 << 10
+)
 
 func (h *issuedControllerHandoff) clear() {
 	if h != nil {
@@ -61,8 +70,17 @@ func (a *brokerHandoffAssembly) valid(root handoff.TrustRoot) bool {
 // and join the writer even on early child exit or withheld EOF. No pipe-capacity
 // assumption orders these streams: control is fully closed before payload write.
 func invokeBrokerControllerHandoff(parent context.Context, binary *verifiedBrokerBinary, workingDirectory, approvalPath, stateDirectory string, h *issuedControllerHandoff) error {
-	if parent == nil || parent.Err() != nil || binary == nil || binary.check() != nil || h == nil || len(h.payload) < 1 || len(h.payload) > handoff.MaxCredentialBytes || !h.deadline.After(time.Now()) || !brokerCanonicalPath(workingDirectory) || !brokerCanonicalPath(approvalPath) || !brokerCanonicalPath(stateDirectory) || filepath.Clean(binary.path) != binary.path {
+	if parent == nil || parent.Err() != nil || binary == nil || binary.check() != nil || h == nil || len(h.payload) < 1 || len(h.payload) > handoff.MaxCredentialBytes || !h.deadline.After(time.Now()) || !brokerCanonicalPath(workingDirectory) || !brokerCanonicalPath(approvalPath) || !brokerCanonicalPath(stateDirectory) || filepath.Clean(binary.path) != binary.path || h.oidcAdmission && (h.mode != "controller" || h.phase == "") {
 		return errBroker
+	}
+	childEnv := []string{"LANG=C", "LC_ALL=C"}
+	if h.oidcAdmission {
+		endpoint, endpointOK := os.LookupEnv(brokerOIDCRequestURLVariable)
+		capability, capabilityOK := os.LookupEnv(brokerOIDCRequestTokenVariable)
+		if !endpointOK || !capabilityOK || len(endpoint) == 0 || len(endpoint) > maxBrokerOIDCRequestURLBytes || len(capability) == 0 || len(capability) > maxBrokerOIDCCapabilityBytes || strings.ContainsAny(endpoint, "\r\n") || strings.ContainsAny(capability, "\r\n") {
+			return errBroker
+		}
+		childEnv = append(childEnv, brokerOIDCRequestURLVariable+"="+endpoint, brokerOIDCRequestTokenVariable+"="+capability)
 	}
 	frame, err := handoff.EncodeControl(h.receipt, h.envelope)
 	if err != nil {
@@ -99,7 +117,7 @@ func invokeBrokerControllerHandoff(parent context.Context, binary *verifiedBroke
 	}
 	command := exec.CommandContext(ctx, binary.path, args...)
 	command.Dir = workingDirectory
-	command.Env = []string{"LANG=C", "LC_ALL=C"}
+	command.Env = childEnv
 	command.WaitDelay = time.Second
 	output := &brokerOutputBudget{cancel: cancel}
 	command.Stdout = output

@@ -49,6 +49,20 @@ for the exact live experiment are resolved. No workflow, runner, JIT
 configuration, credential, host service, or group setting was changed during
 this readback.
 
+## Local OIDC workflow successor — not installed
+
+The current caller and reusable worker still have `permissions: {}`, so the
+broker's OIDC admission path fails closed before child launch. An inert
+successor pair now lives in
+`canary-public-caller-oidc.proposal.yml.template` and
+`canary-public-runner-oidc.proposal.yml.template`. It grants `id-token: write`
+only to the reusable-workflow call and canary job, and requires a new reviewed
+worker SHA. The deployed worker snapshot and group #3's existing exact-SHA
+allowlist are unchanged. Do not treat this pair as installed or run it until its
+caller and worker receive the required review and the group allowlist is updated
+to the reviewed worker commit. Live canary execution still requires separate
+concrete authorization.
+
 ---
 
 ## Archived private-target proposal — excluded from current scope

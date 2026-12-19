@@ -4681,8 +4681,154 @@ go vet ./livecanary
 # PASS
 ```
 
-No live request, workflow permission, GitHub write, runner/Scale Set, credential,
-or host operation occurred. Conditional Scale Set deletion support and the
-broker-mediated OIDC handoff remain recorded follow-up work; neither changes
-this completed offline verification. Issue #1 remains OPEN, Project #2 remains
-In progress, and the G01 Goal remains active.
+At the time of this OIDC-only verification, no live request, workflow
+permission, GitHub write, runner/Scale Set, credential, or host operation had
+occurred. Conditional Scale Set deletion support and broker-mediated OIDC
+handoff were follow-up work at that point. The broker handoff status is
+superseded by the implementation and verification below; conditional deletion
+remains queued. Issue #1 remains OPEN, Project #2 remains In progress, and the
+G01 Goal remains active.
+
+
+### Offline broker OIDC capability handoff — 2026-12-19
+
+The broker-to-controller OIDC handoff is now implemented in source and covered
+with offline fixtures. The broker marks OIDC admission only for an experimental
+controller invocation using the public GroupPolicy v3 profile, protocol v2
+reusable-callee source, and a positive workflow run/actor identity. The child
+still receives only `LANG` and `LC_ALL` by default. For that exact path, the
+broker explicitly forwards only `ACTIONS_ID_TOKEN_REQUEST_URL` and
+`ACTIONS_ID_TOKEN_REQUEST_TOKEN`, after bounding their sizes and rejecting line
+breaks; missing or oversized values reject before the child starts. Management
+credentials and all other parent environment variables remain excluded.
+
+`g01-live` derives the admission policy from its selected public v3 controller
+approval. After validating the signed handoff and durably recording its
+consumption, it refreshes the fixed GitHub issuer keys, requests the fixed
+audience token, verifies exact caller/reusable-callee identity and durably
+consumes `jti` before reading the credential pipe. A failed admission leaves
+credential bytes unread. Tests use synthetic request capabilities, key/token
+sources and process fixtures only.
+
+The currently deployed public caller and reusable-runner workflow still declare
+`permissions: {}`. Consequently they do not currently provide the OIDC request
+capability, and this broker path fails closed before child launch. Separate
+inert successor templates are added below with `id-token: write` scoped only to
+the caller's reusable-workflow job and the called canary job. They are not
+installed, and the runner-group allowlist still names the existing worker SHA.
+No deployed workflow permission was changed and no real token was requested.
+
+The initial broker-process regression failed because the child did not receive
+the two explicitly requested OIDC variables. After the scoped handoff change,
+the targeted boundary checks passed with Go 1.27.4 and caches under
+`/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test . -run '^(TestBrokerHandoffForwardsOnlyOIDCCapabilityWhenRequested|TestBrokerHandoffRequiresBoundedOIDCCapabilityWhenAdmissionRequested|TestBrokerHandoffOIDCAdmissionRequiresPublicReusableV3Run|TestBrokerHandoffCarrierBoundedChildFailures|TestBrokerHandoffPostMintGuardAndPermanentAttempt)$' -count=1
+# PASS (4.387s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race . -run '^(TestBrokerHandoffForwardsOnlyOIDCCapabilityWhenRequested|TestBrokerHandoffRequiresBoundedOIDCCapabilityWhenAdmissionRequested|TestBrokerHandoffOIDCAdmissionRequiresPublicReusableV3Run|TestBrokerHandoffPostMintGuardAndPermanentAttempt)$' -count=1
+# PASS (6.379s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^(TestControllerExperimentV3|TestGitHubOIDCPolicyFromApproval|TestAdmitCurrentGitHubActionsOIDCRejectsMissingCapabilityBeforeNetwork|TestAdmitGitHubActionsOIDCWithSyntheticSourcesConsumesBeforeReturn|TestRequestGitHubActionsOIDCToken)' -count=1
+# PASS (0.573s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race ./livecanary -run '^(TestControllerExperimentRequiresOIDCOnlyForPublicV3ReusableController|TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead|TestAdmitCurrentGitHubActionsOIDCRejectsMissingCapabilityBeforeNetwork|TestAdmitGitHubActionsOIDCWithSyntheticSourcesConsumesBeforeReturn|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+# PASS (1.592s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go vet .
+# PASS
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go vet ./livecanary
+# PASS
+```
+
+Post-integration verification was run on this exact worktree with Go 1.27.4 and
+caches under `/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./livecanary -count=1
+# PASS (63.416s)
+
+# From experiments/g02-auth:
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test . -count=1
+# PASS (107.449s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race ./livecanary -run '^(TestControllerExperimentRequiresOIDCOnlyForPublicV3ReusableController|TestControllerExperimentV3OIDCAdmissionRunsBeforeCredentialRead|TestAdmitCurrentGitHubActionsOIDCRejectsMissingCapabilityBeforeNetwork|TestAdmitGitHubActionsOIDCWithSyntheticSourcesConsumesBeforeReturn|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)$' -count=1
+# PASS (1.552s)
+
+# From experiments/g02-auth:
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test -race . -run '^(TestBrokerHandoffForwardsOnlyOIDCCapabilityWhenRequested|TestBrokerHandoffRequiresBoundedOIDCCapabilityWhenAdmissionRequested|TestBrokerHandoffOIDCAdmissionRequiresPublicReusableV3Run|TestBrokerHandoffCarrierBoundedChildFailures|TestBrokerHandoffPostMintGuardAndPermanentAttempt)$' -count=1
+# PASS (9.444s)
+
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go vet ./livecanary
+# PASS
+
+# From experiments/g02-auth:
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go vet .
+# PASS
+
+git diff --check
+# PASS
+```
+
+No push, PR, review, merge, deployed workflow permission change, real OIDC
+request, runner/Scale Set, credential, or host operation occurred. Conditional
+Scale Set deletion support remains queued. The deployed public workflow still
+needs the reviewed OIDC successor, a matching runner-group workflow pin, and
+readback; those steps do not block this local implementation work. Issue #1
+stays OPEN, Project #2 stays In progress, and the G01 Goal remains active.
+
+
+### Inert public workflow successor for OIDC admission — 2026-12-19
+
+Added
+`experiments/g01-canary-assets/canary-public-caller-oidc.proposal.yml.template`
+and `canary-public-runner-oidc.proposal.yml.template` as an uninstalled
+successor pair. Both keep workflow-level `permissions: {}` and grant only
+`id-token: write` at the caller's reusable-workflow job and the called canary
+job. The existing protected-repository, main-ref, caller-SHA, actor, first-run,
+environment, and runner-group checks remain in the candidate. The caller
+requires the future worker's reviewed full SHA. Existing public workflow files
+and the exact deployed-worker snapshot remain unchanged. GitHub documents that
+the job needs `id-token: write` to request a token and that reusable-workflow
+permissions cannot be elevated beyond the caller's grant
+([OIDC permissions](https://docs.github.com/en/actions/reference/security/oidc),
+[reusable workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)).
+
+The new static contract test first failed because the successor files did not
+exist. After adding the inert proposals, the focused contract tests and
+`actionlint` passed. With Go 1.27.4 and caches under `/Volumes/worktree`:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache GOWORK=off GOPROXY=off go test ./scripts -run '^(TestG01PublicOIDCProposalScopesTokenPermissionToCanaryCall|TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected|TestG01CanaryCallerWaitsForProtectedEnvironmentBeforePinnedCallee)$' -count=1
+# PASS (0.126s)
+
+actionlint -no-color -ignore 'label "g01-0a91314103f04c8384fb6d82cb2273f7" is unknown' experiments/g01-canary-assets/canary-public-caller-oidc.proposal.yml.template experiments/g01-canary-assets/canary-public-runner-oidc.proposal.yml.template
+# PASS
+
+git diff --check
+# PASS
+```
+
+This is local workflow evidence only. The successor pair is not installed in
+`1XP-AI/gh-runnerd-public-canary`, its worker SHA is not approved, and group #3
+still allowlists the previously read-back worker. No workflow was dispatched.
+Keep the Goal active, issue #1 OPEN, and Project #2 In progress until the
+remaining acceptance evidence is complete.

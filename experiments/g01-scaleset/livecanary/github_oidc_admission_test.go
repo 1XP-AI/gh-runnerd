@@ -101,6 +101,24 @@ func TestAdmitGitHubActionsOIDCWithSyntheticSourcesConsumesBeforeReturn(t *testi
 	}
 }
 
+func TestAdmitCurrentGitHubActionsOIDCRejectsMissingCapabilityBeforeNetwork(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	approval := publicCanaryOIDCApproval(now)
+	journal, err := openTestJournal(t, privateDir(t), approval)
+	if err != nil {
+		t.Fatal("open G01 journal:", err)
+	}
+	defer journal.Close()
+	t.Setenv(githubActionsOIDCRequestURLVariable, "")
+	t.Setenv(githubActionsOIDCRequestTokenVariable, "")
+	if err := admitCurrentGitHubActionsOIDC(context.Background(), journal, approval); err == nil {
+		t.Fatal("admitted workflow without a job-scoped OIDC request capability")
+	}
+	if events := journal.Events(); len(events) != 0 {
+		t.Fatalf("missing capability changed the durable admission journal: %+v", events)
+	}
+}
+
 func publicCanaryOIDCApproval(now time.Time) Approval {
 	approval := controllerHandoffApprovalAt(now)
 	approval.WorkflowActorID = 927149

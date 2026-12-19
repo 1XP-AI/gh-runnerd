@@ -11,6 +11,8 @@ import (
 	"github.com/1XP-AI/gh-runnerd/experiments/g02-auth/handoff"
 )
 
+type githubOIDCAdmissionFunc func(context.Context, *FileJournal, Approval) error
+
 // Private injection-only receiver. Neither the CLI nor ordinary runtime supplies
 // role roots. Files transfer ownership even on rejection; possession is no proof.
 func runControllerProcessHandoffCreate(ctx context.Context, journal *FileJournal, approvalSnapshot []byte, control, input *os.File, source string, workflow handoff.TrustRoot, issuer handoff.IssuerRoot, now func() time.Time, factory func(context.Context, Approval, Credentials) (API, error)) error {
@@ -18,6 +20,10 @@ func runControllerProcessHandoffCreate(ctx context.Context, journal *FileJournal
 }
 
 func runControllerProcessHandoffCreateExpected(ctx context.Context, journal *FileJournal, approvalSnapshot []byte, control, input *os.File, source string, expected *handoff.Request, workflow handoff.TrustRoot, issuer handoff.IssuerRoot, now func() time.Time, factory func(context.Context, Approval, Credentials) (API, error)) error {
+	return runControllerProcessHandoffCreateExpectedWithOIDCAdmission(ctx, journal, approvalSnapshot, control, input, source, expected, workflow, issuer, now, nil, factory)
+}
+
+func runControllerProcessHandoffCreateExpectedWithOIDCAdmission(ctx context.Context, journal *FileJournal, approvalSnapshot []byte, control, input *os.File, source string, expected *handoff.Request, workflow handoff.TrustRoot, issuer handoff.IssuerRoot, now func() time.Time, oidcAdmission githubOIDCAdmissionFunc, factory func(context.Context, Approval, Credentials) (API, error)) error {
 	if control != nil {
 		defer control.Close()
 	}
@@ -69,6 +75,9 @@ func runControllerProcessHandoffCreateExpected(ctx context.Context, journal *Fil
 	entry, cancelEntry := context.WithDeadline(bounded, binding.ExpiresAt)
 	defer cancelEntry()
 	return runControllerHandoffCreateExpected(entry, journal, snapshot, receiptBytes, source, expected, workflow, now, func(readCtx context.Context) ([]byte, error) {
+		if oidcAdmission != nil && oidcAdmission(readCtx, journal, a) != nil {
+			return nil, ErrApproval
+		}
 		var data []byte
 		e := withHandoffPipe(readCtx, input, func() error {
 			var e error
@@ -99,6 +108,10 @@ func runControllerProcessHandoffPhase(ctx context.Context, journal *FileJournal,
 }
 
 func runControllerProcessHandoffPhaseExpected(ctx context.Context, journal *FileJournal, approvalSnapshot []byte, control, input *os.File, mode, phase string, paired *PairedTerminalFiles, source string, expected *handoff.Request, workflow handoff.TrustRoot, issuer handoff.IssuerRoot, now func() time.Time, factory func(context.Context, Approval, Credentials) (API, error)) error {
+	return runControllerProcessHandoffPhaseExpectedWithOIDCAdmission(ctx, journal, approvalSnapshot, control, input, mode, phase, paired, source, expected, workflow, issuer, now, nil, factory)
+}
+
+func runControllerProcessHandoffPhaseExpectedWithOIDCAdmission(ctx context.Context, journal *FileJournal, approvalSnapshot []byte, control, input *os.File, mode, phase string, paired *PairedTerminalFiles, source string, expected *handoff.Request, workflow handoff.TrustRoot, issuer handoff.IssuerRoot, now func() time.Time, oidcAdmission githubOIDCAdmissionFunc, factory func(context.Context, Approval, Credentials) (API, error)) error {
 	if control != nil {
 		defer control.Close()
 	}
@@ -153,6 +166,9 @@ func runControllerProcessHandoffPhaseExpected(ctx context.Context, journal *File
 	entry, cancelEntry := context.WithDeadline(ctx, binding.ExpiresAt)
 	defer cancelEntry()
 	return runControllerHandoffPhaseExpected(entry, journal, snapshot, receiptBytes, phase, source, expected, workflow, now, func(readCtx context.Context) ([]byte, error) {
+		if oidcAdmission != nil && oidcAdmission(readCtx, journal, a) != nil {
+			return nil, ErrApproval
+		}
 		var data []byte
 		e := withHandoffPipe(readCtx, input, func() error {
 			var e error

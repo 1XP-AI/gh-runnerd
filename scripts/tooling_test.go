@@ -1779,6 +1779,58 @@ func TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected(t *testing
 	}
 }
 
+func TestG01PublicOIDCProposalScopesTokenPermissionToCanaryCall(t *testing.T) {
+	read := func(name string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join("..", "experiments", "g01-canary-assets", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	caller := read("canary-public-caller-oidc.proposal.yml.template")
+	callee := read("canary-public-runner-oidc.proposal.yml.template")
+	callerJobs := toolingWorkflowJobs(t, caller)
+	calleeJobs := toolingWorkflowJobs(t, callee)
+	if len(callerJobs) != 1 || callerJobs["canary"] == "" || len(calleeJobs) != 1 || calleeJobs["canary"] == "" {
+		t.Fatalf("OIDC proposal jobs: caller=%v callee=%v", toolingWorkflowJobNames(callerJobs), toolingWorkflowJobNames(calleeJobs))
+	}
+	for name, pair := range map[string]struct {
+		workflow string
+		job      string
+	}{
+		"caller": {workflow: caller, job: callerJobs["canary"]},
+		"callee": {workflow: callee, job: calleeJobs["canary"]},
+	} {
+		if !toolingHasActiveYAMLLine(pair.workflow, "permissions: {}") {
+			t.Errorf("%s proposal must deny all workflow-level token permissions", name)
+		}
+		if toolingActiveYAMLMappingKeyCount(pair.job, "permissions", 4) != 1 ||
+			!toolingHasActiveYAMLLine(pair.job, "    permissions:") ||
+			!toolingHasActiveYAMLLine(pair.job, "      id-token: write") ||
+			toolingActiveYAMLMappingKeyCount(pair.job, "id-token", 6) != 1 {
+			t.Errorf("%s proposal must grant only job-scoped id-token: write", name)
+		}
+	}
+	if toolingActiveYAMLMappingKeyCount(caller, "id-token", -1) != 1 || toolingActiveYAMLMappingKeyCount(callee, "id-token", -1) != 1 {
+		t.Error("each OIDC proposal must contain exactly one id-token grant")
+	}
+	if !toolingHasActiveYAMLLine(callerJobs["canary"], "    uses: 1XP-AI/gh-runnerd-public-canary/.github/workflows/canary-public-runner.yml@REVIEWED_OIDC_WORKER_SHA") {
+		t.Error("OIDC caller proposal must pin its reviewed reusable callee by full-SHA placeholder")
+	}
+	if strings.Count(caller, "REVIEWED_OIDC_WORKER_SHA") != 1 ||
+		!toolingHasActiveYAMLLine(callee, "  workflow_call:") ||
+		!toolingHasActiveYAMLLine(calleeJobs["canary"], "    environment: g01-public-canary-approval") ||
+		!toolingHasActiveYAMLLine(calleeJobs["canary"], "      group: gh-runnerd-canary") {
+		t.Error("OIDC proposal must retain the protected approval and dedicated public runner path")
+	}
+	for _, forbidden := range []string{"secrets:", "actions/checkout", "pull_request", "docker.sock", "curl ", "wget "} {
+		if strings.Contains(caller, forbidden) || strings.Contains(callee, forbidden) {
+			t.Errorf("OIDC proposals must not include %q", forbidden)
+		}
+	}
+}
+
 func TestToolingG01CanaryPhaseDetectorHandlesQuotedKeysAndComments(t *testing.T) {
 	workflowDispatchJobWithoutTrigger := `on:
   push:

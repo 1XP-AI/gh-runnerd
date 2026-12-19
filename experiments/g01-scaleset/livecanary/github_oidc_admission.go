@@ -50,8 +50,18 @@ func githubOIDCPolicyFromApproval(approval Approval, now time.Time) (githubOIDCP
 	return policy, nil
 }
 
-// admitGitHubActionsOIDCWithSources is an offline-testable admission pipeline.
-// Production must supply sources through an explicitly reviewed broker handoff.
+// admitCurrentGitHubActionsOIDC consumes the job-scoped OIDC capability after
+// the signed broker handoff is verified and before the child reads credentials.
+func admitCurrentGitHubActionsOIDC(ctx context.Context, journal *FileJournal, approval Approval) error {
+	capability, err := readGitHubActionsOIDCRequestCapability()
+	if err != nil {
+		return ErrApproval
+	}
+	return admitGitHubActionsOIDCWithSources(ctx, journal, approval, fetchGitHubActionsOIDCVerificationKeys, capability.request, time.Now)
+}
+
+// admitGitHubActionsOIDCWithSources is the admission pipeline. Runtime callers
+// use the fixed GitHub sources above; tests inject synthetic sources.
 func admitGitHubActionsOIDCWithSources(ctx context.Context, journal *FileJournal, approval Approval, fetchKeys func(context.Context) (map[string]*rsa.PublicKey, error), requestToken func(context.Context) (string, error), now func() time.Time) error {
 	if ctx == nil || ctx.Err() != nil || journal == nil || fetchKeys == nil || requestToken == nil || now == nil {
 		return ErrApproval
