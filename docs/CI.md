@@ -276,3 +276,31 @@ Result: `ok github.com/1XP-AI/gh-runnerd/scripts 0.306s` (exit 0).
 failed on the prior workflow because the `main` dispatch guard was absent, then
 passed after the guard was added. Both workflow event maps contain only
 `workflow_dispatch`. No GitHub Actions run was dispatched.
+
+## Rebased local-first workflow candidate — 2026-12-20
+
+The local candidate was rebased onto current `main` commit
+`40a0a8f18013e92ef9bb5f24d17b6014fb28fc8a`. The workflow contract command
+was rerun on candidate `fa22ff7492537945f01fc68a062b0be3944a0f9e` after
+combining the local manual-trigger contract with the newer G01 workflow-file
+contract:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= go test ./scripts \
+  -run '^(TestPublicWorkflowCapacityContract|TestPullRequestQuickWorkflowContract|TestToolingPublicWorkflowTriggersRequireManualDispatchOnly|TestG01WorkflowModuleSelectionPredicate|TestToolingPRWorkflowToolchainIsScopedToQuickJob|TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected)$' \
+  -count=1
+# PASS (0.661s)
+
+actionlint .github/workflows/ci.yml .github/workflows/pr-fast.yml
+# PASS
+
+gofmt -d scripts/tooling_test.go
+# PASS (no diff)
+
+git diff --check origin/main...HEAD
+# PASS
+```
+
+No hosted workflow was dispatched. This is local candidate evidence; Public CI
+and PR quick-check automatic triggers remain unchanged on `main` until an
+authorized merge. Issue #192 remains OPEN / In progress.
