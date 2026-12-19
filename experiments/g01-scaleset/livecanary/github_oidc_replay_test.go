@@ -21,7 +21,7 @@ func TestVerifyAndConsumeGitHubActionsOIDCIdentityRejectsJTIReplayAfterRestart(t
 	if err != nil {
 		t.Fatal("generate synthetic OIDC signing key:", err)
 	}
-	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Truncate(time.Second)
 	clock := func() time.Time { return now }
 	policy := testGitHubOIDCPolicy()
 	approval := githubOIDCReplayApproval(policy, now)
@@ -89,7 +89,7 @@ func TestVerifyAndConsumeGitHubActionsOIDCIdentityRejectsPolicyApprovalMismatch(
 	if err != nil {
 		t.Fatal("generate synthetic OIDC signing key:", err)
 	}
-	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Truncate(time.Second)
 	policy := testGitHubOIDCPolicy()
 	approval := githubOIDCReplayApproval(policy, now)
 	journal, err := openTestJournal(t, privateDir(t), approval)
@@ -115,7 +115,7 @@ func TestVerifyAndConsumeGitHubActionsOIDCIdentityAllowsOneConcurrentJTIUse(t *t
 	if err != nil {
 		t.Fatal("generate synthetic OIDC signing key:", err)
 	}
-	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Truncate(time.Second)
 	policy := testGitHubOIDCPolicy()
 	approval := githubOIDCReplayApproval(policy, now)
 	journal, err := openTestJournal(t, privateDir(t), approval)
@@ -158,7 +158,7 @@ func TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal("generate synthetic OIDC signing key:", err)
 	}
-	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Truncate(time.Second)
 	policy := testGitHubOIDCPolicy()
 	approval := githubOIDCReplayApproval(policy, now)
 	directory := privateDir(t)

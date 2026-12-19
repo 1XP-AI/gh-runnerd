@@ -4522,10 +4522,23 @@ provide a compatible RSA signing key. Parsing follows the JWK Set structure in
 GitHub's public OIDC discovery metadata advertises the issuer's JWKS endpoint
 at `https://token.actions.githubusercontent.com/.well-known/jwks`
 ([discovery metadata](https://token.actions.githubusercontent.com/.well-known/openid-configuration)).
-This change does not fetch that endpoint, establish a trusted source for the
-bytes, persist or rotate keys, or request a token. Trust-root configuration,
-key custody/refresh/rotation, integration before broker effects, workflow OIDC
-permission, and reviewer-approval evidence remain queued for later work.
+The package now also has a bounded source function: it requests only the fixed
+discovery and JWKS HTTPS URLs, requires the advertised issuer and JWKS URI to
+match those constants, uses Go's system certificate roots, rejects redirects,
+and applies response-size and five-second timeout limits. It fetches fresh keys
+on each call and has no stale-key fallback. These bytes are parsed by the
+offline parser above.
+
+No live issuer endpoint was called by this change or its tests, and no token
+was requested. The source function is not wired into broker admission. System
+CA trust is the current transport trust model; issuer-key custody and any
+future trust-policy change, broker integration, workflow OIDC permission, and
+reviewer-approval evidence remain queued for later work. The source tests use
+an in-memory transport and confirm only the fixed URLs are requested, redirect
+and invalid discovery responses fail closed, response limits are enforced,
+and cancellation before or during response reading fails closed. Replay fixtures
+derive approval expiry from the captured test time; the prior hard-coded 12:00
+UTC approval expired when the wall clock passed 13:00.
 
 Synthetic RSA fixtures verify that parsed keys feed the existing RS256 identity
 verifier, including mixed public key sets and optional JWK metadata. Negative
@@ -4563,8 +4576,47 @@ go vet ./livecanary
 # PASS
 ```
 
-The parser is deliberately not wired to a key fetch or provider effect. The
-trust source and refresh policy must be selected and reviewed before any
-caller treats parsed keys as trusted. No GitHub, Scale Set, runner, credential,
-or host-service operation was performed. Issue #1 stays OPEN, Project #2 stays
-In progress, and the G01 Goal remains active.
+The fixed-endpoint fetch layer and its verifier/replay integration were checked
+separately:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -run '^(TestFetchGitHubActionsOIDCVerificationKeys|TestParseGitHubActionsOIDCJWKS|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)' -count=1
+# PASS (0.760s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test -race ./livecanary -run '^(TestFetchGitHubActionsOIDCVerificationKeys|TestParseGitHubActionsOIDCJWKS|TestVerifyAndConsumeGitHubActionsOIDCIdentity|TestJournalReplayRejectsDuplicateGitHubOIDCTokenIDs)' -count=1
+# PASS (1.891s)
+
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go vet ./livecanary
+# PASS
+```
+
+After the source-fetch changes, the full package suite also passed:
+
+```sh
+GOTOOLCHAIN=go1.27.4 \
+GOCACHE=/Volumes/worktree/.cache/gh-runnerd-gocache \
+GOMODCACHE=/Volumes/worktree/.cache/gh-runnerd-gomodcache \
+GOWORK=off GOPROXY=off \
+go test ./livecanary -count=1
+# PASS (37.903s)
+```
+
+The key-source helper is deliberately not wired to broker/provider effects.
+Its tests prove request construction and response validation with an in-memory
+transport, not live DNS, TLS, issuer availability, or GitHub's key rotation
+behavior. No runtime OIDC key request, token request, Scale Set, runner,
+credential, or host-service operation was performed. Public issuer metadata
+was consulted only to confirm the fixed discovery/JWKS URL values. Issue #1
+stays OPEN, Project #2 stays In progress, and the G01 Goal remains active.
