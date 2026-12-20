@@ -2842,10 +2842,34 @@ func TestPullRequestQuickWorkflowContract(t *testing.T) {
 	if toolingActiveYAMLLineStart(workflow, "  pull_request:") >= 0 || toolingActiveYAMLLineStart(workflow, "  push:") >= 0 {
 		t.Error("PR quick workflow must not start automatically")
 	}
-	trustedRefGuard := strings.Index(workflow, "- name: Require trusted workflow ref")
-	checkoutStep := strings.Index(workflow, "- name: Check out source")
-	if trustedRefGuard < 0 || checkoutStep <= trustedRefGuard {
-		t.Error("PR quick workflow must reject non-main dispatch refs before checkout")
+	orderedSteps := []string{
+		"- name: Require trusted workflow ref",
+		"- name: Validate dispatch inputs",
+		"- name: Check out source",
+		"- name: Confirm exact open PR candidate",
+		"- name: Determine validation scope",
+	}
+	stepIndexes := make([]int, len(orderedSteps))
+	for index, step := range orderedSteps {
+		stepIndexes[index] = strings.Index(workflow, step)
+		if stepIndexes[index] < 0 {
+			t.Errorf("PR quick workflow is missing ordered step %q", step)
+		}
+		if index > 0 && stepIndexes[index] >= 0 && stepIndexes[index-1] >= stepIndexes[index] {
+			t.Errorf("PR quick workflow step %q must run after %q", orderedSteps[index], orderedSteps[index-1])
+		}
+	}
+	if stepIndexes[2] >= 0 && stepIndexes[3] > stepIndexes[2] {
+		checkoutEnd := stepIndexes[3]
+		if !strings.Contains(workflow[stepIndexes[2]:checkoutEnd], "persist-credentials: false") {
+			t.Error("PR quick workflow checkout must not persist its token")
+		}
+	}
+	if stepIndexes[3] >= 0 && stepIndexes[4] > stepIndexes[3] {
+		candidateStep := workflow[stepIndexes[3]:stepIndexes[4]]
+		if !strings.Contains(candidateStep, "GH_TOKEN: ${{ github.token }}") || strings.Count(workflow, "GH_TOKEN:") != 1 {
+			t.Error("PR quick workflow token must be scoped only to exact PR metadata verification")
+		}
 	}
 	moduleData, err := os.ReadFile("../go.mod")
 	if err != nil {
