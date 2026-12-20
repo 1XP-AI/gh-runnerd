@@ -357,6 +357,13 @@ go test ./scripts \
 # ok  github.com/1XP-AI/gh-runnerd/scripts  0.269s
 ```
 
+The source candidate diff check also passed for that exact commit:
+
+```sh
+git diff --check origin/main...d88fcc3eb59543b52dfd96f4aeddc27d6e1eaae2
+# PASS
+```
+
 `actionlint .github/workflows/ci.yml .github/workflows/pr-fast.yml` passed, and
 `gofmt -d scripts/tooling_test.go` produced no diff. The full local `make check`
 was interrupted during `TestToolingTaggedPairFixturePartitionsRun` after
