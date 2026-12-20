@@ -3,10 +3,10 @@
 G03 established the reproducible development baseline. Its 2026-09-07 snapshot recorded Go 1.26.8 and the October remediation selected Go 1.26.9; their dated evidence remains in the [G01 runner release checkpoint](evidence/g01-runner-release-checkpoint.md). The selected shared pin is Go 1.27.4; SDK v0.5.0 requires Go 1.27.3 or newer. See the [G01 adoption ledger](evidence/g01-sdk-v05-adoption.md) for the patch refresh and changed-boundary evidence. This does not close G01/G02 or authorize live execution. The Go directive remains an exact checked minimum without a redundant `toolchain` directive.
 
 Make and standalone `scripts/check-toolchain.sh` select `go1.27.4` explicitly;
-they do not change the user's global Go configuration. Go may download that
-version into its normal per-user toolchain cache. The hosted workflow uses
-`actions/setup-go` to install 1.27.4 from `go.mod` and uses the same explicit
-`GOTOOLCHAIN` value. The equality check still refuses an unexpected toolchain.
+they do not change the user's global Go configuration. Go downloads that version
+into the configured toolchain cache. Hosted workflows use `actions/setup-go` to
+install 1.27.4 from `go.mod` and use the same explicit `GOTOOLCHAIN` value. The
+equality check still refuses an unexpected toolchain.
 Conventional settings such as `make GOFLAGS=-mod=readonly build` are exported
 through Go's environment, rather than placed before its subcommand.
 
@@ -15,46 +15,60 @@ default features and produces a non-default Go build stamp; the G01/broker
 exact-version gates reject it. Development toggles do not qualify a live binary,
 and this policy does not modify global Go settings.
 
-The repository uses two hosted CI cadences on `ubuntu-24.04`. `pr-fast.yml` runs
-for opened, synchronized and reopened pull requests with `contents: read`, no
-secrets, no privileged hardware and pinned external actions. It always checks diff
-hygiene; source changes additionally run toolchain, build, formatting, vet,
-test-package compilation, dependency, license and vulnerability checks. It does
-not run the full unit, race, fuzz or offline-experiment suites. A fork can run it
-without access to organization credentials or local runners.
+Both hosted workflows run on `ubuntu-24.04` and are manual-dispatch only.
+`pr-fast.yml` requires a PR number plus exact base/head SHAs, checks out the PR
+head ref, and fails closed unless that ref resolves to the supplied head SHA.
+Dispatch it from the trusted `main` workflow revision; it rejects other dispatch
+refs before checkout. Its token has only read access to contents and pull request
+metadata, checkout credentials are not persisted, and it uses no secrets or
+privileged hardware. Pinned actions check diff hygiene; source changes additionally run toolchain,
+build, formatting, vet, test-package compilation, dependency, license and
+vulnerability checks. It does not run the full unit, race, fuzz or
+offline-experiment suites.
 
-`ci.yml` (`Public CI`) runs after source-affecting pushes to `main` or by explicit
-`workflow_dispatch`; documentation-only pushes are intentionally filtered out.
-Its `root`, `race`, three parallel `offline` matrix legs and `vuln` jobs feed the
-`Go checks` aggregator. The root job runs the complete root unit/tooling, fuzz,
-dependency and license checks; the race job runs the root race suite; each
-offline leg selects exactly one reviewed experiment module. Every test-bearing job
-has a 15-minute cap, pinned checkout/setup-go actions and `cache: false`. The
-aggregator uses `always()` and fails unless every required result is exactly
-`success`; it does not check out source or run a test itself.
+`ci.yml` (`Public CI`) runs only when explicitly dispatched on a selected ref.
+Its root matrix has four normal/race core/fixture entries; the offline matrix
+has four rows for G01 core, G01 JIT, G02 all, and R1 all. The `vuln` job and
+these matrix jobs feed the `Go checks` aggregator. Root matrix and vulnerability
+jobs have 15-minute caps; offline jobs have a 20-minute cap, and the aggregator
+has a 15-minute cap. Source-check jobs use pinned checkout/setup-go actions and
+`cache: false`. The aggregator uses `always()` and fails unless every required
+result is exactly `success`; it does not check out source or run a test itself.
 
-The PR quick workflow's job is named `Go checks` so existing branch-protection
-contexts remain valid while the implementation stays bounded. It is the
-premerge source gate. The full Public CI matrix is
-postmerge integration evidence for source-affecting `main` SHAs, not a per-commit
-or per-PR-push gate. During local editing, use focused checks and the opt-in `make
-fast` selector below. After source, documentation and finding-ledger changes are
-batched into one stable candidate, consume the PR quick check once; reviewers and
-the coordinator use that exact-source evidence rather than rerunning the full
-suite independently. Release, macOS, soak and other trusted profiles run only
-before an applicable release/live qualification, with explicit maintainer
+Run focused checks while editing and `make check` once on a stable
+source-affecting candidate SHA before merge. Documentation-only changes use diff,
+link and secret-pattern checks. Actions do not start on PR updates or `main`
+pushes. Dispatch the PR quick workflow only when hosted evidence is useful; it
+verifies the open PR's actual base/head against the inputs and checks the exact
+head. Dispatch Public CI only when hosted integration evidence is needed.
+Reviewers use the same-SHA local result plus delta/risk probes rather than
+repeating the complete suite. Release, macOS, soak and other trusted profiles run
+only before applicable release/live qualification, with explicit maintainer
 authorization.
 
-### Issue #73 audit evidence
+Optional manual hosted runs use `gh`; dispatch the PR quick workflow from `main`
+with the exact PR identities:
 
-This audit was captured from `origin/main` at
+```sh
+PR=123
+read -r BASE_SHA HEAD_SHA < <(gh pr view "$PR" --repo 1XP-AI/gh-runnerd --json baseRefOid,headRefOid --jq '[.baseRefOid,.headRefOid] | @tsv')
+gh workflow run pr-fast.yml --repo 1XP-AI/gh-runnerd --ref main \
+  --field pr_number="$PR" --field base_sha="$BASE_SHA" --field head_sha="$HEAD_SHA"
+gh workflow run ci.yml --repo 1XP-AI/gh-runnerd --ref main
+```
+
+### Historical issue #73 audit evidence
+
+The following observation and policy snapshot was captured from `origin/main` at
 `cf67d4aeb511116fee0de31a4ac38409f28fa29f` and the live PR #72 record on
-2026-09-10. It records measured observations, not a forecast of savings:
+2026-09-10. It records the workflow behavior and decisions at that date, not a
+forecast of savings. The current workflow trigger policy is the manual-only policy
+above and is tracked by follow-up issue #192:
 
-| Surface | Measured observation | Policy consequence |
+| Surface | Historical measured observation | Policy consequence at the time |
 | --- | --- | --- |
-| Main CI | Current `ci.yml` runs automatically for source-affecting `main` pushes (or manual dispatch): root checks, root race checks, three parallel offline-module legs and vulnerability checks feed the `Go checks` aggregator. Each test-bearing job remains capped at 15 minutes, with pinned actions and `cache: false`. | Keep the full postmerge coverage, but parallelize independent work so a merge does not serialize unit/race or all offline modules. |
-| PR quick CI | Current `pr-fast.yml` always checks diff hygiene; source changes add static, build, compile-only, dependency, license and vulnerability checks. Docs-only changes do not install Go or run source tests. | Use this bounded check as the premerge gate; do not run the postmerge full matrix on every PR push. |
+| Main CI | At the audit snapshot, `ci.yml` ran automatically for source-affecting `main` pushes (or manual dispatch): root checks, root race checks, three parallel offline-module legs and vulnerability checks feed the `Go checks` aggregator. Each test-bearing job remains capped at 15 minutes, with pinned actions and `cache: false`. | Keep the full postmerge coverage, but parallelize independent work so a merge does not serialize unit/race or all offline modules. |
+| PR quick CI | At the audit snapshot, `pr-fast.yml` always checked diff hygiene; source changes add static, build, compile-only, dependency, license and vulnerability checks. Docs-only changes do not install Go or run source tests. | Use this bounded check as the premerge gate; do not run the postmerge full matrix on every PR push. |
 | Makefile | Existing `check` prerequisites remain `toolchain`, formatting, build, vet, unit/race, fuzz, dependency, license, offline-experiment and vulnerability checks. New `fast` is an opt-in target and is not a `check` prerequisite. | Keep `make check` complete and unchanged as the local public gate; focused iteration cannot silently weaken it. |
 | [PR #72 review history](https://github.com/1XP-AI/gh-runnerd/pull/72) | Audit snapshot through immutable PR #72 head `116beda04dc2bf69280cdefc4de4ef2fef397ef3`, captured 2026-09-10. Review records and public checkpoints do not measure actor-side full-suite run counts; the checkpoint comments identify focused/offline or focused race regressions. | Batch findings, source and docs before one candidate push; reviewers perform delta/risk probes against shared CI evidence, and the coordinator audits rather than acting as a third tester. |
 | [PR #72 hosted critical path](https://github.com/1XP-AI/gh-runnerd/actions/runs/34419651240) | Historical full-matrix run: workflow start `00:04:06Z`, aggregator completion `00:15:18Z`, for an 11m12s critical path. Root ran 11m06s, offline 8m49s, vulnerability 33s, aggregator 2s. | Retain the coverage after merge, but no longer spend this full-matrix cost on each PR push. |
@@ -79,22 +93,23 @@ Run the same checks locally with:
 make check
 ```
 
-`make check` remains the complete local public gate, but it is not a per-commit
-requirement; use it on demand when the environment supports it. The PR quick
-workflow is the stable candidate gate. A local commit does not justify a hosted
-run: keep intermediate commits local, batch the source/docs/finding changes, and
-push once for the stable candidate. After a review fix, batch all actionable fixes
-into one new head before the next PR quick/Codex cycle. The full matrix runs after
-the merge on the new `main` SHA, or by explicit manual dispatch; repeat it only
-when that SHA, the relevant dependency/toolchain, changed risk boundary or prior
-result warrants a recheck.
+`make check` is the complete local gate for source-affecting candidates and
+must pass on the stable SHA before merge; do not run it for every intermediate
+commit. Documentation-only changes use diff, link and secret-pattern checks.
+Hosted workflows
+are manual-dispatch only. A local commit does not justify a hosted run: keep
+intermediate commits local and batch source/docs/finding changes before one
+candidate push. After a review fix, rerun relevant local checks and run `make
+check` on the updated candidate. Dispatch the PR quick workflow with exact
+PR/base/head SHAs, or Public CI on an explicitly selected ref, only when hosted
+evidence is needed; record the reason and SHA.
 
 Individual commands are available when iterating:
 
 | Command | Check |
 | --- | --- |
 | `make toolchain` | Confirm the module directives and selected Go toolchain are exactly 1.27.4. |
-| `make build` | Link the application executable; included in `make check` and hosted CI. |
+| `make build` | Link the application executable; included in `make check` and optional hosted workflows. |
 | `make fmt` / `make fmt-check` | Format or verify all Go sources with the selected toolchain. |
 | `make vet` | Run `go vet ./...`. |
 | `make test` | Run uncached `go test ./...`, including synthetic tooling regressions. Application behavior contracts remain future G04 work. |
@@ -241,3 +256,124 @@ network boundary: source tests and other gate targets ran with module downloads
 disabled, while the pinned vulnerability tool used its required metadata
 access. The locally owned temporary test directories were removed; shared Go
 caches remain on the external work volume.
+
+## Local-first workflow contract evidence — 2026-12-04
+
+At source commit `0f276641b5f2190c4599f847a6e0120f40ba624a`, the focused
+workflow contract passed with Go 1.27.4. The Go build/module caches and temporary
+files were placed on external storage. The command was:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOEXPERIMENT= go test \
+  -run '^(TestPublicWorkflowCapacityContract|TestPullRequestQuickWorkflowContract|TestToolingPublicWorkflowTriggersRequireManualDispatchOnly|TestG01WorkflowModuleSelectionPredicate|TestToolingPRWorkflowToolchainIsScopedToQuickJob)$' \
+  -count=1 ./scripts
+```
+
+Result: `ok github.com/1XP-AI/gh-runnerd/scripts 0.306s` (exit 0).
+`actionlint .github/workflows/ci.yml .github/workflows/pr-fast.yml` passed;
+`gofmt -d scripts/tooling_test.go` produced no diff; `git diff --check` and
+`git diff --check HEAD^ HEAD` both exited 0. The new trusted-ref contract first
+failed on the prior workflow because the `main` dispatch guard was absent, then
+passed after the guard was added. Both workflow event maps contain only
+`workflow_dispatch`. No GitHub Actions run was dispatched.
+
+## Rebased local-first workflow candidate — 2026-12-20
+
+The local candidate was rebased onto current `main` commit
+`40a0a8f18013e92ef9bb5f24d17b6014fb28fc8a`. The workflow contract command
+was rerun on candidate `fa22ff7492537945f01fc68a062b0be3944a0f9e` after
+combining the local manual-trigger contract with the newer G01 workflow-file
+contract:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= go test ./scripts \
+  -run '^(TestPublicWorkflowCapacityContract|TestPullRequestQuickWorkflowContract|TestToolingPublicWorkflowTriggersRequireManualDispatchOnly|TestG01WorkflowModuleSelectionPredicate|TestToolingPRWorkflowToolchainIsScopedToQuickJob|TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected)$' \
+  -count=1
+# PASS (0.661s)
+
+actionlint .github/workflows/ci.yml .github/workflows/pr-fast.yml
+# PASS
+
+gofmt -d scripts/tooling_test.go
+# PASS (no diff)
+
+git diff --check origin/main...HEAD
+# PASS
+```
+
+No hosted workflow was dispatched. This is local candidate evidence; Public CI
+and PR quick-check automatic triggers remain unchanged on `main` until an
+authorized merge. Issue #192 remains OPEN / In progress.
+
+## Local-first workflow gate update — 2026-12-20
+
+At candidate `585506c065b2bcdbf8318486259f5de2addce783`, rebased on current
+`main` `d4211298a35717d099989577e6eb25ed4ed4d3b1`, the focused workflow
+contract test passed (`ok github.com/1XP-AI/gh-runnerd/scripts 0.510s`),
+`actionlint .github/workflows/ci.yml .github/workflows/pr-fast.yml` passed,
+`gofmt -d scripts/tooling_test.go` produced no diff, and
+`git diff --check origin/main...HEAD` passed. Go caches and temporary files
+were redirected to external work storage.
+
+The full local `make check` was intentionally interrupted after more than 27
+minutes to continue bounded issue work. Root normal/race and fixture checks,
+fuzz smoke, dependency verification, and license inventory had passed. The
+offline experiment matrix had started and several partitions passed, but the
+run was interrupted during a G01 paired-fixture race partition (exit 130);
+`make vuln` was not reached. This is an incomplete full gate, not a pass or a
+code failure. No GitHub Actions workflow was dispatched, and this candidate
+remains local with no PR.
+
+
+## Additional local vulnerability check — 2026-12-20
+
+After the full `make check` was interrupted, the pinned vulnerability target was
+run separately on local candidate `448883dc1bc5295eeb380defbff420a6fada4e13b`:
+
+```sh
+make vuln
+```
+
+`GOCACHE`, `GOMODCACHE`, and `GOTMPDIR` were redirected to an external work
+volume. The command exited 0 with `govulncheck v1.7.0`: it found no
+vulnerabilities that the code appears to call, and reported six vulnerabilities
+in required modules that the code does not appear to call. This standalone
+result does not complete the interrupted `make check`. No GitHub Actions
+workflow was dispatched.
+
+## Final local-first source candidate evidence — 2026-12-20
+
+The source-affecting candidate is `d88fcc3eb59543b52dfd96f4aeddc27d6e1eaae2`.
+The focused workflow contract command passed on that source:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= \
+GOCACHE=/Volumes/worktree/.cache/go-build \
+GOMODCACHE=/Volumes/worktree/.cache/go-mod \
+GOTMPDIR=/Volumes/worktree/.tmp/go-build \
+go test ./scripts \
+  -run '^(TestPublicWorkflowCapacityContract|TestPullRequestQuickWorkflowContract|TestToolingPublicWorkflowTriggersRequireManualDispatchOnly|TestG01WorkflowModuleSelectionPredicate|TestToolingPRWorkflowToolchainIsScopedToQuickJob|TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected)$' \
+  -count=1
+# ok  github.com/1XP-AI/gh-runnerd/scripts  0.269s
+```
+
+The source candidate diff check also passed for that exact commit:
+
+```sh
+git diff --check origin/main...d88fcc3eb59543b52dfd96f4aeddc27d6e1eaae2
+# PASS
+```
+
+`actionlint .github/workflows/ci.yml .github/workflows/pr-fast.yml` passed, and
+`gofmt -d scripts/tooling_test.go` produced no diff. The full local `make check`
+was interrupted during `TestToolingTaggedPairFixturePartitionsRun` after
+225.326s; the command exited 130. Toolchain, format, build, vet, normal root
+tests, and the G02 fixture check had passed before the interrupt. The full gate
+is incomplete: root race tests, tagged paired-fixture partitions, fuzz smoke,
+dependency and license checks, the offline experiment matrix, and `make vuln`
+were not completed. No hosted Actions run was dispatched.
+
+For optional-check context, read-only `gh` queries on 2026-12-20 found no
+required status checks on `main` (`branches/main/protection/required_status_checks`
+returned “Branch not protected”) and no repository branch rules for `main`
+(`rules/branches/main` returned `[]`). No branch-protection setting was changed.

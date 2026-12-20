@@ -19,7 +19,7 @@ help:
 	@printf '%s\n' \
 		'gh-runnerd development commands:' \
 		'  make fmt          format Go sources in place' \
-		'  make check        run the complete public validation suite' \
+		'  make check        run the complete local validation gate' \
 		'  make fast         run one explicit FAST_MODULE/FAST_PACKAGE/FAST_TEST selector (not the full gate)' \
 		'  make build        compile all packages' \
 		'  make experiments  test reviewed offline gate modules when present' \

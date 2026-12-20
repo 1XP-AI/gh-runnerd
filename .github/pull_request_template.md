@@ -8,8 +8,9 @@ Describe the concrete trigger and resulting behavior.
 
 - Failing test before implementation (or explain a documentation-only change):
 - Focused passing commands/results while iterating:
-- PR quick checks run/checks (exact head SHA):
-- Full Public CI `main` run after merge (if applicable):
+- Local gate (`make check` for source changes; diff/link/secret checks for docs-only; exact SHA and result):
+- Optional PR quick workflow dispatched from `main` (PR/base/head SHA, reason, result):
+- Optional manually dispatched Public CI (selected ref/SHA, reason, result):
 - Relevant fault/security/resource cases:
 - Independent review and model:
 - Tests not run and why:
