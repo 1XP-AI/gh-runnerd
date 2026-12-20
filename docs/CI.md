@@ -27,13 +27,13 @@ vulnerability checks. It does not run the full unit, race, fuzz or
 offline-experiment suites.
 
 `ci.yml` (`Public CI`) runs only when explicitly dispatched on a selected ref.
-Its `root`, `race`, three parallel `offline` matrix legs and `vuln` jobs feed the
-`Go checks` aggregator. The root job runs the complete root unit/tooling, fuzz,
-dependency and license checks; the race job runs the root race suite; each
-offline leg selects exactly one reviewed experiment module. Every test-bearing job
-has a 15-minute cap, pinned checkout/setup-go actions and `cache: false`. The
-aggregator uses `always()` and fails unless every required result is exactly
-`success`; it does not check out source or run a test itself.
+Its root matrix has four normal/race core/fixture entries; the offline matrix
+has four rows for G01 core, G01 JIT, G02 all, and R1 all. The `vuln` job and
+these matrix jobs feed the `Go checks` aggregator. Root matrix and vulnerability
+jobs have 15-minute caps; offline jobs have a 20-minute cap, and the aggregator
+has a 15-minute cap. Source-check jobs use pinned checkout/setup-go actions and
+`cache: false`. The aggregator uses `always()` and fails unless every required
+result is exactly `success`; it does not check out source or run a test itself.
 
 Run focused checks while editing and `make check` once on a stable
 source-affecting candidate SHA before merge. Documentation-only changes use diff,
@@ -340,3 +340,33 @@ vulnerabilities that the code appears to call, and reported six vulnerabilities
 in required modules that the code does not appear to call. This standalone
 result does not complete the interrupted `make check`. No GitHub Actions
 workflow was dispatched.
+
+## Final local-first source candidate evidence — 2026-12-20
+
+The source-affecting candidate is `d88fcc3eb59543b52dfd96f4aeddc27d6e1eaae2`.
+The focused workflow contract command passed on that source:
+
+```sh
+GOTOOLCHAIN=go1.27.4 GOWORK=off GOPROXY=off GOAUTH=off GOEXPERIMENT= \
+GOCACHE=/Volumes/worktree/.cache/go-build \
+GOMODCACHE=/Volumes/worktree/.cache/go-mod \
+GOTMPDIR=/Volumes/worktree/.tmp/go-build \
+go test ./scripts \
+  -run '^(TestPublicWorkflowCapacityContract|TestPullRequestQuickWorkflowContract|TestToolingPublicWorkflowTriggersRequireManualDispatchOnly|TestG01WorkflowModuleSelectionPredicate|TestToolingPRWorkflowToolchainIsScopedToQuickJob|TestG01PublicDispatchWorkflowFilesAreExactAndInertUntilProtected)$' \
+  -count=1
+# ok  github.com/1XP-AI/gh-runnerd/scripts  0.269s
+```
+
+`actionlint .github/workflows/ci.yml .github/workflows/pr-fast.yml` passed, and
+`gofmt -d scripts/tooling_test.go` produced no diff. The full local `make check`
+was interrupted during `TestToolingTaggedPairFixturePartitionsRun` after
+225.326s; the command exited 130. Toolchain, format, build, vet, normal root
+tests, and the G02 fixture check had passed before the interrupt. The full gate
+is incomplete: root race tests, tagged paired-fixture partitions, fuzz smoke,
+dependency and license checks, the offline experiment matrix, and `make vuln`
+were not completed. No hosted Actions run was dispatched.
+
+For optional-check context, read-only `gh` queries on 2026-12-20 found no
+required status checks on `main` (`branches/main/protection/required_status_checks`
+returned “Branch not protected”) and no repository branch rules for `main`
+(`rules/branches/main` returned `[]`). No branch-protection setting was changed.
